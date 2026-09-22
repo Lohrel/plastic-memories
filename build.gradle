@@ -194,7 +194,24 @@ def resolveMcaDependency = tasks.register('resolveMcaDependency') {
     }
 }
 
+// Let the decision-model integration test find a locally installed model.
+tasks.named('test', Test) {
+    systemProperty 'plasticmemories.decisionModel',
+            System.getProperty('plasticmemories.decisionModel', System.getenv('PLASTIC_MEMORIES_DECISION_MODEL') ?: '')
+}
+
 dependencies {
+    // The decision model's runtime (ADR 010). compileOnly because players download it with the
+    // model rather than us shipping a 139 MB jar; the code checks it is present before using it.
+    // transitive = false: DJL wants newer slf4j and commons than Minecraft pins, and we only use
+    // its tokenizer class. Minecraft already provides slf4j and gson at runtime.
+    compileOnly 'com.microsoft.onnxruntime:onnxruntime:1.22.0'
+    compileOnly('ai.djl.huggingface:tokenizers:0.33.0') { transitive = false }
+    compileOnly('ai.djl:api:0.33.0') { transitive = false }
+    testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.22.0'
+    testImplementation('ai.djl.huggingface:tokenizers:0.33.0') { transitive = false }
+    testImplementation('ai.djl:api:0.33.0') { transitive = false }
+
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'com.google.code.gson:gson:2.10.1'
