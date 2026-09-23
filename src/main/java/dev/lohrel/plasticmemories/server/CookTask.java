@@ -3,84 +3,110 @@ package dev.lohrel.plasticmemories.server;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
+import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.slf4j.Logger;
 
 /**
- * Server-side COOK skill: bring the requesting player some food.
+ * Server-side COOK skill: turn something raw into a meal at a furnace.
  *
- * <p>If the NPC already carries food it walks straight to the player. Otherwise it visits nearby
- * containers one by one (MOVING -> EXAMINING), takes food from the first one that has some
- * (CARRYING), then walks back and hands it over. Every tick re-checks that the player, NPC and
- * permissions are still valid, because anything can change while the task runs.
+ * <p>The NPC gathers raw food and fuel from its own pockets or nearby chests, carries them to a
+ * furnace, loads it, waits for the game to smelt the food like anyone else's furnace would, and
+ * brings the result back. Nothing here bends the rules: no fuel means no meal.
+ *
+ * <p>Fetching food that is already edible is {@link GiveFoodTask}'s job. If there is nothing raw to
+ * be found, this says so rather than quietly handing over someone's bread.
  */
 final class CookTask implements NpcTask {
-    private static final int MAX_DURATION_TICKS = 20 * 120; // Hard 2-minute cap for the whole task.
-    private static final int MAX_CONSECUTIVE_PATH_FAILURES = 5;
+    private static final Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    /** Three minutes: a furnace needs ten seconds an item, and the walking is on top of that. */
+    private static final int MAX_DURATION_TICKS = 20 * 180;
     private static final int TARGET_INTERACTION_TICKS = 60;
-    static final int MAX_DELIVERY_QUANTITY = 4;
-    private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
+    /** Two meals. More is a long wait at a furnace for a player standing there watching. */
+    static final int MAX_MEALS = 2;
+    /** Enough for the furnace to cook what it was given, with room for it to light first. */
+    private static final int SMELTING_PATIENCE_TICKS = 20 * 45;
     private static final double MOVEMENT_SPEED = 0.65;
+    private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
+    private static final int FURNACE_INGREDIENT_SLOT = 0;
+    private static final int FURNACE_FUEL_SLOT = 1;
+    private static final int FURNACE_RESULT_SLOT = 2;
 
     private final ServerPlayer player;
     private final NpcHandle npc;
     private final ServerLevel originLevel;
     private final long requestId;
     private final long deadline;
+    private final NpcNavigator navigator;
     private final List<BlockPos> containerTargets;
-    /** Null when the NPC already had food, so there is no container search. */
-    private final CookContainerSearchProgress containerProgress;
-    private final PathFailureTracker pathFailures = new PathFailureTracker(MAX_CONSECUTIVE_PATH_FAILURES);
+    private final List<BlockPos> furnaceTargets;
+    /** Null when the NPC already carried everything it needed. */
+    private final ContainerSearchProgress gathering;
+    private final Predicate<ItemStack> rawFood;
+    private int furnaceIndex;
     private BlockPos openedContainerPosition;
-    // These two pick the failure code when every container is used up: NO_FOOD beats NO_PATH beats NO_CONTAINER.
-    private boolean reachedContainer;
-    private boolean failedContainerPath;
+    private long smeltingDeadline;
+    private boolean loadedFurnace;
+    /** What came out of the furnace. The NPC's own food is hers, including anything gifted to her. */
+    private Item cookedMeal;
+    private int cookedCount;
+    private Phase phase;
     private boolean finished;
 
-    private CookTask(
-            ServerPlayer player,
-            NpcHandle npc,
-            ServerLevel originLevel,
-            long requestId,
-            long deadline,
-            List<BlockPos> containerTargets,
-            CookContainerSearchProgress containerProgress) {
+    private enum Phase {
+        GATHERING,
+        WALKING_TO_FURNACE,
+        SMELTING,
+        DELIVERING
+    }
+
+    private CookTask(ServerPlayer player, NpcHandle npc, ServerLevel originLevel, long requestId,
+                     List<BlockPos> containerTargets, List<BlockPos> furnaceTargets,
+                     ContainerSearchProgress gathering) {
         this.player = player;
         this.npc = npc;
         this.originLevel = originLevel;
         this.requestId = requestId;
-        this.deadline = deadline;
+        this.deadline = originLevel.getGameTime() + MAX_DURATION_TICKS;
+        this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
         this.containerTargets = containerTargets;
-        this.containerProgress = containerProgress;
+        this.furnaceTargets = furnaceTargets;
+        this.gathering = gathering;
+        this.rawFood = stack -> CookingRecipes.isRawFood(originLevel, stack);
+        this.phase = gathering == null ? Phase.WALKING_TO_FURNACE : Phase.GATHERING;
     }
 
-    static StartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
-        ServerLevel originLevel = player.serverLevel();
-        boolean npcHasFood = CookInventoryTransfer.hasFood(npc.inventory());
-        List<BlockPos> targets = npcHasFood
-                ? List.of()
-                : NearbyContainerLocator.find(originLevel, npc.entity());
-        CookStartPlanner.Result start = CookStartPlanner.resolve(npcHasFood, targets.size());
-        if (start == CookStartPlanner.Result.NO_CONTAINER) {
-            return StartResult.failed(SkillResultCode.NO_CONTAINER);
+    static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
+        ServerLevel level = player.serverLevel();
+        List<BlockPos> furnaces = NearbyContainerLocator.findFurnaces(level, npc.entity());
+        if (furnaces.isEmpty()) {
+            return TaskStartResult.failed(SkillResultCode.NO_FURNACE);
         }
-        CookContainerSearchProgress progress = start == CookStartPlanner.Result.SEARCH_CONTAINERS
-                ? new CookContainerSearchProgress(targets.size(), TARGET_INTERACTION_TICKS)
-                : null;
-        return StartResult.started(new CookTask(
-                player,
-                npc,
-                originLevel,
-                requestId,
-                originLevel.getGameTime() + MAX_DURATION_TICKS,
-                targets,
-                progress));
+        boolean carriesIngredients = FoodTransfer.has(npc.inventory(), stack -> CookingRecipes.isRawFood(level, stack))
+                && FoodTransfer.has(npc.inventory(), stack -> CookingRecipes.isSensibleFuel(level, stack));
+        List<BlockPos> containers = carriesIngredients
+                ? List.of()
+                : NearbyContainerLocator.find(level, npc.entity());
+        if (!carriesIngredients && containers.isEmpty()) {
+            return TaskStartResult.failed(SkillResultCode.NOTHING_TO_COOK);
+        }
+        ContainerSearchProgress gathering = carriesIngredients
+                ? null
+                : new ContainerSearchProgress(containers.size(), TARGET_INTERACTION_TICKS);
+        return TaskStartResult.started(
+                new CookTask(player, npc, level, requestId, containers, furnaces, gathering));
     }
 
     @Override
@@ -102,133 +128,200 @@ final class CookTask implements NpcTask {
         }
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
-            // Running out of time almost always means the NPC couldn't get somewhere.
             finish(SkillResultCode.NO_PATH);
             return true;
         }
-        if (containerProgress == null
-                || containerProgress.phase() == CookContainerSearchProgress.Phase.CARRYING) {
-            tickDelivery(gameTime);
-        } else if (containerProgress.phase() == CookContainerSearchProgress.Phase.MOVING) {
-            tickMovingToContainer(gameTime);
-        } else if (containerProgress.phase() == CookContainerSearchProgress.Phase.EXAMINING) {
-            tickExaminingContainer(gameTime);
-        } else {
-            finish(containerExhaustionResult());
+        switch (phase) {
+            case GATHERING -> tickGathering(gameTime);
+            case WALKING_TO_FURNACE -> tickWalkingToFurnace(gameTime);
+            case SMELTING -> tickSmelting(gameTime);
+            case DELIVERING -> tickDelivery(gameTime);
         }
         return finished;
     }
 
-    @Override
-    public boolean belongsTo(UUID playerId) {
-        return player.getUUID().equals(playerId);
-    }
-
-    @Override
-    public void abortForShutdown() {
-        if (!finished) {
-            closeContainer();
-            npc.entity().getNavigation().stop();
-            finished = true;
+    private void tickGathering(long gameTime) {
+        switch (gathering.phase()) {
+            case MOVING -> tickMovingToContainer(gameTime);
+            case EXAMINING -> tickExaminingContainer(gameTime);
+            // Every chest visited and still short of something.
+            case EXHAUSTED -> finish(carriesRawFood() ? SkillResultCode.NO_FUEL : SkillResultCode.NOTHING_TO_COOK);
+            case CARRYING -> startWalkingToFurnace(gameTime);
         }
-    }
-
-    private boolean isStillValid() {
-        return player.isAlive()
-                && !player.hasDisconnected()
-                && CookTaskLevelPolicy.remainsInOrigin(
-                        originLevel, player.serverLevel(), npc.entity().level())
-                && npc.entity().isAlive()
-                && !npc.entity().isRemoved()
-                && CookDistancePolicy.withinTaskRange(npc.entity().distanceToSqr(player));
     }
 
     private void tickMovingToContainer(long gameTime) {
-        BlockPos target = currentTarget();
-        ServerLevel level = originLevel;
-        if (level.getChunkSource().getChunkNow(target.getX() >> 4, target.getZ() >> 4) == null
-                || !NearbyContainerLocator.supports(level.getBlockState(target).getBlock())) {
-            skipCurrentContainer(false);
-            return;
-        }
-        npc.entity().getLookControl().setLookAt(
-                target.getX() + 0.5, target.getY() + 0.5, target.getZ() + 0.5);
-        if (ContainerInteractionRange.isWithinArrivalDistance(
-                npc.entity().distanceToSqr(target.getCenter()))) {
-            if (ContainerInteractionEffects.isOccupied(level, target)) {
-                // Someone else has it open; wait instead of skipping it.
-                npc.entity().getNavigation().stop();
+        BlockPos target = containerTargets.get(gathering.currentIndex().orElseThrow());
+        lookAt(target);
+        if (ContainerInteractionRange.isWithinArrivalDistance(npc.entity().distanceToSqr(target.getCenter()))) {
+            if (ContainerInteractionEffects.isOccupied(originLevel, target)) {
+                navigator.stop();
                 return;
             }
-            var resolved = VanillaContainerAccess.resolveAccessible(level, target, player);
-            if (resolved.isEmpty()) {
-                skipCurrentContainer(false);
+            if (VanillaContainerAccess.resolveAccessible(originLevel, target, player).isEmpty()) {
+                skipContainer(gameTime);
                 return;
             }
-            npc.entity().getNavigation().stop();
+            navigator.stop();
             openedContainerPosition = target;
-            ContainerInteractionEffects.begin(level, target);
+            ContainerInteractionEffects.begin(originLevel, target);
             npc.entity().swing(InteractionHand.MAIN_HAND);
-            reachedContainer = true;
-            pathFailures.recordSuccess();
-            containerProgress.arrived(gameTime);
+            gathering.arrived(gameTime);
             return;
         }
-        // Re-path every 10 ticks (0.5 s); computing a new path every tick is wasteful.
-        if (gameTime % 10 == 0) {
-            boolean moving = npc.entity().getNavigation().moveTo(
-                    target.getX() + 0.5, target.getY(), target.getZ() + 0.5, MOVEMENT_SPEED);
-            if (moving) {
-                pathFailures.recordSuccess();
-            } else if (pathFailures.recordFailure()) {
-                skipCurrentContainer(true);
-            }
+        navigator.walkTo(target, gameTime);
+        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
+            skipContainer(gameTime);
         }
     }
 
     private void tickExaminingContainer(long gameTime) {
-        BlockPos target = currentTarget();
-        npc.entity().getNavigation().stop();
-        npc.entity().getLookControl().setLookAt(
-                target.getX() + 0.5, target.getY() + 0.5, target.getZ() + 0.5);
-        if (!ContainerInteractionRange.isWithinRetentionDistance(
-                npc.entity().distanceToSqr(target.getCenter()))) {
+        BlockPos target = containerTargets.get(gathering.currentIndex().orElseThrow());
+        navigator.waitAt(target, gameTime);
+        if (!ContainerInteractionRange.isWithinRetentionDistance(npc.entity().distanceToSqr(target.getCenter()))) {
             closeContainer();
-            containerProgress.interactionInterrupted();
+            gathering.interactionInterrupted();
             return;
         }
+        NpcGestures.working(npc.entity(), gameTime);
         ContainerInteractionEffects.maintain(originLevel, target);
-        if (!containerProgress.readyToInspect(gameTime)) {
+        if (!gathering.readyToInspect(gameTime)) {
             return;
         }
-
-        // Look the container up again: it may have been broken, locked or emptied during the wait.
         closeContainer();
-        var liveContainer = VanillaContainerAccess.resolveAccessible(originLevel, target, player);
-        if (liveContainer.isEmpty()) {
-            containerProgress.inspected(false);
-            pathFailures.recordSuccess();
-            finishIfContainersExhausted();
+        var container = VanillaContainerAccess.resolveAccessible(originLevel, target, player);
+        if (container.isEmpty()) {
+            gathering.inspected(false);
             return;
         }
-        CookInventoryTransfer.Result transfer = CookInventoryTransfer.moveFood(
-                liveContainer.orElseThrow(),
-                npc.inventory(),
-                npc.inventory().getContainerSize(),
-                MAX_DELIVERY_QUANTITY);
-        if (transfer.result() == CookBatchTransferPlan.Result.READY) {
-            containerProgress.inspected(true);
-            pathFailures.recordSuccess();
+        int slots = npc.inventory().getContainerSize();
+        if (!carriesRawFood()) {
+            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS, rawFood);
+        }
+        if (!carriesFuel()) {
+            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS,
+                    stack -> CookingRecipes.isSensibleFuel(originLevel, stack));
+        }
+        gathering.inspected(carriesRawFood() && carriesFuel());
+    }
+
+    private void skipContainer(long gameTime) {
+        closeContainer();
+        navigator.stop();
+        navigator.resetProgress(gameTime);
+        gathering.pathFailed();
+    }
+
+    private void startWalkingToFurnace(long gameTime) {
+        navigator.stop();
+        navigator.resetProgress(gameTime);
+        phase = Phase.WALKING_TO_FURNACE;
+    }
+
+    private void tickWalkingToFurnace(long gameTime) {
+        if (furnaceIndex >= furnaceTargets.size()) {
+            finish(SkillResultCode.NO_FURNACE);
             return;
         }
-        if (transfer.result() == CookBatchTransferPlan.Result.INVENTORY_FULL) {
-            finish(SkillResultCode.NPC_INVENTORY_FULL);
+        BlockPos target = furnaceTargets.get(furnaceIndex);
+        lookAt(target);
+        if (ContainerInteractionRange.isWithinArrivalDistance(npc.entity().distanceToSqr(target.getCenter()))) {
+            navigator.stop();
+            if (furnaceAt(target) == null) {
+                nextFurnace(gameTime);
+                return;
+            }
+            npc.entity().swing(InteractionHand.MAIN_HAND);
+            smeltingDeadline = gameTime + SMELTING_PATIENCE_TICKS;
+            loadedFurnace = false;
+            phase = Phase.SMELTING;
             return;
         }
-        // No food here, try the next container.
-        containerProgress.inspected(false);
-        pathFailures.recordSuccess();
-        finishIfContainersExhausted();
+        navigator.walkTo(target, gameTime);
+        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
+            nextFurnace(gameTime);
+        }
+    }
+
+    private void nextFurnace(long gameTime) {
+        furnaceIndex++;
+        navigator.stop();
+        navigator.resetProgress(gameTime);
+    }
+
+    private void tickSmelting(long gameTime) {
+        BlockPos target = furnaceTargets.get(furnaceIndex);
+        AbstractFurnaceBlockEntity furnace = furnaceAt(target);
+        if (furnace == null || !ContainerInteractionRange.isWithinRetentionDistance(
+                npc.entity().distanceToSqr(target.getCenter()))) {
+            // Pushed away from the furnace, or it was broken: walk back and load it again.
+            loadedFurnace = false;
+            phase = Phase.WALKING_TO_FURNACE;
+            navigator.resetProgress(gameTime);
+            return;
+        }
+        // Watching the furnace, not wandering off and drifting back every few seconds.
+        navigator.waitAt(target, gameTime);
+        NpcGestures.working(npc.entity(), gameTime);
+        if (!loadedFurnace) {
+            loadFurnace(furnace);
+            return;
+        }
+        if (collectMeal(furnace)) {
+            phase = Phase.DELIVERING;
+            navigator.resetProgress(gameTime);
+            return;
+        }
+        if (gameTime > smeltingDeadline) {
+            // The furnace never got going. Whatever went in is left in it, as anyone would.
+            finish(furnace.getItem(FURNACE_FUEL_SLOT).isEmpty() ? SkillResultCode.NO_FUEL
+                    : SkillResultCode.INTERRUPTED);
+        }
+    }
+
+    /** Puts the ingredients in and lets the furnace do the cooking, exactly as a player would. */
+    private void loadFurnace(AbstractFurnaceBlockEntity furnace) {
+        int slots = furnace.getContainerSize();
+        FoodTransfer.Result ingredients = FoodTransfer.move(
+                npc.inventory(), new FurnaceSlot(furnace, FURNACE_INGREDIENT_SLOT), slots, MAX_MEALS, rawFood);
+        if (ingredients.quantity() <= 0 && furnace.getItem(FURNACE_INGREDIENT_SLOT).isEmpty()) {
+            finish(SkillResultCode.NOTHING_TO_COOK);
+            return;
+        }
+        boolean needsFuel = !burning(furnace.getBlockPos()) && furnace.getItem(FURNACE_FUEL_SLOT).isEmpty();
+        if (needsFuel) {
+            FoodTransfer.Result fuel = FoodTransfer.move(
+                    npc.inventory(), new FurnaceSlot(furnace, FURNACE_FUEL_SLOT), slots, MAX_MEALS,
+                    stack -> CookingRecipes.isSensibleFuel(originLevel, stack));
+            if (fuel.quantity() <= 0) {
+                finish(SkillResultCode.NO_FUEL);
+                return;
+            }
+        }
+        furnace.setChanged();
+        loadedFurnace = true;
+    }
+
+    /** True once there is something cooked to take. */
+    private boolean collectMeal(AbstractFurnaceBlockEntity furnace) {
+        ItemStack cooked = furnace.getItem(FURNACE_RESULT_SLOT);
+        if (cooked.isEmpty()) {
+            return false;
+        }
+        // Wait for the rest unless the furnace has nothing left to cook.
+        if (!furnace.getItem(FURNACE_INGREDIENT_SLOT).isEmpty()) {
+            return false;
+        }
+        Item meal = cooked.getItem();
+        FoodTransfer.Result taken = FoodTransfer.moveFood(
+                new FurnaceSlot(furnace, FURNACE_RESULT_SLOT), npc.inventory(),
+                npc.inventory().getContainerSize(), MAX_MEALS);
+        if (taken.quantity() <= 0) {
+            return false;
+        }
+        cookedMeal = meal;
+        cookedCount = taken.quantity();
+        return true;
     }
 
     private void tickDelivery(long gameTime) {
@@ -236,55 +329,69 @@ final class CookTask implements NpcTask {
             deliver();
             return;
         }
-        if (gameTime % 10 == 0) {
-            if (npc.entity().getNavigation().moveTo(player, MOVEMENT_SPEED)) {
-                pathFailures.recordSuccess();
-            } else if (pathFailures.recordFailure()) {
-                finish(SkillResultCode.NO_PATH);
-            }
+        navigator.walkTo(player, gameTime);
+        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
+            finish(SkillResultCode.NO_PATH);
         }
     }
 
-    /** Food that doesn't fit in the player's inventory stays with the NPC rather than being dropped. */
     private void deliver() {
-        npc.entity().getNavigation().stop();
-        CookInventoryTransfer.Result transfer = CookInventoryTransfer.moveFood(
-                npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, MAX_DELIVERY_QUANTITY);
-        if (transfer.result() == CookBatchTransferPlan.Result.NO_FOOD) {
+        navigator.stop();
+        if (cookedMeal == null) {
             finish(SkillResultCode.NO_FOOD);
-        } else if (transfer.result() == CookBatchTransferPlan.Result.INVENTORY_FULL) {
+            return;
+        }
+        int before = player.getInventory().countItem(cookedMeal);
+        // Only the meal she just cooked. Everything else in her pockets is hers, and handing over a
+        // player's own gift because it happened to sit in an earlier slot is not delivery.
+        FoodTransfer.Result transfer = FoodTransfer.move(
+                npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, cookedCount,
+                stack -> stack.is(cookedMeal));
+        LOGGER.debug("Plastic Memories: handed {} x{} to {}; they had {}, now {}",
+                cookedMeal, transfer.quantity(), player.getGameProfile().getName(),
+                before, player.getInventory().countItem(cookedMeal));
+        // What vanilla's own /give does: the tick only pushes the menu the player has open, so an
+        // item dropped into their inventory behind an open screen would not reach them.
+        player.containerMenu.broadcastChanges();
+        if (transfer.result() == FoodTransferPlan.Result.NO_FOOD) {
+            finish(SkillResultCode.NO_FOOD);
+        } else if (transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL) {
             finish(SkillResultCode.INVENTORY_FULL);
         } else {
             finish(SkillResultCode.SUCCESS);
         }
     }
 
-    private BlockPos currentTarget() {
-        return containerTargets.get(containerProgress.currentIndex().orElseThrow());
+    private boolean carriesRawFood() {
+        return FoodTransfer.has(npc.inventory(), rawFood);
     }
 
-    private void skipCurrentContainer(boolean pathFailed) {
-        closeContainer();
-        if (pathFailed) {
-            failedContainerPath = true;
-        }
-        containerProgress.pathFailed();
-        // Reset the counter so the next container gets its own full set of path attempts.
-        pathFailures.recordSuccess();
-        finishIfContainersExhausted();
+    private boolean carriesFuel() {
+        return FoodTransfer.has(npc.inventory(), stack -> CookingRecipes.isSensibleFuel(originLevel, stack));
     }
 
-    private void finishIfContainersExhausted() {
-        if (containerProgress.phase() == CookContainerSearchProgress.Phase.EXHAUSTED) {
-            finish(containerExhaustionResult());
-        }
+    /** A lit furnace is already burning something; adding fuel to it would be wasteful. */
+    private boolean burning(BlockPos position) {
+        net.minecraft.world.level.block.state.BlockState state = originLevel.getBlockState(position);
+        return state.hasProperty(AbstractFurnaceBlock.LIT) && state.getValue(AbstractFurnaceBlock.LIT);
     }
 
-    private SkillResultCode containerExhaustionResult() {
-        if (reachedContainer) {
-            return SkillResultCode.NO_FOOD;
-        }
-        return failedContainerPath ? SkillResultCode.NO_PATH : SkillResultCode.NO_CONTAINER;
+    private AbstractFurnaceBlockEntity furnaceAt(BlockPos position) {
+        return VanillaContainerAccess.resolveFurnace(originLevel, position, player).orElse(null);
+    }
+
+    private void lookAt(BlockPos target) {
+        npc.entity().getLookControl().setLookAt(
+                target.getX() + 0.5, target.getY() + 0.5, target.getZ() + 0.5);
+    }
+
+    private boolean isStillValid() {
+        return player.isAlive()
+                && !player.hasDisconnected()
+                && TaskLevelPolicy.remainsInOrigin(originLevel, player.serverLevel(), npc.entity().level())
+                && npc.entity().isAlive()
+                && !npc.entity().isRemoved()
+                && TaskDistancePolicy.withinTaskRange(npc.entity().distanceToSqr(player));
     }
 
     private void closeContainer() {
@@ -294,24 +401,31 @@ final class CookTask implements NpcTask {
         }
     }
 
-    private void finish(SkillResultCode result) {
-        closeContainer();
-        npc.entity().getNavigation().stop();
-        finished = true;
-        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, result));
+    @Override
+    public boolean belongsTo(UUID playerId) {
+        return player.getUUID().equals(playerId);
     }
 
-    record StartResult(CookTask task, SkillResultCode failure) {
-        static StartResult started(CookTask task) {
-            return new StartResult(task, null);
+    @Override
+    public void cancel() {
+        if (!finished) {
+            finish(SkillResultCode.INTERRUPTED);
         }
+    }
 
-        static StartResult failed(SkillResultCode failure) {
-            return new StartResult(null, failure);
+    @Override
+    public void abortQuietly() {
+        if (!finished) {
+            closeContainer();
+            navigator.stop();
+            finished = true;
         }
+    }
 
-        boolean started() {
-            return task != null;
-        }
+    private void finish(SkillResultCode result) {
+        closeContainer();
+        navigator.stop();
+        finished = true;
+        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, SkillId.COOK, result));
     }
 }

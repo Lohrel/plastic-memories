@@ -8,17 +8,25 @@ import java.util.Set;
  * {@link #implemented()} can actually run; the rest exist so a request for them is recognised and
  * answered with "not yet" instead of being mistaken for something else.
  *
+ * <p>Skill results are sent by ordinal, so constants may be appended but never reordered or
+ * removed without a protocol bump: an older client would read a different skill entirely.
+ *
  * <p>Triggers are for the built-in rules engine and may be phrases, which are matched as whole
  * phrases. They are deliberately narrow: a word like "hit" or "mine" appears constantly in ordinary
  * talk, and a false match here makes an NPC act unasked. The model backend reads {@link
  * #description()} instead and needs no triggers at all.
  */
 public enum SkillId {
-    NONE(Set.of(), 0.0, -100, "no work is being asked for: greetings, small talk, questions"),
+    // The wording matters: it is what the model reads as the "nothing was asked for" option, and
+    // narration is named because players write half their turns as narration.
+    NONE(Set.of(), 0.0, -100, "no work is being asked for: greetings, small talk, questions, "
+            + "or the player describing their own actions"),
 
     // Work: multi-stage tasks with pathing, tools and inventory.
-    COOK(Set.of("cook", "make food", "bring food", "make me a meal", "prepare food", "make dinner",
-            "make supper", "bake bread"), 0.5, -100, "cook a meal or bring food to the player"),
+    // Cooking and fetching are different jobs: one stands at a furnace, the other opens a chest.
+    COOK(Set.of("cook", "cook me", "cook something", "cook dinner", "cook supper", "roast",
+            "grill", "cook a meal", "prepare a meal"), 0.7, -100,
+            "cook raw food at a furnace and bring the cooked meal to the player"),
     CHOP(Set.of("chop wood", "chop some wood", "cut wood", "cut down trees", "gather wood",
             "get wood", "get firewood", "fetch wood", "gather logs", "cut timber", "chop logs",
             "need wood", "need logs", "need firewood"),
@@ -60,7 +68,12 @@ public enum SkillId {
     GIVE_ITEM(Set.of("give me that", "hand it over", "pass me", "share some"), 0.3, 0,
             "give the player something they are carrying"),
     TRADE(Set.of("want to trade", "let's trade", "do business", "can i buy", "sell me", "buy from you"),
-            0.3, -20, "buy or sell goods, barter, do business");
+            0.3, -20, "buy or sell goods, barter, do business"),
+    // Appended rather than slotted in beside COOK: results travel by ordinal.
+    GIVE_FOOD(Set.of("bring food", "bring me food", "give me food", "something to eat",
+            "get me food", "i need food", "hand me food", "share your food", "fetch me food",
+            "anything to eat"), 0.4, -100,
+            "give the player food, fetching it from a nearby chest if they carry none");
 
     private final Set<String> triggers;
     private final double effort;
@@ -111,6 +124,21 @@ public enum SkillId {
 
     /** The skills the server can actually run today. */
     public static List<SkillId> implemented() {
-        return List.of(COOK);
+        return List.of(COOK, GIVE_FOOD, CHOP, FISH, FOLLOW, WAIT, FACE_PLAYER,
+                WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD);
+    }
+
+    /**
+     * Skills that are allowed while the NPC is busy, because they are how the player stops what is
+     * going on. Refusing "wait here" on the grounds of being busy would be a trap.
+     */
+    public boolean allowedWhileBusy() {
+        return this == WAIT || this == FACE_PLAYER;
+    }
+
+    /** Skills that happen between two people rather than out in the world. */
+    public boolean social() {
+        return this == WAVE || this == HUG || this == KISS || this == PUNCH_PLAYER
+                || this == DANCE || this == SIT || this == SHOW_MOOD;
     }
 }

@@ -1,46 +1,62 @@
 package dev.lohrel.plasticmemories.skill;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+/**
+ * Since ADR 010 the model writes dialogue and nothing else, so this only has to tidy up what
+ * models add out of habit.
+ */
 final class ModelReplyParserTest {
     @Test
-    void parsesBoundedDialogueAndCookSelection() {
-        ModelReply reply = ModelReplyParser.parse("REPLY: I'll bring you something to eat.\nSKILL: COOK");
-
-        assertEquals("I'll bring you something to eat.", reply.dialogue());
-        assertEquals(SkillId.COOK, reply.skill());
+    void plainDialoguePassesThrough() {
+        assertEquals("I'll bring you something to eat.",
+                ModelReplyParser.dialogue("I'll bring you something to eat."));
     }
 
     @Test
-    void acceptsExplicitNone() {
-        ModelReply reply = ModelReplyParser.parse("REPLY: I am listening.\nSKILL: NONE");
-
-        assertEquals("I am listening.", reply.dialogue());
-        assertEquals(SkillId.NONE, reply.skill());
+    void stripsLabelsAndLeftoverProtocolLines() {
+        assertEquals("Sure, I'll see to it.",
+                ModelReplyParser.dialogue("REPLY: Sure, I'll see to it.\nSKILL: COOK"));
+        assertEquals("Of course.", ModelReplyParser.dialogue("Dialogue: Of course."));
+        assertEquals("Right away.", ModelReplyParser.dialogue("skill: NONE\nRight away."));
     }
 
     @Test
-    void malformedOrAmbiguousProtocolCannotInvokeSkill() {
-        assertEquals(SkillId.NONE, ModelReplyParser.parse("REPLY: Sure.\nSKILL: COOK\nSKILL: NONE").skill());
-        assertEquals(SkillId.NONE, ModelReplyParser.parse("SKILL: COOK\nREPLY: Sure.").skill());
-        assertEquals(SkillId.NONE, ModelReplyParser.parse("REPLY: Sure.\nSKILL: MINE").skill());
-        assertEquals(SkillId.NONE, ModelReplyParser.parse("SKILL: COOK").skill());
+    void stripsQuotesAroundTheWholeLine() {
+        assertEquals("Good morning to you.", ModelReplyParser.dialogue("\"Good morning to you.\""));
+        assertEquals("She said \"hello\" to me.", ModelReplyParser.dialogue("She said \"hello\" to me."));
+        assertEquals("\"Hello,\" she said, \"come in.\"",
+                ModelReplyParser.dialogue("\"Hello,\" she said, \"come in.\""));
     }
 
     @Test
-    void legacyPlainDialogueRemainsVisibleButCannotInvokeSkill() {
-        ModelReply reply = ModelReplyParser.parse("Hello there.");
-
-        assertEquals("Hello there.", reply.dialogue());
-        assertEquals(SkillId.NONE, reply.skill());
+    void quotesAreStrippedLineByLine() {
+        assertEquals("First thought.\nSecond thought.",
+                ModelReplyParser.dialogue("\"First thought.\"\n\"Second thought.\""));
     }
 
     @Test
-    void oversizedOutputCannotInvokeSkill() {
-        String output = "REPLY: " + "x".repeat(2_049) + "\nSKILL: COOK";
+    void emptyOrBlankOutputBecomesAPause() {
+        assertEquals("...", ModelReplyParser.dialogue(null));
+        assertEquals("...", ModelReplyParser.dialogue("   "));
+        assertEquals("...", ModelReplyParser.dialogue("SKILL: COOK"));
+    }
 
-        assertEquals(SkillId.NONE, ModelReplyParser.parse(output).skill());
+    @Test
+    void oversizedOutputIsCutToTheLimit() {
+        String reply = ModelReplyParser.dialogue("x".repeat(ModelReplyParser.MAX_DIALOGUE_LENGTH * 2));
+
+        assertEquals(ModelReplyParser.MAX_DIALOGUE_LENGTH, reply.length());
+    }
+
+    @Test
+    void severalLinesAreKept() {
+        String reply = ModelReplyParser.dialogue("Hello there.\nYou look tired.");
+
+        assertTrue(reply.contains("Hello there."));
+        assertTrue(reply.contains("You look tired."));
     }
 }

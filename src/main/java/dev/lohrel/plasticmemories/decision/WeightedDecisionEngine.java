@@ -39,16 +39,14 @@ public final class WeightedDecisionEngine implements DecisionEngine {
     // Ignoring is for real hostility, so it only starts to count once they dislike the player.
     private static final double IGNORE_RELATIONSHIP = 3.2;
     private static final double IGNORE_MOOD = 1.2;
+    /**
+     * Two skills whose phrases both matched are a coin flip: "come here" matches following and
+     * waiting equally, and guessing sends the NPC walking or roots it to the spot.
+     */
+    private static final double MINIMUM_CONFIDENCE = 0.15;
     /** A trigger match this strong outweighs the "they asked for nothing" baseline. */
     private static final double INTENT_MATCH_WEIGHT = 2.5;
     private static final double INTENT_NONE_BASE = 0.8;
-    /**
-     * Fail closed (ADR 010): when the best option barely leads, no skill is requested. "Come here"
-     * matches both FOLLOW and WAIT equally, and guessing would send the NPC walking or rooting it
-     * to the spot on a coin flip.
-     */
-    private static final double MINIMUM_CONFIDENCE = 0.15;
-
     private final RandomGenerator random;
 
     public WeightedDecisionEngine(RandomGenerator random) {
@@ -127,10 +125,7 @@ public final class WeightedDecisionEngine implements DecisionEngine {
             }
         }
         DecisionAnswer<SkillId> answer = best(softmax(scores));
-        if (answer.choice() != SkillId.NONE && answer.confidence() < MINIMUM_CONFIDENCE) {
-            return new DecisionAnswer<>(SkillId.NONE, answer.probabilities(), answer.confidence());
-        }
-        return answer;
+        return DecisionEngine.onlyIfSure(answer, answer.confidence() >= MINIMUM_CONFIDENCE);
     }
 
     /** How the reply should read. Deterministic: tone follows from state, it is not a dice roll. */

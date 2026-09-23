@@ -1,0 +1,146 @@
+package dev.lohrel.plasticmemories.server;
+
+import java.util.ArrayList;
+import java.util.function.Predicate;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Moves items between two inventories (container -> NPC, NPC -> player). Food is what most of it
+ * moves, but cooking also fetches raw ingredients and fuel, so what to take is a question the
+ * caller answers.
+ */
+final class FoodTransfer {
+    static final Predicate<ItemStack> FOOD = stack -> stack.has(DataComponents.FOOD);
+
+    private FoodTransfer() {
+    }
+
+    static Result moveFood(Container source, Container destination, int destinationSlots, int maximumQuantity) {
+        return move(source, destination, destinationSlots, maximumQuantity, FOOD);
+    }
+
+    static Result move(Container source, Container destination, int destinationSlots, int maximumQuantity,
+                       Predicate<ItemStack> wanted) {
+        var plan = planMove(source, destination, destinationSlots, maximumQuantity, wanted);
+        if (plan.result() == FoodTransferPlan.Result.NO_FOOD) {
+            return new Result(FoodTransferPlan.Result.NO_FOOD, 0);
+        }
+        if (plan.result() == FoodTransferPlan.Result.INVENTORY_FULL) {
+            return new Result(FoodTransferPlan.Result.INVENTORY_FULL, 0);
+        }
+
+        int sourceSlot = plan.sourceSlot().orElseThrow();
+        ItemStack sourceStack = source.getItem(sourceSlot);
+        if (sourceStack.isEmpty()
+                || !wanted.test(sourceStack)
+                || !source.canTakeItem(destination, sourceSlot, sourceStack)) {
+            return new Result(FoodTransferPlan.Result.NO_FOOD, 0);
+        }
+        // Insert first, then remove only what actually fit, so a failure can never delete items.
+        int inserted = insert(destination, destinationSlots, sourceStack, plan.quantity());
+        if (inserted <= 0) {
+            return new Result(FoodTransferPlan.Result.INVENTORY_FULL, 0);
+        }
+        sourceStack.shrink(inserted);
+        source.setChanged();
+        return new Result(FoodTransferPlan.Result.READY, inserted);
+    }
+
+    static boolean hasFood(Container container) {
+        return has(container, FOOD);
+    }
+
+    static boolean has(Container container, Predicate<ItemStack> wanted) {
+        return FoodPlanner.selectSlot(candidates(container, wanted)).isPresent();
+    }
+
+    static FoodTransferPlan planFoodMove(
+            Container source, Container destination, int destinationSlots, int maximumQuantity) {
+        return planMove(source, destination, destinationSlots, maximumQuantity, FOOD);
+    }
+
+    static FoodTransferPlan planMove(Container source, Container destination, int destinationSlots,
+                                     int maximumQuantity, Predicate<ItemStack> wanted) {
+        return FoodTransferPlanner.plan(
+                candidates(source, wanted),
+                sourceSlot -> destinationCapacity(destination, destinationSlots, source.getItem(sourceSlot)),
+                maximumQuantity);
+    }
+
+    static ArrayList<FoodCandidate> foodCandidates(Container container) {
+        return candidates(container, FOOD);
+    }
+
+    static ArrayList<FoodCandidate> candidates(Container container, Predicate<ItemStack> wanted) {
+        int size = container.getContainerSize();
+        var candidates = new ArrayList<FoodCandidate>(size);
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack stack = container.getItem(slot);
+            candidates.add(new FoodCandidate(slot, stack.getCount(), wanted.test(stack)));
+        }
+        return candidates;
+    }
+
+    private static int destinationCapacity(Container destination, int destinationSlots, ItemStack sample) {
+        if (sample.isEmpty()) {
+            return 0;
+        }
+        int capacity = 0;
+        int slots = Math.min(destinationSlots, destination.getContainerSize());
+        for (int slot = 0; slot < slots; slot++) {
+            if (!destination.canPlaceItem(slot, sample)) {
+                continue;
+            }
+            ItemStack existing = destination.getItem(slot);
+            int slotMaximum = Math.min(sample.getMaxStackSize(), destination.getMaxStackSize(sample));
+            if (existing.isEmpty()) {
+                capacity += slotMaximum;
+            } else if (ItemStack.isSameItemSameComponents(existing, sample)) {
+                capacity += Math.max(0, slotMaximum - existing.getCount());
+            }
+        }
+        return capacity;
+    }
+
+    /** Puts a stack we already hold into a container. Returns how many of it fitted. */
+    static int insertInto(Container destination, ItemStack stack) {
+        return insert(destination, destination.getContainerSize(), stack, stack.getCount());
+    }
+
+    /** Tops up matching stacks first, then uses empty slots. Returns how many items were placed. */
+    private static int insert(Container destination, int destinationSlots, ItemStack sample, int requested) {
+        int remaining = requested;
+        int slots = Math.min(destinationSlots, destination.getContainerSize());
+        for (int slot = 0; slot < slots && remaining > 0; slot++) {
+            ItemStack existing = destination.getItem(slot);
+            if (existing.isEmpty()
+                    || !destination.canPlaceItem(slot, sample)
+                    || !ItemStack.isSameItemSameComponents(existing, sample)) {
+                continue;
+            }
+            int slotMaximum = Math.min(existing.getMaxStackSize(), destination.getMaxStackSize(existing));
+            int moved = Math.min(remaining, Math.max(0, slotMaximum - existing.getCount()));
+            existing.grow(moved);
+            remaining -= moved;
+        }
+        for (int slot = 0; slot < slots && remaining > 0; slot++) {
+            if (!destination.getItem(slot).isEmpty() || !destination.canPlaceItem(slot, sample)) {
+                continue;
+            }
+            int slotMaximum = Math.min(sample.getMaxStackSize(), destination.getMaxStackSize(sample));
+            int moved = Math.min(remaining, slotMaximum);
+            destination.setItem(slot, sample.copyWithCount(moved));
+            remaining -= moved;
+        }
+        int inserted = requested - remaining;
+        if (inserted > 0) {
+            destination.setChanged();
+        }
+        return inserted;
+    }
+
+    record Result(FoodTransferPlan.Result result, int quantity) {
+    }
+}

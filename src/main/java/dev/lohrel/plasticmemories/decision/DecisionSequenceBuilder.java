@@ -13,9 +13,9 @@ import java.util.Map;
  */
 public final class DecisionSequenceBuilder {
     /** The whole input, matching the exported model's fixed input shape. */
-    public static final int MAX_LENGTH = 192;
+    public static final int MAX_LENGTH = 320;
     /** The question and its options may not take more than this, so the player's text always fits. */
-    public static final int HEAD_MAX_LENGTH = 110;
+    public static final int HEAD_MAX_LENGTH = 220;
     /** Each option's text is cut to this, as in training. */
     private static final int MAX_OPTION_TOKENS = 48;
     private static final int MIN_OPTION_BUDGET = 16;
@@ -26,26 +26,35 @@ public final class DecisionSequenceBuilder {
 
     public static DecisionSequence build(
             DecisionTokenizer tokenizer, String text, String instructions, Map<String, String> options) {
+        return build(tokenizer, text, instructions, options, MAX_LENGTH, HEAD_MAX_LENGTH);
+    }
+
+    /**
+     * @param maxLength     the exported model's input width; the two models have different ones
+     * @param headMaxLength how much of that the question and its options may take
+     */
+    public static DecisionSequence build(DecisionTokenizer tokenizer, String text, String instructions,
+                                         Map<String, String> options, int maxLength, int headMaxLength) {
         List<int[]> optionIds = new ArrayList<>(options.size());
         for (Map.Entry<String, String> option : options.entrySet()) {
             int[] encoded = tokenizer.encode(" " + option.getKey() + ": " + option.getValue());
             optionIds.add(prefixWithMarker(tokenizer.maskToken(), encoded, MAX_OPTION_TOKENS));
         }
 
-        int optionBudget = HEAD_MAX_LENGTH - totalLength(optionIds);
+        int optionBudget = headMaxLength - totalLength(optionIds);
         if (optionBudget < MIN_OPTION_BUDGET) {
             // Too many options to fit: give each an equal share instead of dropping the last ones.
-            int each = Math.max(4, (HEAD_MAX_LENGTH - MIN_OPTION_BUDGET) / Math.max(1, optionIds.size()));
+            int each = Math.max(4, (headMaxLength - MIN_OPTION_BUDGET) / Math.max(1, optionIds.size()));
             for (int index = 0; index < optionIds.size(); index++) {
                 optionIds.set(index, truncate(optionIds.get(index), each));
             }
-            optionBudget = HEAD_MAX_LENGTH - totalLength(optionIds);
+            optionBudget = headMaxLength - totalLength(optionIds);
         }
 
         int[] question = truncate(tokenizer.encode("choice question: " + instructions),
                 Math.max(MIN_QUESTION_TOKENS, optionBudget));
 
-        ArrayList<Integer> ids = new ArrayList<>(MAX_LENGTH);
+        ArrayList<Integer> ids = new ArrayList<>(maxLength);
         ids.add(tokenizer.clsToken());
         for (int id : question) {
             ids.add(id);
@@ -61,13 +70,13 @@ public final class DecisionSequenceBuilder {
         }
         ids.add(tokenizer.sepToken());
 
-        int room = Math.max(0, MAX_LENGTH - ids.size() - 1);
+        int room = Math.max(0, maxLength - ids.size() - 1);
         for (int id : truncate(tokenizer.encode(text), room)) {
             ids.add(id);
         }
         ids.add(tokenizer.sepToken());
 
-        int[] result = new int[Math.min(ids.size(), MAX_LENGTH)];
+        int[] result = new int[Math.min(ids.size(), maxLength)];
         for (int index = 0; index < result.length; index++) {
             result[index] = ids.get(index);
         }

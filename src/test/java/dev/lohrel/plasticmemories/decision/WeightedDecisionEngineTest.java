@@ -16,6 +16,25 @@ import org.junit.jupiter.api.Test;
 final class WeightedDecisionEngineTest {
     private static final List<SkillId> EVERY_SKILL = List.of(SkillId.COOK, SkillId.CHOP, SkillId.HARVEST);
 
+    /**
+     * Cooking and fetching are different jobs, and the built-in engine has to tell them apart from
+     * phrases alone: only players with the model installed get real understanding.
+     */
+    @Test
+    void askingForFoodIsNotTheSameAsAskingForCooking() {
+        List<SkillId> both = List.of(SkillId.COOK, SkillId.GIVE_FOOD);
+
+        assertEquals(SkillId.COOK, decide(
+                state(60, NpcMood.HAPPY, 90, Optional.empty(), NpcDisposition.AGREEABLE),
+                "cook dinner for me", both).intent().choice());
+        assertEquals(SkillId.GIVE_FOOD, decide(
+                state(60, NpcMood.HAPPY, 90, Optional.empty(), NpcDisposition.AGREEABLE),
+                "bring me food", both).intent().choice());
+        assertEquals(SkillId.GIVE_FOOD, decide(
+                state(60, NpcMood.HAPPY, 90, Optional.empty(), NpcDisposition.AGREEABLE),
+                "do you have something to eat", both).intent().choice());
+    }
+
     @Test
     void afriendlyRestedNpcAgreesToAReasonableRequest() {
         DecisionResult result = decide(
@@ -185,8 +204,12 @@ final class WeightedDecisionEngineTest {
     }
 
     private static DecisionResult decide(NpcState state, String message) {
+        return decide(state, message, EVERY_SKILL);
+    }
+
+    private static DecisionResult decide(NpcState state, String message, List<SkillId> options) {
         return new WeightedDecisionEngine(new Random(1))
-                .decide(new DecisionRequest(state, message, EVERY_SKILL))
+                .decide(new DecisionRequest(state, message, options))
                 .join();
     }
 

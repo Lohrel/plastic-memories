@@ -8,7 +8,6 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 import dev.lohrel.plasticmemories.lorebook.ImportedPromptContext;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
-import dev.lohrel.plasticmemories.npc.CookAvailability;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +36,7 @@ final class OpenAiCompatibleProviderTest {
 
             Exception failure = assertThrows(Exception.class, () -> provider
                     .reply(new PromptBuilder().build(settings, "John", ConversationMemory.empty(), "Hello",
-                            CookAvailability.AVAILABLE, NpcProfile.empty(), ImportedPromptContext.empty()))
+                            "You have agreed to cook a meal, and you are setting off to do it now.", NpcProfile.empty(), ImportedPromptContext.empty()))
                     .get(5, TimeUnit.SECONDS));
 
             assertEquals("Provider authentication failed.", OpenAiCompatibleProvider.safeFailureMessage(failure));
@@ -75,7 +74,7 @@ final class OpenAiCompatibleProviderTest {
                     "John",
                     memory,
                     "This is private",
-                    CookAvailability.NO_FOOD,
+                    "You are refusing to cook a meal. Why: you have nothing to cook.",
                     NpcProfile.create(
                             "Village healer",
                             "Warm but blunt",
@@ -90,10 +89,10 @@ final class OpenAiCompatibleProviderTest {
             assertEquals("test-model", json.get("model").getAsString());
             assertTrue(requestBody.get().contains("Do you remember me?"));
             assertEquals(
-                    "REPLY: Of course I remember you.\nSKILL: NONE",
+                    "Of course I remember you.",
                     json.getAsJsonArray("messages").get(2).getAsJsonObject().get("content").getAsString());
             assertTrue(requestBody.get().contains("This is private"));
-            assertTrue(requestBody.get().contains("COOK availability: NO_FOOD"));
+            assertTrue(requestBody.get().contains("What you have decided: You are refusing to cook"));
             assertTrue(requestBody.get().contains("Description: Village healer"));
             assertTrue(requestBody.get().contains("Personality: Warm but blunt"));
             assertTrue(requestBody.get().contains("Appearance: Red coat"));

@@ -18,4 +18,7 @@ public interface NpcHandle {
 
     /** False while the NPC is busy with its own work (for MCA: an assigned job). */
     boolean availableForSkill();
+
+    /** How this NPC is doing, from this player's point of view, in our own terms. */
+    NpcState stateFor(ServerPlayer player);
 }

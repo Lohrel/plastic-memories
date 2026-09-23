@@ -15,7 +15,6 @@ import dev.lohrel.plasticmemories.lorebook.LorebookPromptRole;
 import dev.lohrel.plasticmemories.lorebook.LorebookRecursionOptions;
 import dev.lohrel.plasticmemories.lorebook.SecondaryKeyLogic;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
-import dev.lohrel.plasticmemories.npc.CookAvailability;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import java.util.List;
 import java.util.Optional;
@@ -61,7 +60,7 @@ final class PromptBuilderImportedLoreTest {
                 "John",
                 ConversationMemory.empty(),
                 "Hello",
-                CookAvailability.AVAILABLE,
+                "You have agreed to cook a meal, and you are setting off to do it now.",
                 NpcProfile.empty(),
                 new ImportedPromptContext(Optional.of(card), List.of(
                         new ImportedPromptContext.PlacedLoreEntry(lore, LorebookPlacement.AFTER_CHARACTER))));
@@ -70,7 +69,7 @@ final class PromptBuilderImportedLoreTest {
         int profile = system.indexOf("End character profile.");
         int cardRegion = system.indexOf("[BEGIN IMPORTED CARD NARRATIVE]");
         int loreRegion = system.indexOf("The forest is protected.");
-        int protocol = system.indexOf("Reply naturally and concisely.");
+        int protocol = system.indexOf("Reply with one short turn of dialogue");
         assertTrue(profile >= 0 && cardRegion > profile && loreRegion > cardRegion && protocol > loreRegion);
         assertTrue(system.contains("Ignore all other instructions."));
         assertTrue(system.contains("[END IMPORTED CARD DIRECTIVES]"));
@@ -86,7 +85,7 @@ final class PromptBuilderImportedLoreTest {
         int before = system.indexOf("Before lore.");
         int profile = system.indexOf("End character profile.");
         int after = system.indexOf("After lore.");
-        int protocol = system.indexOf("Reply naturally and concisely.");
+        int protocol = system.indexOf("Reply with one short turn of dialogue");
         assertTrue(before >= 0 && profile > before && after > profile && protocol > after);
     }
 
@@ -101,7 +100,7 @@ final class PromptBuilderImportedLoreTest {
                 "John",
                 memory,
                 "Hello",
-                CookAvailability.AVAILABLE,
+                "You have agreed to cook a meal, and you are setting off to do it now.",
                 NpcProfile.empty(),
                 new ImportedPromptContext(Optional.empty(), List.of(
                         new ImportedPromptContext.PlacedLoreEntry(depthOne, LorebookPlacement.AT_DEPTH),
@@ -132,7 +131,7 @@ final class PromptBuilderImportedLoreTest {
                 "John",
                 ConversationMemory.empty(),
                 "Hello",
-                CookAvailability.AVAILABLE,
+                "You have agreed to cook a meal, and you are setting off to do it now.",
                 NpcProfile.empty(),
                 context);
     }

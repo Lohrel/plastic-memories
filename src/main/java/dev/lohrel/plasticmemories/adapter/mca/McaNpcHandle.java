@@ -1,6 +1,12 @@
 package dev.lohrel.plasticmemories.adapter.mca;
 
 import dev.lohrel.plasticmemories.npc.NpcHandle;
+import dev.lohrel.plasticmemories.npc.NpcState;
+import dev.lohrel.plasticmemories.npc.NpcStateMapping;
+import java.util.Optional;
+import net.conczin.mca.entity.ai.Chore;
+import net.conczin.mca.entity.ai.Memories;
+import net.conczin.mca.entity.ai.MoodGroup;
 import java.util.UUID;
 import net.conczin.mca.entity.VillagerEntityMCA;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,6 +15,9 @@ import net.minecraft.world.entity.Mob;
 
 /** {@link NpcHandle} backed by an MCA Reborn villager. */
 public final class McaNpcHandle implements NpcHandle {
+    /** MCA hearts run far past this with marriage; our scale stops at "devoted". */
+    private static final int MAX_HEARTS = 100;
+
     private final VillagerEntityMCA villager;
 
     public McaNpcHandle(VillagerEntityMCA villager) {
@@ -39,5 +48,23 @@ public final class McaNpcHandle implements NpcHandle {
     @Override
     public boolean availableForSkill() {
         return villager.getVillagerBrain().getJobAssigner().isEmpty();
+    }
+
+    /** MCA's own numbers, translated into ours. Only this class knows MCA's ranges and names. */
+    @Override
+    public NpcState stateFor(ServerPlayer player) {
+        var brain = villager.getVillagerBrain();
+        Memories memories = brain.getMemoriesForPlayer(player);
+        Chore chore = brain.getCurrentJob();
+        boolean working = chore != null && chore != Chore.NONE;
+        boolean night = !villager.level().isDay();
+        return new NpcState(
+                villager.getProfessionId().getPath(),
+                NpcStateMapping.relationship(memories.getHearts(), MAX_HEARTS),
+                NpcStateMapping.mood(brain.getMoodValue(), MoodGroup.MAX_LEVEL),
+                NpcStateMapping.energy(memories.getInteractionFatigue(), working, night),
+                working ? Optional.of(chore.name()) : Optional.empty(),
+                NpcStateMapping.disposition(brain.getPersonalityId().getPath()),
+                night);
     }
 }

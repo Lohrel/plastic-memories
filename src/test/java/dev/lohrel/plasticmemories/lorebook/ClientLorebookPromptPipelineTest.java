@@ -3,7 +3,6 @@ package dev.lohrel.plasticmemories.lorebook;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
-import dev.lohrel.plasticmemories.npc.CookAvailability;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.provider.ProviderRequest;
@@ -38,12 +37,12 @@ final class ClientLorebookPromptPipelineTest {
                 "Warden",
                 ConversationMemory.empty(),
                 "Tell me about the forest.",
-                CookAvailability.AVAILABLE,
+                "You have agreed to cook a meal, and you are setting off to do it now.",
                 NpcProfile.empty(),
                 context);
 
         String system = request.messages().getFirst().content();
         assertTrue(system.contains("The forest is protected."));
-        assertTrue(system.indexOf("The forest is protected.") < system.indexOf("Reply naturally and concisely."));
+        assertTrue(system.indexOf("The forest is protected.") < system.indexOf("Reply with one short turn of dialogue"));
     }
 }

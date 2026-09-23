@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.lohrel.plasticmemories.skill.SkillId;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -74,6 +75,23 @@ final class DecisionSequenceBuilderTest {
 
         assertEquals(8, built.markers().length, "no option may be dropped");
         assertTrue(built.ids().length <= DecisionSequenceBuilder.MAX_LENGTH);
+    }
+
+    /**
+     * The fixture records what the model was asked, so it is only worth anything while the options
+     * it recorded are the ones the mod sends. Editing a description in SkillId without re-recording
+     * would leave the probabilities below measuring a question nobody asks any more.
+     */
+    @Test
+    void theRecordedOptionsAreStillTheOnesTheModSends() {
+        for (var element : golden.getAsJsonArray("cases")) {
+            JsonObject expected = element.getAsJsonObject();
+            expected.getAsJsonObject("options").entrySet().forEach(option -> assertEquals(
+                    SkillId.valueOf(option.getKey()).description(),
+                    option.getValue().getAsString(),
+                    "golden.json records an old description for " + option.getKey()
+                            + "; re-record it with train/record_golden.py"));
+        }
     }
 
     /** Replays the tokenisations recorded from Python; unknown text is tokenised one word per id. */

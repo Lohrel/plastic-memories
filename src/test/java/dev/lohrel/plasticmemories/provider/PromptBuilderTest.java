@@ -1,12 +1,12 @@
 package dev.lohrel.plasticmemories.provider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.lohrel.plasticmemories.lorebook.ImportedPromptContext;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
-import dev.lohrel.plasticmemories.npc.CookAvailability;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +23,7 @@ final class PromptBuilderTest {
                 String.class,
                 ConversationMemory.class,
                 String.class,
-                CookAvailability.class,
+                String.class,
                 NpcProfile.class));
     }
 
@@ -34,7 +34,7 @@ final class PromptBuilderTest {
                 "John",
                 ConversationMemory.empty(),
                 "Hello",
-                CookAvailability.AVAILABLE,
+                "You have agreed to cook a meal, and you are setting off to do it now.",
                 NpcProfile.create("Village healer", "Warm", "Red coat", "From the old mine"),
                 ImportedPromptContext.empty());
 
@@ -44,8 +44,9 @@ final class PromptBuilderTest {
         assertTrue(system.contains("Personality: Warm"));
         assertTrue(system.contains("Appearance: Red coat"));
         assertTrue(system.contains("Backstory: From the old mine"));
-        assertTrue(system.contains("REPLY: <dialogue> and SKILL: <NONE or COOK>"));
-        assertTrue(system.contains("COOK availability: AVAILABLE"));
+        assertTrue(system.contains("What you have decided: You have agreed to cook a meal"));
+        assertTrue(system.contains("Reply with one short turn of dialogue"));
+        assertFalse(system.contains("SKILL:"), "the model must not be taught a protocol it could copy");
         assertEquals("system", request.messages().get(0).role());
     }
 
@@ -60,7 +61,7 @@ final class PromptBuilderTest {
                 "John",
                 memory,
                 "Third",
-                CookAvailability.NO_FOOD,
+                "You are refusing to cook a meal. Why: you have nothing to cook.",
                 NpcProfile.empty(),
                 ImportedPromptContext.empty());
 
@@ -68,11 +69,11 @@ final class PromptBuilderTest {
         assertEquals("user", request.messages().get(1).role());
         assertEquals("First", request.messages().get(1).content());
         assertEquals("assistant", request.messages().get(2).role());
-        assertEquals("REPLY: First reply\nSKILL: NONE", request.messages().get(2).content());
+        assertEquals("First reply", request.messages().get(2).content());
         assertEquals("user", request.messages().get(3).role());
         assertEquals("Second", request.messages().get(3).content());
         assertEquals("assistant", request.messages().get(4).role());
-        assertEquals("REPLY: Second reply\nSKILL: NONE", request.messages().get(4).content());
+        assertEquals("Second reply", request.messages().get(4).content());
         assertEquals("user", request.messages().get(5).role());
         assertEquals("Third", request.messages().get(5).content());
     }
@@ -84,7 +85,7 @@ final class PromptBuilderTest {
                 "John",
                 ConversationMemory.empty(),
                 "This is private",
-                CookAvailability.BUSY,
+                "The player is making conversation, not asking you to do anything.",
                 NpcProfile.empty(),
                 ImportedPromptContext.empty());
 
@@ -101,7 +102,7 @@ final class PromptBuilderTest {
                 "John",
                 ConversationMemory.empty(),
                 huge,
-                CookAvailability.AVAILABLE,
+                "You have agreed to cook a meal, and you are setting off to do it now.",
                 NpcProfile.empty(),
                 ImportedPromptContext.empty()));
     }

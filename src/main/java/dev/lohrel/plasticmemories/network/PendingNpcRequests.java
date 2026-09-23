@@ -1,6 +1,6 @@
 package dev.lohrel.plasticmemories.network;
 
-import dev.lohrel.plasticmemories.npc.CookAvailability;
+import dev.lohrel.plasticmemories.npc.NpcSnapshot;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * for the wrong NPC, an unknown id, or a second reply to the same id is ignored.
  */
 public final class PendingNpcRequests<T> {
-    public static final PendingNpcRequests<CookAvailability> COOK_AVAILABILITY = new PendingNpcRequests<>();
+    public static final PendingNpcRequests<NpcSnapshot> NPC_STATE = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcProfileResponse> PROFILES = new PendingNpcRequests<>();
 
     private final ConcurrentHashMap<Long, Pending<T>> pending = new ConcurrentHashMap<>();

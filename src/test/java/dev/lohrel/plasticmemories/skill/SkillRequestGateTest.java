@@ -64,16 +64,41 @@ final class SkillRequestGateTest {
         SkillRequestGate gate = new SkillRequestGate(40, 32.0);
 
         assertEquals(SkillRequestDecision.UNSUPPORTED_NPC,
-                gate.evaluate(PLAYER, NPC, 1L, 100L, new SkillRequestContext(false, true, false, 1.0)));
+                gate.evaluate(PLAYER, NPC, 1L, 100L, new SkillRequestContext(false, true, false, 1.0, false)));
         assertEquals(SkillRequestDecision.INVALID_NPC,
-                gate.evaluate(PLAYER, NPC, 2L, 100L, new SkillRequestContext(true, false, false, 1.0)));
+                gate.evaluate(PLAYER, NPC, 2L, 100L, new SkillRequestContext(true, false, false, 1.0, false)));
         assertEquals(SkillRequestDecision.OUT_OF_RANGE,
-                gate.evaluate(PLAYER, NPC, 3L, 100L, new SkillRequestContext(true, true, false, 32.01 * 32.01)));
+                gate.evaluate(PLAYER, NPC, 3L, 100L, new SkillRequestContext(true, true, false, 32.01 * 32.01, false)));
         assertEquals(SkillRequestDecision.NPC_BUSY,
-                gate.evaluate(PLAYER, NPC, 4L, 100L, new SkillRequestContext(true, true, true, 1.0)));
+                gate.evaluate(PLAYER, NPC, 4L, 100L, new SkillRequestContext(true, true, true, 1.0, false)));
+    }
+
+    /** "Wait here" is how a player stops what they started, so it is answered while busy. */
+    @Test
+    void interruptingSkillsAreAnsweredWhileBusyAndOnCooldown() {
+        SkillRequestGate gate = new SkillRequestGate(40, 32.0);
+        gate.evaluate(PLAYER, NPC, 1L, 100L, validContext());
+
+        assertEquals(SkillRequestDecision.NPC_BUSY,
+                gate.evaluate(PLAYER, NPC, 2L, 110L, new SkillRequestContext(true, true, true, 1.0, false)));
+        assertEquals(SkillRequestDecision.ACCEPTED,
+                gate.evaluate(PLAYER, NPC, 3L, 110L, new SkillRequestContext(true, true, true, 1.0, true)));
+    }
+
+    /** Interrupting skips the queue, not the checks that keep a request honest. */
+    @Test
+    void interruptingStillObeysRangeIdentityAndReplay() {
+        SkillRequestGate gate = new SkillRequestGate(40, 32.0);
+
+        assertEquals(SkillRequestDecision.OUT_OF_RANGE, gate.evaluate(PLAYER, NPC, 1L, 100L,
+                new SkillRequestContext(true, true, false, 40.0 * 40.0, true)));
+        assertEquals(SkillRequestDecision.INVALID_NPC, gate.evaluate(PLAYER, NPC, 2L, 100L,
+                new SkillRequestContext(true, false, false, 1.0, true)));
+        assertEquals(SkillRequestDecision.REPLAYED, gate.evaluate(PLAYER, NPC, 2L, 100L,
+                new SkillRequestContext(true, true, false, 1.0, true)));
     }
 
     private static SkillRequestContext validContext() {
-        return new SkillRequestContext(true, true, false, 1.0);
+        return new SkillRequestContext(true, true, false, 1.0, false);
     }
 }

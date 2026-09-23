@@ -41,6 +41,11 @@ public final class OpenAiCompatibleProvider implements AiProvider {
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(requestJson.toString(), StandardCharsets.UTF_8));
         if (!request.settings().apiKey().isEmpty()) {
+            // Checked rather than handed to header(), which reports a bad value by quoting it: that
+            // would put the key in the log the moment anything is wrong with it.
+            if (!isHeaderSafe(request.settings().apiKey())) {
+                return CompletableFuture.failedFuture(new ProviderException("INVALID_KEY"));
+            }
             httpRequest.header("Authorization", "Bearer " + request.settings().apiKey());
         }
 
@@ -118,12 +123,41 @@ public final class OpenAiCompatibleProvider implements AiProvider {
                     case "RESPONSE_TOO_LARGE" -> "Provider response was too large.";
                     case "INVALID_RESPONSE" -> "Provider returned an unsupported response.";
                     case "INVALID_REQUEST" -> "Private message could not be sent.";
+                    case "INVALID_KEY" -> "Provider key contains characters that cannot be sent.";
                     default -> "Provider request failed.";
                 };
             }
             current = current.getCause();
         }
         return "Provider network request failed.";
+    }
+
+    /**
+     * What to write in the log when a request fails. Class names and messages only: enough to tell
+     * a timeout from a missing class, with none of the prompt in it.
+     */
+    public static String describeFailure(Throwable failure) {
+        StringBuilder described = new StringBuilder();
+        Throwable current = failure;
+        for (int depth = 0; current != null && depth < 8; depth++) {
+            if (!described.isEmpty()) {
+                described.append(" <- ");
+            }
+            described.append(current.getClass().getName());
+            String message = current.getMessage();
+            // Only failures raised here and by the network carry messages we know the shape of.
+            // Anything else in the pipeline could be holding the player's own words.
+            if (message != null && (current instanceof ProviderException || current instanceof IOException)) {
+                described.append(": ").append(message.length() <= 200 ? message : message.substring(0, 200));
+            }
+            current = current.getCause();
+        }
+        return described.toString();
+    }
+
+    /** Anything outside printable ASCII would make the JDK quote the key into an exception. */
+    private static boolean isHeaderSafe(String apiKey) {
+        return apiKey.chars().allMatch(character -> character >= 0x21 && character <= 0x7E);
     }
 
     public static final class ProviderException extends RuntimeException {

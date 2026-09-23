@@ -39,7 +39,24 @@ The outcome reaches the prompt as one plain sentence, never as a protocol instru
 
 1. **`WeightedDecisionEngine` (default, shipped).** Java, in-process, free, offline, instant. Scores each outcome from the NPC's state with tunable weights, turns the scores into a probability distribution, and samples from it, so the same situation does not always give the same answer.
 2. **Jev (opt-in).** A small HTTP client for `POST /v1/systemone`. Needs its own endpoint and key, and it is a **different vendor** from the player's dialogue provider unless routed through a gateway that offers both. The setting must say so.
-3. **A local model, later.** Laya as it stands needs Python, PyTorch and a ~1 GB install, which is not acceptable for a mod that ships as a JAR. If we want learned decisions offline, the route is an ONNX export run in-process through the JVM. Not now.
+3. **`OnnxDecisionEngine` (optional, shipped).** Laya as it stands needs Python, PyTorch and a ~1 GB install, so instead a 56 MB model is trained and exported to ONNX and runs in-process through ONNX Runtime, on the CPU, in about 20 ms. It answers the language question — what the player asked for, in any language — and leaves compliance and tone to the rules engine, which is what knows the NPC's state. A missing or broken model costs nobody their reply: the rules engine answers.
+
+#### How the model reaches the player
+
+The published ONNX Runtime jar is 139 MB and the tokenizer jar 19 MB, because both carry the binaries for every platform. Nobody needs more than one platform, so the two are split:
+
+- The **Java classes** (1.3 MB) are repacked by the `:decision-runtime` subproject and travel inside the mod as a nested jar. They are dead weight when no model is installed, but they are small and they mean the runtime is never half-installed.
+- The **binaries** for the player's platform live in `config/plastic_memories/decision-model/native/`, beside `model.onnx` and `tokenizer.json`. Both libraries look inside their own jar first and give up when they find nothing, so both are pointed at that folder before anything touches them: ONNX Runtime through `onnxruntime.native.path`, DJL through `RUST_LIBRARY_PATH`.
+
+`/plasticmemories decision` reports which engine is live and what is missing, because an install with four moving parts needs to be diagnosable from inside the game.
+
+#### What it costs
+
+Measured on the shipped artefacts, an x86-64 Linux client: the model opens in about 1.2 s (off the
+client thread) and answers in 20-35 ms, and reads a held-out phrasing correctly 91% of the time. It adds roughly 430 MB of resident memory, and most of that is
+the tokenizer rather than the model: a 256,000-token vocabulary with 580,000 merges costs ~300 MB in
+memory and 34 MB on disk. Shrinking the vocabulary to the languages the mod is trained for would cut
+that, the download and the model itself at the same time, and is the obvious next thing to try.
 
 ### The state is ours, not MCA's
 
@@ -49,7 +66,10 @@ Decisions read a project-owned `NpcState`: profession, relationship, mood, energ
 
 - The decision engine **proposes**. The server still validates every skill request exactly as it does now: sender, NPC identity, distance, permission, cooldown, inventory. A client that lies about a decision gains nothing.
 - Decisions run client-side, next to the private conversation, so no dialogue reaches the server.
-- Fail closed: an error, or confidence below the threshold, means `NONE` and no skill.
+- Fail closed: an error, or a reading that is not clear enough, means `NONE` and no skill. What
+  counts as clear enough belongs to each backend: the rules engine scores only the skills whose
+  phrases matched, while the model spreads its answer across every option it was offered, so its
+  margin shrinks as skills are added and it needs a probability floor as well.
 
 ## Consequences
 

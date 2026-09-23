@@ -14,7 +14,6 @@ import dev.lohrel.plasticmemories.lorebook.LorebookPlacement;
 import dev.lohrel.plasticmemories.lorebook.LorebookRecursionOptions;
 import dev.lohrel.plasticmemories.lorebook.SecondaryKeyLogic;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
-import dev.lohrel.plasticmemories.npc.CookAvailability;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import java.util.List;
 import java.util.Optional;
@@ -43,7 +42,7 @@ final class PromptPersonaTest {
                 "John",
                 ConversationMemory.empty(),
                 "Hello",
-                CookAvailability.AVAILABLE,
+                "You have agreed to cook a meal, and you are setting off to do it now.",
                 NpcProfile.create("{{char}} knows {{user}}.", "", "", ""),
                 new ImportedPromptContext(Optional.of(card), List.of(
                         new ImportedPromptContext.PlacedLoreEntry(lore, LorebookPlacement.BEFORE_CHARACTER))),
@@ -60,7 +59,7 @@ final class PromptPersonaTest {
     void withoutADescriptionOnlyTheNameIsGiven() {
         String system = new PromptBuilder().build(
                 ProviderSettings.create("https://example.com/v1", "m", "k"),
-                "John", ConversationMemory.empty(), "Hello", CookAvailability.AVAILABLE, NpcProfile.empty(),
+                "John", ConversationMemory.empty(), "Hello", "You have agreed to cook a meal, and you are setting off to do it now.", NpcProfile.empty(),
                 ImportedPromptContext.empty(), new PromptPersona("Steve", "")).messages().getFirst().content();
 
         assertTrue(system.contains("Steve"));

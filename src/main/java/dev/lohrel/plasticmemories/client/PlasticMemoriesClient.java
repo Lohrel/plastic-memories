@@ -30,11 +30,18 @@ public final class PlasticMemoriesClient {
                 .then(Commands.literal("status").executes(context -> ORCHESTRATOR.showStatus()))
                 .then(Commands.literal("leave").executes(context -> ORCHESTRATOR.leave()))
                 .then(Commands.literal("cook").executes(context -> ORCHESTRATOR.requestCook()))
+                .then(Commands.literal("food").executes(context -> ORCHESTRATOR.requestFood()))
+                .then(Commands.literal("wait").executes(context -> ORCHESTRATOR.requestWait()))
                 .then(Commands.literal("character").executes(context -> ORCHESTRATOR.openCharacterProfile()))
                 .then(Commands.literal("provider").executes(context -> ORCHESTRATOR.openProviderSettings()))
                 .then(Commands.literal("memory")
                         .then(Commands.literal("status").executes(context -> ORCHESTRATOR.showMemoryStatus()))
                         .then(Commands.literal("clear").executes(context -> ORCHESTRATOR.clearMemory())))
+                .then(Commands.literal("decision")
+                        .executes(context -> ORCHESTRATOR.showDecisionStatus())
+                        .then(Commands.argument("message", StringArgumentType.greedyString())
+                                .executes(context -> ORCHESTRATOR.showDecisionFor(
+                                        StringArgumentType.getString(context, "message")))))
                 .then(Commands.literal("lorebook").executes(context -> ORCHESTRATOR.openLorebookLibrary()))
                 .then(Commands.literal("persona")
                         .executes(context -> ORCHESTRATOR.openPersonas())
@@ -54,8 +61,17 @@ public final class PlasticMemoriesClient {
         ORCHESTRATOR.sendPrivateMessage(event.getOriginalMessage());
     }
 
+    /** Only the client knows which NPC the player is talking to, so it decides what to react to. */
+    @SubscribeEvent
+    static void reactToDanger(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        for (var alarm : dev.lohrel.plasticmemories.network.NpcDangerInbox.drain()) {
+            ORCHESTRATOR.reactToDanger(alarm.npcId(), alarm.attacker());
+        }
+    }
+
     @SubscribeEvent
     static void clearConversationOnDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
+        dev.lohrel.plasticmemories.network.NpcDangerInbox.clear();
         ORCHESTRATOR.clearOnDisconnect();
     }
 }

@@ -1,16 +1,18 @@
 package dev.lohrel.plasticmemories;
 
-import dev.lohrel.plasticmemories.network.NpcCapabilityClientPayloadHandler;
-import dev.lohrel.plasticmemories.network.NpcCapabilityPayload;
-import dev.lohrel.plasticmemories.network.NpcCapabilityRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcStateClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.NpcStatePayload;
+import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileSnapshotPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
 import dev.lohrel.plasticmemories.network.SkillClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcDangerClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.NpcDangerPayload;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
-import dev.lohrel.plasticmemories.server.NpcCapabilityServerPayloadHandler;
+import dev.lohrel.plasticmemories.server.NpcStateServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.NpcProfileServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.SkillServerPayloadHandler;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -18,7 +20,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 /** Registers every packet with its handler. Lives at the root because it wires the network, client and server packages together. */
 public final class PlasticMemoriesNetwork {
     // Bump whenever a payload or enum changes. Clients and servers with different versions refuse to connect.
-    private static final String PROTOCOL_VERSION = "5";
+    // 7: COOK went from fetching food to cooking it, GIVE_FOOD took over the fetching, and skill
+    // results gained three new codes. An older client reading these would act on the wrong skill.
+    private static final String PROTOCOL_VERSION = "8";
 
     private PlasticMemoriesNetwork() {
     }
@@ -33,14 +37,18 @@ public final class PlasticMemoriesNetwork {
                 SkillResultPayload.TYPE,
                 SkillResultPayload.STREAM_CODEC,
                 SkillClientPayloadHandler::handle);
-        registrar.playToServer(
-                NpcCapabilityRequestPayload.TYPE,
-                NpcCapabilityRequestPayload.STREAM_CODEC,
-                NpcCapabilityServerPayloadHandler::handle);
         registrar.playToClient(
-                NpcCapabilityPayload.TYPE,
-                NpcCapabilityPayload.STREAM_CODEC,
-                NpcCapabilityClientPayloadHandler::handle);
+                NpcDangerPayload.TYPE,
+                NpcDangerPayload.STREAM_CODEC,
+                NpcDangerClientPayloadHandler::handle);
+        registrar.playToServer(
+                NpcStateRequestPayload.TYPE,
+                NpcStateRequestPayload.STREAM_CODEC,
+                NpcStateServerPayloadHandler::handle);
+        registrar.playToClient(
+                NpcStatePayload.TYPE,
+                NpcStatePayload.STREAM_CODEC,
+                NpcStateClientPayloadHandler::handle);
         registrar.playToServer(
                 NpcProfileRequestPayload.TYPE,
                 NpcProfileRequestPayload.STREAM_CODEC,

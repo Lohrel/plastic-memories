@@ -1,0 +1,42 @@
+// The decision model's runtime, minus the native libraries.
+//
+// The published ONNX Runtime jar is 139 MB because it carries the binaries for every platform, and
+// the tokenizer jar another 19 MB. Nobody needs more than one platform, so the Java classes (1.3 MB)
+// travel inside the mod and the matching binary is downloaded next to the model (ADR 010).
+plugins {
+    id 'java'
+}
+
+group = "${mod_group_id}.runtime"
+version = onnxruntime_version
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    embedded
+}
+
+dependencies {
+    embedded "com.microsoft.onnxruntime:onnxruntime:${onnxruntime_version}"
+    // transitive = false: DJL asks for newer slf4j and commons than Minecraft pins, and the
+    // tokenizer needs neither.
+    embedded("ai.djl.huggingface:tokenizers:${djl_version}") { transitive = false }
+    embedded("ai.djl:api:${djl_version}") { transitive = false }
+}
+
+tasks.named('jar', Jar) {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(configurations.embedded.collect { zipTree(it) }) {
+        // The binaries, which are downloaded per platform instead.
+        exclude 'ai/onnxruntime/native/**'
+        // The per-platform binaries, but not native/lib/tokenizers.properties beside them: that
+        // file is how DJL learns which binary version it wants, and without it the tokenizer
+        // refuses to load at all.
+        exclude 'native/lib/*/cpu/**'
+        // Signatures no longer match once the jars are merged, and Maven metadata is noise.
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/maven/**'
+        exclude '_manifest/**'
+    }
+}

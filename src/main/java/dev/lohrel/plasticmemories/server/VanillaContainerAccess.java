@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -20,6 +21,20 @@ import net.minecraft.world.level.block.state.properties.ChestType;
  */
 final class VanillaContainerAccess {
     private VanillaContainerAccess() {
+    }
+
+    /** A furnace the player could use themselves: same rules, different block. */
+    static Optional<AbstractFurnaceBlockEntity> resolveFurnace(
+            ServerLevel level, BlockPos position, Player requestingPlayer) {
+        if (level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4) == null
+                || !level.mayInteract(requestingPlayer, position)) {
+            return Optional.empty();
+        }
+        BlockEntity entity = level.getBlockEntity(position);
+        if (!(entity instanceof AbstractFurnaceBlockEntity furnace) || !isUnlocked(level, entity)) {
+            return Optional.empty();
+        }
+        return Optional.of(furnace);
     }
 
     static Optional<Container> resolveAccessible(

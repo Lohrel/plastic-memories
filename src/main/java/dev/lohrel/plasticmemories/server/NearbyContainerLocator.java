@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 
-/** Finds the nearest supported containers around an NPC. Only looks at chunks that are already loaded. */
+/** Finds the nearest containers or furnaces around an NPC. Only looks at chunks already loaded. */
 final class NearbyContainerLocator {
     static final int HORIZONTAL_RANGE = 32;
     static final int VERTICAL_RANGE = 8;
@@ -24,6 +24,15 @@ final class NearbyContainerLocator {
     }
 
     static List<BlockPos> find(ServerLevel level, Mob npc) {
+        return find(level, npc, NearbyContainerLocator::supports);
+    }
+
+    /** Furnaces and smokers: where cooking happens. Blast furnaces smelt ore, not dinner. */
+    static List<BlockPos> findFurnaces(ServerLevel level, Mob npc) {
+        return find(level, npc, block -> block == Blocks.FURNACE || block == Blocks.SMOKER);
+    }
+
+    private static List<BlockPos> find(ServerLevel level, Mob npc, java.util.function.Predicate<Block> wanted) {
         BlockPos center = npc.blockPosition();
         int minChunkX = (center.getX() - HORIZONTAL_RANGE) >> 4;
         int maxChunkX = (center.getX() + HORIZONTAL_RANGE) >> 4;
@@ -48,7 +57,7 @@ final class NearbyContainerLocator {
                         continue;
                     }
                     BlockState state = level.getBlockState(position);
-                    if (!supports(state.getBlock())) {
+                    if (!wanted.test(state.getBlock())) {
                         continue;
                     }
                     // Both halves of a double chest map to one position so it's only visited once.

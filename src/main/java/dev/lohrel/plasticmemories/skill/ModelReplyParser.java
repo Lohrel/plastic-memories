@@ -1,64 +1,59 @@
 package dev.lohrel.plasticmemories.skill;
 
-import java.util.List;
-
 /**
- * Parses the model's "REPLY: ..." / "SKILL: ..." answer. Anything that isn't exactly that shape
- * still shows the text to the player, but the skill becomes NONE.
+ * Cleans up what the model wrote. Since ADR 010 the model only writes dialogue, so this no longer
+ * parses a protocol: it strips the labels a model might add out of habit, collapses stray
+ * narration, and bounds the length.
  */
 public final class ModelReplyParser {
     public static final int MAX_DIALOGUE_LENGTH = 2_048;
-    public static final int MAX_MODEL_OUTPUT_LENGTH = 4_096;
 
     private ModelReplyParser() {
     }
 
-    public static ModelReply parse(String modelOutput) {
+    public static String dialogue(String modelOutput) {
         if (modelOutput == null || modelOutput.isBlank()) {
-            return new ModelReply("...", SkillId.NONE);
+            return "...";
         }
-        String stripped = modelOutput.strip();
-        if (stripped.length() > MAX_MODEL_OUTPUT_LENGTH) {
-            return new ModelReply(truncateVisible(stripped), SkillId.NONE);
+        StringBuilder dialogue = new StringBuilder();
+        for (String line : modelOutput.strip().lines().toList()) {
+            String cleaned = unquote(stripLabel(line.strip()));
+            if (cleaned.isBlank()) {
+                continue;
+            }
+            if (!dialogue.isEmpty()) {
+                dialogue.append('\n');
+            }
+            dialogue.append(cleaned);
         }
+        String result = dialogue.toString().strip();
+        if (result.isBlank()) {
+            return "...";
+        }
+        return result.length() <= MAX_DIALOGUE_LENGTH ? result : result.substring(0, MAX_DIALOGUE_LENGTH);
+    }
 
-        List<String> nonBlank = stripped.lines().filter(line -> !line.isBlank()).toList();
-        List<String> replies = nonBlank.stream().filter(line -> line.startsWith("REPLY: ")).toList();
-        List<String> skills = nonBlank.stream().filter(line -> line.startsWith("SKILL: ")).toList();
-        boolean protocolShapeValid = nonBlank.size() == 2
-                && replies.size() == 1
-                && skills.size() == 1
-                && nonBlank.get(0).startsWith("REPLY: ")
-                && nonBlank.get(1).startsWith("SKILL: ");
-        if (protocolShapeValid) {
-            String dialogue = replies.getFirst().substring("REPLY: ".length()).strip();
-            SkillId skill = parseSkill(skills.getFirst());
-            if (!dialogue.isBlank() && dialogue.length() <= MAX_DIALOGUE_LENGTH && skill != null) {
-                return new ModelReply(dialogue, skill);
+    /** Older prompts asked for "REPLY:" and "SKILL:" lines; models still produce them sometimes. */
+    private static String stripLabel(String line) {
+        String lower = line.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("skill:")) {
+            return "";
+        }
+        for (String label : new String[] {"reply:", "dialogue:", "response:"}) {
+            if (lower.startsWith(label)) {
+                return line.substring(label.length()).strip();
             }
         }
-
-        String visible = nonBlank.stream()
-                .filter(line -> !line.startsWith("SKILL:"))
-                .map(line -> line.startsWith("REPLY: ") ? line.substring("REPLY: ".length()) : line)
-                .reduce((left, right) -> left + "\n" + right)
-                .orElse("...")
-                .strip();
-        return new ModelReply(truncateVisible(visible), SkillId.NONE);
+        return line;
     }
 
-    private static SkillId parseSkill(String line) {
-        return switch (line) {
-            case "SKILL: NONE" -> SkillId.NONE;
-            case "SKILL: COOK" -> SkillId.COOK;
-            default -> null;
-        };
-    }
-
-    private static String truncateVisible(String value) {
-        String nonBlank = value.isBlank() ? "..." : value;
-        return nonBlank.length() <= MAX_DIALOGUE_LENGTH
-                ? nonBlank
-                : nonBlank.substring(0, MAX_DIALOGUE_LENGTH);
+    /**
+     * A whole line wrapped in quotes is the model quoting itself, not the character speaking. A line
+     * with quotes inside it is left alone: "Hello," she said, "come in." is dialogue, not a quotation.
+     */
+    private static String unquote(String line) {
+        boolean wrapped = line.length() > 1 && line.startsWith("\"") && line.endsWith("\"")
+                && line.indexOf('"', 1) == line.length() - 1;
+        return wrapped ? line.substring(1, line.length() - 1).strip() : line;
     }
 }

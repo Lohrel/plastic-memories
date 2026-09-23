@@ -1,0 +1,96 @@
+package dev.lohrel.plasticmemories.decision;
+
+import dev.lohrel.plasticmemories.npc.NpcState;
+import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Turns a decision into the plain sentence the dialogue model is told (ADR 011). The model is never
+ * asked to choose anything, and never sees a skill name it could copy into its reply: it is told
+ * what its character has already decided, and writes the line.
+ */
+public final class DecisionDirection {
+    private DecisionDirection() {
+    }
+
+    /**
+     * @param implemented whether the server can actually run the skill; when it cannot, the NPC
+     *                    says so in character rather than silently doing nothing
+     */
+    public static String describe(DecisionResult decision, NpcState state, boolean implemented) {
+        return describe(decision, state, implemented, "");
+    }
+
+    /**
+     * @param obstacle what stops the skill happening right now ("you have no food"), or empty. The
+     *                 NPC knows this and would say it, rather than agreeing and then doing nothing.
+     */
+    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle) {
+        StringBuilder direction = new StringBuilder();
+        SkillId skill = decision.intent().choice();
+        String task = skill == SkillId.NONE ? "" : skill.description();
+
+        if (skill == SkillId.NONE) {
+            direction.append("The player is making conversation, not asking you to do anything.");
+        } else if (!implemented) {
+            direction.append("The player wants you to ").append(task)
+                    .append(", but that is beyond you: say so plainly, in your own words.");
+        } else if (!obstacle.isBlank()) {
+            direction.append("The player wants you to ").append(task)
+                    .append(", but you cannot right now: ").append(obstacle)
+                    .append(". Say so plainly, in your own words.");
+        } else {
+            switch (decision.compliance().choice()) {
+                case OBEY -> direction.append("You have agreed to ").append(task)
+                        .append(", and you are setting off to do it now.");
+                case REFUSE -> direction.append("You are refusing to ").append(task).append(".");
+                case DELAY -> direction.append("You will ").append(task)
+                        .append(", but not right now; say when you might.");
+                case IGNORE -> direction.append("You are ignoring the player.");
+            }
+        }
+
+        List<String> reasons = reasons(state, decision.compliance().choice());
+        if (!reasons.isEmpty()) {
+            direction.append(" Why: ").append(String.join("; ", reasons)).append('.');
+        }
+        tone(decision.tone().choice()).ifPresent(tone -> direction.append(' ').append(tone));
+        return direction.toString();
+    }
+
+    /** Only the reasons that actually apply, so the model is not handed a list of shrugs. */
+    private static List<String> reasons(NpcState state, Compliance compliance) {
+        List<String> reasons = new ArrayList<>();
+        if (compliance == Compliance.OBEY) {
+            return reasons;
+        }
+        if (state.relationship() < -20) {
+            reasons.add("you dislike this player");
+        } else if (state.relationship() > 50) {
+            reasons.add("you are fond of this player");
+        }
+        if (state.mood().score() <= -50) {
+            reasons.add("you are in a foul mood");
+        }
+        if (state.energy() < 35) {
+            reasons.add("you are worn out");
+        }
+        state.currentActivity().ifPresent(activity ->
+                reasons.add("you are already " + activity.toLowerCase(Locale.ROOT) + "ing"));
+        if (state.night()) {
+            reasons.add("it is dark");
+        }
+        return reasons;
+    }
+
+    private static java.util.Optional<String> tone(Tone tone) {
+        return switch (tone) {
+            case WARM -> java.util.Optional.of("Answer warmly.");
+            case CURT -> java.util.Optional.of("Answer curtly.");
+            case HOSTILE -> java.util.Optional.of("Answer with open hostility.");
+            case NEUTRAL -> java.util.Optional.empty();
+        };
+    }
+}

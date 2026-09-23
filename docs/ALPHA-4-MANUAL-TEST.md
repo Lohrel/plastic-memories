@@ -146,6 +146,31 @@ Select the NPC while nearby, walk more than 32 blocks away, then run the command
 
 Expected: the server rejects the request as too far away. No inventory changes.
 
+## Decision model
+
+With the model installed under `config/plastic_memories/decision-model/` (`model.onnx`, `tokenizer.json`
+and the platform binaries in `native/`), run:
+
+```text
+/plasticmemories decision
+```
+
+Expected: `Engine in use: the model`, with the runtime loaded and the model and binaries installed. Rename the
+`native/` folder and rejoin the world: the same command must report the missing files by name, say the
+built-in rules are in use, and every other command must keep working.
+
+Then, with the model installed:
+
+```text
+/plasticmemories decision could you cook me something
+/plasticmemories decision pode cozinhar algo para mim
+/plasticmemories decision follow me
+/plasticmemories decision nice weather today
+```
+
+Expected: `COOK`, `COOK`, `FOLLOW`, and `NONE`, each in roughly 20-60 ms, and no stutter in the game
+while they run. In a private conversation, "follow me" should now make the NPC actually follow.
+
 ## Multiplayer warning and protocol
 
 Every LAN/dedicated-server participant must use the exact same protocol-v4 JAR. An unlocked, unprotected vanilla chest, trapped chest, or barrel within range is eligible even if another player placed it; third-party claim/ownership integrations are not implemented yet.

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.lohrel.plasticmemories.lorebook.ImportedPromptContext;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
-import dev.lohrel.plasticmemories.npc.CookAvailability;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,6 +87,6 @@ final class SamplingSettingsTest {
 
     private static ProviderRequest request(ProviderSettings settings) {
         return new PromptBuilder().build(settings, "John", ConversationMemory.empty(), "Hi",
-                CookAvailability.AVAILABLE, NpcProfile.empty(), ImportedPromptContext.empty());
+                "The player is making conversation.", NpcProfile.empty(), ImportedPromptContext.empty());
     }
 }

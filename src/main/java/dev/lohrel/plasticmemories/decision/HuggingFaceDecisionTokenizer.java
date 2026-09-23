@@ -13,12 +13,28 @@ public final class HuggingFaceDecisionTokenizer implements DecisionTokenizer, Au
     private final int pad;
 
     public HuggingFaceDecisionTokenizer(Path tokenizerJson) throws IOException {
-        this.tokenizer = HuggingFaceTokenizer.newInstance(tokenizerJson);
+        this.tokenizer = load(tokenizerJson);
         // Looked up rather than hardcoded, so a retrained model with a different vocabulary works.
         this.cls = special("start", "<bos>", "<s>", "[CLS]", "<cls>");
         this.sep = special("separator", "<eos>", "</s>", "[SEP]", "<sep>");
         this.mask = special("mask", "<mask>", "[MASK]");
         this.pad = special("padding", "<pad>", "[PAD]");
+    }
+
+    /**
+     * The tokenizer reads the file naming its binary through the thread's context classloader, and
+     * the thread that opens the model in game knows nothing about the mod's libraries: without this
+     * it fails with an AssertionError before the model is ever touched. Its own loader always knows.
+     */
+    private static HuggingFaceTokenizer load(Path tokenizerJson) throws IOException {
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        thread.setContextClassLoader(HuggingFaceTokenizer.class.getClassLoader());
+        try {
+            return HuggingFaceTokenizer.newInstance(tokenizerJson);
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
     }
 
     /**

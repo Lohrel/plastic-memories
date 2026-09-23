@@ -8,6 +8,6 @@ public final class SkillClientPayloadHandler {
     }
 
     public static void handle(SkillResultPayload payload, IPayloadContext context) {
-        context.player().displayClientMessage(Component.literal(SkillResultMessages.message(payload.result())), false);
+        context.player().displayClientMessage(Component.literal(SkillResultMessages.message(payload.skill(), payload.result())), false);
     }
 }

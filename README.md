@@ -34,6 +34,12 @@ The repository targets Java 21. The first Gradle build downloads the pinned MCA 
 - Both pickup and delivery use insert-first/remove-second inventory mutation. If the task stops after pickup, the retrieved food remains in the NPC inventory rather than being lost.
 - Missing food or containers, path failures, interruption, NPC/player inventory limits, duplicate requests, and invalid requests return stable status codes.
 - `/plasticmemories cook` directly exercises the same server-authoritative path for deterministic testing.
+- Social skills (`WAVE`, `HUG`, `KISS`, `PUNCH_PLAYER`, `DANCE`, `SIT`, `SHOW_MOOD`) bring the NPC to you, play out with the game's own particles and arm movements, and change nothing in the world. Affection is gated by relationship on the server as well as the client: a stranger asking for a kiss is told the NPC does not know them well enough.
+- `CHOP` cuts down a nearby tree and brings the wood back. It only breaks logs with leaves above them, and every break is announced as the requesting player's, so land protection mods get their say; anything that will not fit in the NPC's hands is left where it fell.
+- `FISH` stands at open water and rolls the game's own fishing table, so the NPC catches exactly what you would have caught there.
+- Cooking and fetching food are separate skills: `GIVE_FOOD` brings food the NPC has or finds in a chest, while `COOK` gathers raw food and fuel, loads a real furnace, waits for it to smelt, and delivers the meal. No fuel, no furnace or nothing raw nearby are each reported honestly instead of being worked around.
+- `/plasticmemories wait` stops whatever the selected NPC is doing for you, without going through the decision engine.
+- Following is company rather than work: asking a following NPC for anything else ends the follow and starts the new task, instead of being refused as busy. Another player's request still waits its turn.
 - `/plasticmemories "John"` selects one nearby MCA NPC (within 32 blocks) by exact display name.
 - Normal chat is cancelled locally while private mode is active and shown only in the local chat HUD.
 - `/plasticmemories provider` configures a generic OpenAI-compatible provider in a client-only screen.
@@ -45,6 +51,7 @@ The repository targets Java 21. The first Gradle build downloads the pinned MCA 
 - The newest 12 successful conversation turns persist locally per world, player, and NPC.
 - `/plasticmemories memory status` and `/plasticmemories memory clear` inspect or clear the selected NPC's private memory.
 - `/plasticmemories status`, `/plasticmemories help`, and `/plasticmemories leave` provide conversation controls.
+- `/plasticmemories decision` reports the decision engine in use and runs a message through it.
 
 ## Character cards
 
@@ -65,6 +72,33 @@ Open an NPC's profile (`/plasticmemories character`), switch to **My card**, and
 - The name replaces `{{user}}` (and `<USER>`) in cards, lorebooks and profiles; `{{char}}` (and `<BOT>`) becomes the NPC's name. With no persona, your Minecraft name is used.
 
 Personas are stored only on your computer, in `config/plastic_memories/personas.json`.
+
+## Decision model (optional)
+
+What an NPC does with what you said is decided on your computer, never by the server. Out of the box a
+small rules engine reads the message; install the decision model and a trained model reads it instead,
+in any language it was trained on, in about 20 milliseconds.
+
+The mod carries the runtime's Java classes, so only the model and the binaries for your platform have to
+be installed, under `config/plastic_memories/decision-model/`:
+
+```
+decision-model/
+├── model.onnx
+├── tokenizer.json
+└── native/
+    ├── libonnxruntime.so          (onnxruntime.dll on Windows, libonnxruntime.dylib on macOS)
+    ├── libonnxruntime4j_jni.so
+    └── libtokenizers.so
+```
+
+On Windows the tokenizer also needs `libwinpthread-1.dll`, `libgcc_s_seh-1.dll` and `libstdc++-6.dll`
+beside it, because that is what it was built against.
+
+`/plasticmemories decision` says which engine is live and names anything missing.
+`/plasticmemories decision cook me something` shows what the live engine reads in a message.
+
+The model is not published yet, so until it is, every install uses the built-in rules.
 
 ## Lorebook imports
 

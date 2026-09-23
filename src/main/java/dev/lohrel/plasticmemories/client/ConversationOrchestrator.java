@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.client;
 
+import com.mojang.logging.LogUtils;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.card.CardBindingStore;
 import dev.lohrel.plasticmemories.card.CharacterCardFolder;
@@ -16,21 +17,35 @@ import dev.lohrel.plasticmemories.lorebook.LocalLorebookBindingKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryStore;
-import dev.lohrel.plasticmemories.network.NpcCapabilityRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResponse;
 import dev.lohrel.plasticmemories.network.NpcProfileResultCode;
 import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
 import dev.lohrel.plasticmemories.network.PendingNpcRequests;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
-import dev.lohrel.plasticmemories.npc.CookAvailability;
+import dev.lohrel.plasticmemories.npc.FoodAvailability;
+import dev.lohrel.plasticmemories.npc.NpcSnapshot;
+import dev.lohrel.plasticmemories.npc.NpcDisposition;
+import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
+import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.persona.PersonaStore;
 import dev.lohrel.plasticmemories.provider.AiProvider;
 import dev.lohrel.plasticmemories.provider.OpenAiCompatibleProvider;
 import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.provider.PromptPersona;
 import dev.lohrel.plasticmemories.provider.ProviderSettingsStore;
+import dev.lohrel.plasticmemories.decision.Compliance;
+import dev.lohrel.plasticmemories.decision.DecisionAnswer;
+import dev.lohrel.plasticmemories.decision.DecisionDirection;
+import dev.lohrel.plasticmemories.decision.DecisionEngine;
+import dev.lohrel.plasticmemories.decision.DecisionModelFiles;
+import dev.lohrel.plasticmemories.decision.DecisionOptions;
+import dev.lohrel.plasticmemories.decision.OnnxDecisionEngine;
+import dev.lohrel.plasticmemories.decision.DecisionRequest;
+import dev.lohrel.plasticmemories.decision.DecisionResult;
+import dev.lohrel.plasticmemories.decision.WeightedDecisionEngine;
 import dev.lohrel.plasticmemories.skill.ModelReplyParser;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.io.IOException;
@@ -38,6 +53,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.Minecraft;
@@ -46,18 +62,22 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.slf4j.Logger;
 
 /**
  * Client-side hub: runs every /plasticmemories command and the full private-message flow
  * (ask server for context -> build prompt -> call provider -> show reply -> save memory -> maybe request a skill).
  */
 public final class ConversationOrchestrator {
+    private static final Logger LOGGER = LogUtils.getLogger();
     static final double TARGET_RANGE = 32.0;
 
     private final ConversationState conversation = new ConversationState();
+    /** Decides what the NPC does; the language model only writes the line (ADR 010). */
+    private CompletableFuture<DecisionEngine> decisions;
     private final AiProvider provider;
     private final PromptBuilder promptBuilder;
-    private final PendingNpcRequests<CookAvailability> capabilityInbox;
+    private final PendingNpcRequests<NpcSnapshot> stateInbox;
     private final PendingNpcRequests<NpcProfileResponse> profileInbox;
     private final AtomicLong nextRequestId = new AtomicLong(1);
     private ClientLorebookLibraryStore lorebookLibrary;
@@ -65,22 +85,25 @@ public final class ConversationOrchestrator {
     // One instance, so the folder's parsed-card cache survives between messages.
     private CharacterCards characterCards;
     private boolean requestPending;
+    /** One reaction a minute at most: the world can be exciting without emptying the player's wallet. */
+    private static final long DANGER_QUIET_MILLIS = 60_000;
+    private long lastDangerReaction;
 
     public ConversationOrchestrator() {
         this.provider = new OpenAiCompatibleProvider(Duration.ofSeconds(30));
         this.promptBuilder = new PromptBuilder();
-        this.capabilityInbox = PendingNpcRequests.COOK_AVAILABILITY;
+        this.stateInbox = PendingNpcRequests.NPC_STATE;
         this.profileInbox = PendingNpcRequests.PROFILES;
     }
 
     public ConversationOrchestrator(
             AiProvider provider,
             PromptBuilder promptBuilder,
-            PendingNpcRequests<CookAvailability> capabilityInbox,
+            PendingNpcRequests<NpcSnapshot> stateInbox,
             PendingNpcRequests<NpcProfileResponse> profileInbox) {
         this.provider = provider;
         this.promptBuilder = promptBuilder;
-        this.capabilityInbox = capabilityInbox;
+        this.stateInbox = stateInbox;
         this.profileInbox = profileInbox;
     }
 
@@ -94,7 +117,7 @@ public final class ConversationOrchestrator {
 
     public void clearOnDisconnect() {
         conversation.leave();
-        capabilityInbox.clear();
+        stateInbox.clear();
         profileInbox.clear();
         if (lorebookContextLoader != null) {
             lorebookContextLoader.clear();
@@ -171,18 +194,18 @@ public final class ConversationOrchestrator {
         var memory = store.load(memoryKey.orElseThrow());
         requestPending = true;
         showLocal(Component.literal("[Plastic Memories] " + convTarget.name() + " is thinking..."));
-        // Ask the server for COOK availability and the shared profile in parallel. If the server is slow,
-        // continue after 3 s with safe defaults (BUSY, empty profile) instead of blocking the chat.
-        long capabilityRequestId = nextRequestId.getAndIncrement();
+        // Ask the server how the NPC is doing and for its shared profile, in parallel. If the server
+        // is slow, carry on after 3 s with safe defaults rather than holding up the chat.
+        long stateRequestId = nextRequestId.getAndIncrement();
         long profileRequestId = nextRequestId.getAndIncrement();
-        var capability = capabilityInbox.expect(convTarget.npcId(), capabilityRequestId)
-                .completeOnTimeout(CookAvailability.BUSY, 3, TimeUnit.SECONDS);
+        var snapshot = stateInbox.expect(convTarget.npcId(), stateRequestId)
+                .completeOnTimeout(NpcSnapshot.unknown(), 3, TimeUnit.SECONDS);
         var profile = profileInbox.expect(convTarget.npcId(), profileRequestId)
                 .completeOnTimeout(
                         new NpcProfileResponse(NpcProfileResultCode.RATE_LIMITED, NpcProfile.empty(), false),
                         3,
                         TimeUnit.SECONDS);
-        PacketDistributor.sendToServer(new NpcCapabilityRequestPayload(convTarget.npcId(), capabilityRequestId));
+        PacketDistributor.sendToServer(new NpcStateRequestPayload(convTarget.npcId(), stateRequestId));
         PacketDistributor.sendToServer(new NpcProfileRequestPayload(convTarget.npcId(), profileRequestId));
         PromptPersona persona = currentPersona();
         ImportedPromptContext importedLore;
@@ -194,50 +217,289 @@ public final class ConversationOrchestrator {
             showLocal(Component.literal("[Plastic Memories] Could not load this NPC's card or lorebooks."));
             return;
         }
-        capability.thenCombine(profile, ProviderContext::new)
-                .thenCompose(providerContext -> {
+        snapshot.thenCombine(profile, ProviderContext::new)
+                .thenCompose(context -> decide(context, message).thenApply(
+                        decision -> new DecidedTurn(context, decision)))
+                .thenApply(turn -> {
+                    // Sent now, not after the reply: deciding takes about fifty milliseconds and a
+                    // provider takes seconds, and an NPC who agrees should be walking while she
+                    // finds the words, the way anyone would.
+                    requestSkillFor(turn, convTarget.npcId());
+                    return turn;
+                })
+                .thenCompose(turn -> {
+                    if (turn.decision().compliance().choice() == Compliance.IGNORE) {
+                        // Being ignored costs nothing: no request is made at all (ADR 011).
+                        return CompletableFuture.completedFuture(new Turn(turn, null));
+                    }
                     var providerRequest = promptBuilder.build(
                             settings.orElseThrow(),
                             convTarget.name(),
                             memory,
                             message,
-                            providerContext.availability(),
-                            providerContext.profileResponse().result() == NpcProfileResultCode.SUCCESS
-                                    ? providerContext.profileResponse().profile()
+                            DecisionDirection.describe(turn.decision(), turn.context().snapshot().state(),
+                                    SkillId.implemented().contains(turn.decision().intent().choice()),
+                                    obstacleFor(turn.decision().intent().choice(),
+                                            turn.context().snapshot().foodAvailability())),
+                            turn.context().profileResponse().result() == NpcProfileResultCode.SUCCESS
+                                    ? turn.context().profileResponse().profile()
                                     : NpcProfile.empty(),
                             importedLore,
                             persona);
-                    return provider.reply(providerRequest);
+                    return provider.reply(providerRequest).thenApply(reply -> new Turn(turn, reply));
                 })
                 // Back to the main thread: chat, memory and packets must not be touched from the HTTP thread.
-                .whenComplete((reply, error) -> Minecraft.getInstance().execute(() -> {
+                .whenComplete((turn, error) -> Minecraft.getInstance().execute(() -> {
                     requestPending = false;
                     // The player may have left or switched NPC while waiting. Still save the memory, but stay quiet.
                     boolean targetStillActive = conversation.target()
                             .map(active -> active.npcId().equals(convTarget.npcId()))
                             .orElse(false);
-                    if (error == null) {
-                        var modelReply = ModelReplyParser.parse(reply);
-                        try {
-                            store.save(
-                                    memoryKey.orElseThrow(),
-                                    memory.append(message, modelReply.dialogue()));
-                        } catch (IOException exception) {
-                            if (targetStillActive) {
-                                showLocal(Component.literal("[Plastic Memories] Reply received, but private memory could not be saved."));
-                            }
-                        }
+                    if (error != null) {
+                        // The chat line has to stay vague; the log is the only place that can say
+                        // what actually went wrong, and without it a failure is undiagnosable.
+                        LOGGER.warn("Plastic Memories: the private message failed: {}",
+                                OpenAiCompatibleProvider.describeFailure(error));
                         if (targetStillActive) {
-                            showLocal(Component.literal("[" + convTarget.name() + " -> You] ").append(modelReply.dialogue()));
-                            if (modelReply.skill() == SkillId.COOK) {
-                                sendCookRequest(convTarget.npcId());
-                            }
+                            showLocal(Component.literal("[Plastic Memories] "
+                                    + OpenAiCompatibleProvider.safeFailureMessage(error)));
                         }
-                    } else if (targetStillActive) {
-                        showLocal(Component.literal("[Plastic Memories] "
-                                + OpenAiCompatibleProvider.safeFailureMessage(error)));
+                        return;
+                    }
+                    if (turn.reply() == null) {
+                        if (targetStillActive) {
+                            showLocal(Component.literal("[Plastic Memories] " + convTarget.name()
+                                    + " carries on as if you had not spoken."));
+                        }
+                        return;
+                    }
+                    String dialogue = ModelReplyParser.dialogue(turn.reply());
+                    try {
+                        store.save(memoryKey.orElseThrow(), memory.append(message, dialogue));
+                    } catch (IOException exception) {
+                        if (targetStillActive) {
+                            showLocal(Component.literal("[Plastic Memories] Reply received, but private memory could not be saved."));
+                        }
+                    }
+                    if (!targetStillActive) {
+                        return;
+                    }
+                    showLocal(Component.literal("[" + convTarget.name() + " -> You] ").append(dialogue));
+                }));
+    }
+
+    /**
+     * The downloaded model reads the player's message when it is installed; otherwise the built-in
+     * rules engine answers everything. Either way the decision is made here, on the client, because
+     * the message is private.
+     */
+    private synchronized CompletableFuture<DecisionEngine> decisions() {
+        if (decisions == null) {
+            // Opening the model reads 56 MB and takes about a second, which would be a visible
+            // freeze if it happened on the thread that draws the game.
+            decisions = CompletableFuture.supplyAsync(ConversationOrchestrator::openDecisionEngine)
+                    // The future is kept for the session, so a failure here would cost every later
+                    // message its reply, not just this one.
+                    .exceptionally(failure -> {
+                        LOGGER.warn("Plastic Memories: the decision engine could not be prepared.", failure);
+                        return new WeightedDecisionEngine(new java.util.Random());
+                    });
+        }
+        return decisions;
+    }
+
+    private static DecisionEngine openDecisionEngine() {
+        DecisionEngine rules = new WeightedDecisionEngine(new java.util.Random());
+        DecisionModelFiles files = new DecisionModelFiles(configDirectory().resolve("decision-model"));
+        if (!DecisionModelFiles.runtimeAvailable() || !files.installed()) {
+            LOGGER.info("Plastic Memories: no decision model installed, using the built-in rules.");
+            return rules;
+        }
+        List<String> missingLibraries = files.natives().missing();
+        if (!missingLibraries.isEmpty()) {
+            // The model is there but its binaries are not, which the player can fix themselves,
+            // so say which files are missing rather than just falling back quietly.
+            LOGGER.warn("Plastic Memories: decision model found, but {} is missing {}.",
+                    files.natives().directory(), String.join(", ", missingLibraries));
+            tellPlayer("The decision model needs its runtime files in "
+                    + DecisionModelFiles.NATIVE_DIRECTORY + "/: missing " + String.join(", ", missingLibraries)
+                    + ". Using the built-in rules.");
+            return rules;
+        }
+        try {
+            DecisionEngine model = OnnxDecisionEngine.open(files, rules);
+            LOGGER.info("Plastic Memories: decision model loaded from {}.", files.model());
+            return model;
+        } catch (Exception | LinkageError | AssertionError failure) {
+            // Native libraries fail with errors rather than exceptions, and a model that will not
+            // load is not worth losing the conversation over: the rules engine answers.
+            LOGGER.warn("Plastic Memories: the decision model could not be loaded.", failure);
+            tellPlayer("The decision model could not be loaded; using the built-in rules.");
+            return rules;
+        }
+    }
+
+    /**
+     * What the engine made of a message. A reading too close to call is reported as what it nearly
+     * was, because "NONE at 24%" reads like a bug rather than an NPC deciding nothing was asked.
+     */
+    private static String read(DecisionAnswer<SkillId> intent) {
+        SkillId closest = intent.mostLikely();
+        if (intent.choice() == closest) {
+            return String.format("%s (%.0f%% sure)", closest, 100 * intent.probabilityOf(closest));
+        }
+        return String.format("%s (nothing clear enough; closest was %s at %.0f%%)",
+                intent.choice(), closest, 100 * intent.probabilityOf(closest));
+    }
+
+    /** Paths in chat end up in screenshots, so they are shown from the game folder down. */
+    private static String relativeToGame(Path path) {
+        Path gameDirectory = Minecraft.getInstance().gameDirectory.toPath();
+        return path.startsWith(gameDirectory) ? gameDirectory.relativize(path).toString() : path.toString();
+    }
+
+    /** Chat is the client thread's, so anything said from a background thread goes through here. */
+    private static void tellPlayer(String message) {
+        Minecraft.getInstance().execute(() -> showLocal(Component.literal("[Plastic Memories] " + message)));
+    }
+
+    /** More skills exist than the engine has room for, so the choice of what to offer is its own step. */
+    /**
+     * Asks the server for the skill the NPC has just decided on. Runs on the client thread because
+     * packets do, and before the reply exists because walking is not something to wait to say.
+     */
+    private void requestSkillFor(DecidedTurn turn, java.util.UUID npcId) {
+        DecisionResult decision = turn.decision();
+        SkillId skill = decision.intent().choice();
+        if (!decision.actsOnSkill()
+                || !SkillId.implemented().contains(skill)
+                || !obstacleFor(skill, turn.context().snapshot().foodAvailability()).isEmpty()) {
+            return;
+        }
+        Minecraft.getInstance().execute(() -> sendSkillRequest(npcId, skill));
+    }
+
+    private CompletableFuture<DecisionResult> decide(ProviderContext context, String message) {
+        List<SkillId> options = DecisionOptions.offer(context.snapshot().state(), SkillId.implemented());
+        return decisions().thenCompose(engine -> engine.decide(
+                new DecisionRequest(context.snapshot().state(), message, options)));
+    }
+
+    /**
+     * What stops a skill happening right now, in words the NPC would use. An NPC with nothing to
+     * cook says so; hiding the skill from the engine instead would have them chat past the request.
+     */
+    private static String obstacleFor(SkillId skill, FoodAvailability food) {
+        if (skill != SkillId.GIVE_FOOD || food == FoodAvailability.AVAILABLE) {
+            return "";
+        }
+        return food == FoodAvailability.NO_FOOD
+                ? "you have no food, and there is nothing nearby to fetch"
+                : "you are in the middle of something else";
+    }
+
+    /**
+     * Something started hunting the NPC being talked to, so they say something about it. This is
+     * the world prompting the conversation rather than the player, and it costs a provider call, so
+     * it is rate limited and only happens while that NPC is the one being spoken to.
+     */
+    public void reactToDanger(java.util.UUID npcId, net.minecraft.resources.ResourceLocation attacker) {
+        var target = conversation.target();
+        if (target.isEmpty() || !target.orElseThrow().npcId().equals(npcId) || requestPending) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastDangerReaction < DANGER_QUIET_MILLIS) {
+            return;
+        }
+        var settings = providerSettingsStore().load();
+        var memoryKey = currentMemoryKey();
+        if (settings.isEmpty() || memoryKey.isEmpty()) {
+            return;
+        }
+        lastDangerReaction = now;
+        String name = threatName(attacker);
+        String event = "A " + name + " has started coming straight for you, close enough to reach you.";
+        ConversationTarget convTarget = target.orElseThrow();
+        ConversationMemory memory = memoryStore().load(memoryKey.orElseThrow());
+        requestPending = true;
+        provider.reply(promptBuilder.build(
+                        settings.orElseThrow(),
+                        convTarget.name(),
+                        memory,
+                        event,
+                        "You have just noticed the " + name + ". Say one short line about it, in your own words.",
+                        NpcProfile.empty(),
+                        ImportedPromptContext.empty(),
+                        currentPersona(),
+                        false))
+                .orTimeout(20, TimeUnit.SECONDS)
+                .whenComplete((reply, error) -> Minecraft.getInstance().execute(() -> {
+                    requestPending = false;
+                    if (error != null || reply == null) {
+                        // A missed line is not worth telling the player about; they can see the mob.
+                        LOGGER.debug("Plastic Memories: no reaction to danger: {}",
+                                error == null ? "empty reply" : OpenAiCompatibleProvider.describeFailure(error));
+                        return;
+                    }
+                    if (conversation.target().map(active -> active.npcId().equals(npcId)).orElse(false)) {
+                        showLocal(Component.literal("[" + convTarget.name() + " -> You] ")
+                                .append(ModelReplyParser.dialogue(reply)));
                     }
                 }));
+    }
+
+    /** What to call the thing hunting them, in the player's own language. */
+    private static String threatName(net.minecraft.resources.ResourceLocation attacker) {
+        return BuiltInRegistries.ENTITY_TYPE.getOptional(attacker)
+                .map(type -> type.getDescription().getString())
+                .orElse("monster");
+    }
+
+    /** Reports what the decision engine has to work with, so a bad install is visible in game. */
+    public int showDecisionStatus() {
+        DecisionModelFiles files = new DecisionModelFiles(configDirectory().resolve("decision-model"));
+        List<String> missingLibraries = files.natives().missing();
+        showLocal(Component.literal("[Plastic Memories] Decision model:"));
+        showLocal(Component.literal("  runtime: "
+                + (DecisionModelFiles.runtimeAvailable() ? "loaded" : "missing from the mod jar")));
+        showLocal(Component.literal("  model: " + (files.installed() ? "installed" : "not installed")
+                + " in " + relativeToGame(files.model().getParent())));
+        showLocal(Component.literal("  binaries: " + (missingLibraries.isEmpty()
+                ? "installed"
+                : "missing " + String.join(", ", missingLibraries))));
+        // Last, because the model may still be loading: this line arrives when it is ready.
+        decisions().thenAccept(engine -> tellPlayer("Engine in use: "
+                + (engine instanceof OnnxDecisionEngine ? "the model" : "the built-in rules")));
+        return 1;
+    }
+
+    /**
+     * Runs one message through whichever engine is live and shows what it read. The NPC's state is
+     * left neutral, so this says what was understood rather than whether anyone would agree to it.
+     */
+    public int showDecisionFor(String message) {
+        NpcState neutral = new NpcState(
+                "villager", 0, NpcMood.CONTENT, 100, Optional.empty(), NpcDisposition.NEUTRAL, false);
+        decisions().thenCompose(engine -> {
+            // Timed from here, not from the command: the first call also opens the model, and a
+            // one-second load time is not what this is meant to report.
+            long started = System.nanoTime();
+            String name = engine instanceof OnnxDecisionEngine ? "model" : "rules";
+            return engine.decide(new DecisionRequest(
+                            neutral, message, DecisionOptions.offer(neutral, SkillId.implemented())))
+                    .orTimeout(10, TimeUnit.SECONDS)
+                    .thenAccept(result -> tellPlayer(String.format(
+                            "%s: %s in %d ms, tone %s.",
+                            name,
+                            read(result.intent()),
+                            (System.nanoTime() - started) / 1_000_000,
+                            result.tone().choice().name().toLowerCase(java.util.Locale.ROOT))));
+        }).exceptionally(failure -> {
+            tellPlayer("The decision engine failed: " + failure.getClass().getSimpleName());
+            return null;
+        });
+        return 1;
     }
 
     public int leave() {
@@ -260,11 +522,15 @@ public final class ConversationOrchestrator {
         showLocal(Component.literal("/plasticmemories \"<NPC name>\" - start a private conversation"));
         showLocal(Component.literal("/plasticmemories leave - return to server chat"));
         showLocal(Component.literal("/plasticmemories cook - directly request the selected NPC's COOK skill"));
+        showLocal(Component.literal("/plasticmemories food - ask the selected NPC to fetch you food"));
+        showLocal(Component.literal("/plasticmemories wait - stop what the selected NPC is doing for you"));
         showLocal(Component.literal("/plasticmemories character - view or edit the selected NPC's shared profile"));
         showLocal(Component.literal("/plasticmemories provider - configure the AI provider"));
         showLocal(Component.literal("/plasticmemories status - show private conversation status"));
         showLocal(Component.literal("/plasticmemories memory status|clear - manage private memory"));
         showLocal(Component.literal("/plasticmemories lorebook - open the client-only lorebook library and inbox."));
+        showLocal(Component.literal(
+                "/plasticmemories decision [message] - show the decision engine, or what it reads in a message"));
         showLocal(Component.literal("/plasticmemories persona - manage your personas; persona next - switch to the next one"));
         return 1;
     }
@@ -284,12 +550,32 @@ public final class ConversationOrchestrator {
     }
 
     public int requestCook() {
+        return requestDirectly(SkillId.COOK, "cooking");
+    }
+
+    /** Fetching food, as opposed to cooking it: the two are separate skills. */
+    public int requestFood() {
+        return requestDirectly(SkillId.GIVE_FOOD, "food");
+    }
+
+    private int requestDirectly(SkillId skill, String what) {
         var target = conversation.target();
         if (target.isEmpty()) {
-            showLocal(Component.literal("[Plastic Memories] Select an NPC before requesting COOK."));
+            showLocal(Component.literal("[Plastic Memories] Select an NPC before requesting " + what + "."));
             return 0;
         }
-        sendCookRequest(target.orElseThrow().npcId());
+        sendSkillRequest(target.orElseThrow().npcId(), skill);
+        return 1;
+    }
+
+    /** Stops whatever the selected NPC is doing for this player, without going through the engine. */
+    public int requestWait() {
+        var target = conversation.target();
+        if (target.isEmpty()) {
+            showLocal(Component.literal("[Plastic Memories] Select an NPC before asking them to wait."));
+            return 0;
+        }
+        sendSkillRequest(target.orElseThrow().npcId(), SkillId.WAIT);
         return 1;
     }
 
@@ -475,9 +761,9 @@ public final class ConversationOrchestrator {
         }));
     }
 
-    private void sendCookRequest(java.util.UUID npcId) {
+    private void sendSkillRequest(java.util.UUID npcId, SkillId skill) {
         long requestId = nextRequestId.getAndIncrement();
-        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, SkillId.COOK.name()));
+        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name()));
     }
 
     private boolean isMcaEntity(Entity entity) {
@@ -548,6 +834,16 @@ public final class ConversationOrchestrator {
         };
     }
 
-    private record ProviderContext(CookAvailability availability, NpcProfileResponse profileResponse) {
+    private record ProviderContext(NpcSnapshot snapshot, NpcProfileResponse profileResponse) {
+    }
+
+    private record DecidedTurn(ProviderContext context, DecisionResult decision) {
+    }
+
+    /** A finished turn: what was decided, and the model's reply, or null when the NPC ignored the player. */
+    private record Turn(DecidedTurn decided, String reply) {
+        ProviderContext context() {
+            return decided.context();
+        }
     }
 }

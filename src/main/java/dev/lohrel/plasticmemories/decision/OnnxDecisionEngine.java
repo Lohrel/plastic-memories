@@ -24,9 +24,16 @@ import java.util.concurrent.Executors;
 public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
     /** The exported model has fixed input shapes, so every input is padded to these. */
     private static final int SEQUENCE_LENGTH = DecisionSequenceBuilder.MAX_LENGTH;
-    private static final int OPTION_SLOTS = 8;
+    private static final int OPTION_SLOTS = 16;
     /** The question the model was trained with. Changing it means retraining. */
     private static final String INSTRUCTIONS = "What is the player asking for?";
+    /**
+     * When the model acts. It answers over every option it was offered, so a bare margin shrinks as
+     * skills are added: the reading also has to be the likeliest one outright. Roleplay narration is
+     * what lands in the gap, reading as a request at four tenths with the rest of the field behind.
+     */
+    private static final double MINIMUM_PROBABILITY = 0.5;
+    private static final double MINIMUM_MARGIN = 0.15;
 
     private final OrtEnvironment environment;
     private final OrtSession session;
@@ -47,12 +54,24 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
     }
 
     /** Loads the model, or throws if it is missing or unreadable; callers fall back to the rules engine. */
-    public static OnnxDecisionEngine open(DecisionModelFiles files, DecisionEngine complianceEngine)
-            throws IOException, Exception {
+    public static DecisionEngine open(DecisionModelFiles files, DecisionEngine complianceEngine)
+            throws Exception {
         if (!files.installed()) {
             throw new IOException("The decision model is not installed.");
         }
-        return open(files.model(), new HuggingFaceDecisionTokenizer(files.tokenizer()), complianceEngine);
+        DecisionNativeLibraries natives = files.natives();
+        // Only when they are there: an override pointing at nothing would stop the libraries from
+        // falling back to binaries they carry themselves, which is how the tests run them.
+        if (natives.installed()) {
+            natives.apply();
+        }
+        DecisionTokenizer tokenizer = new HuggingFaceDecisionTokenizer(files.tokenizer());
+        OnnxDecisionEngine skills = open(files.model(), tokenizer, complianceEngine);
+        if (!files.hasCoarse()) {
+            return skills;
+        }
+        // The two models share the tokenizer, which is most of the memory either of them costs.
+        return CoarseDecisionEngine.open(files.coarse(), tokenizer, skills);
     }
 
     static OnnxDecisionEngine open(Path model, DecisionTokenizer tokenizer, DecisionEngine complianceEngine)
@@ -108,7 +127,10 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
 
         List<SkillId> ordered = new java.util.ArrayList<>(options);
         ordered.add(SkillId.NONE);
-        return answer(ordered, logits);
+        DecisionAnswer<SkillId> answer = answer(ordered, logits);
+        return DecisionEngine.onlyIfSure(answer,
+                answer.probabilityOf(answer.choice()) >= MINIMUM_PROBABILITY
+                        && answer.confidence() >= MINIMUM_MARGIN);
     }
 
     private float[] run(DecisionSequence sequence, int optionCount) {
@@ -156,8 +178,9 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
         }
         LinkedHashMap<SkillId, Double> probabilities = new LinkedHashMap<>();
         SkillId best = options.getFirst();
+        // Both start below any probability, so a single option ends up certain rather than at 2.0.
         double bestValue = -1;
-        double runnerUp = 0;
+        double runnerUp = -1;
         for (int index = 0; index < options.size(); index++) {
             double probability = exponentials[index] / total;
             probabilities.put(options.get(index), probability);
@@ -169,7 +192,7 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
                 runnerUp = probability;
             }
         }
-        return new DecisionAnswer<>(best, probabilities, Math.max(0, bestValue - runnerUp));
+        return new DecisionAnswer<>(best, probabilities, Math.min(1, Math.max(0, bestValue - Math.max(0, runnerUp))));
     }
 
     @Override

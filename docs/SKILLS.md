@@ -21,10 +21,11 @@ These are multi-stage tasks: walk somewhere, do something for a while, come back
 
 | Skill | Criteria text (what the decision engine sees) | Trigger words | Effort | Needs | Status |
 | --- | --- | --- | --- | --- | --- |
-| `COOK` | cook a meal or bring food to the player | cook, food, hungry, meal, dinner | 0.5 | food in reach or a nearby container | **implemented** |
-| `CHOP` | cut down trees, gather wood or logs | wood, log, timber, chop, axe, firewood | 0.6 | an axe, trees nearby | planned |
+| `COOK` | cook raw food at a furnace and bring the cooked meal to the player | cook, roast, grill, prepare a meal | 0.7 | raw food, fuel and a furnace in reach | **implemented** |
+| `GIVE_FOOD` | give the player food, fetching it from a nearby chest if they carry none | bring food, something to eat, hand me food | 0.4 | food in reach or a nearby container | **implemented** |
+| `CHOP` | cut down trees, gather wood or logs | wood, log, timber, chop, axe, firewood | 0.6 | a tree nearby whose logs the player could break | **implemented** |
 | `HARVEST` | farm: harvest crops, wheat, or replant a field | harvest, crop, wheat, farm, field | 0.6 | a hoe, a farm nearby | planned |
-| `FISH` | catch fish at a river or lake | fish, fishing, river, lake, rod | 0.5 | a fishing rod, water nearby | planned |
+| `FISH` | catch fish at a river or lake | fish, fishing, river, lake, rod | 0.5 | open water nearby | **implemented** |
 | `HUNT` | hunt animals for meat | hunt, meat, boar, deer, game | 0.8 | a weapon | planned |
 | `PROSPECT` | mine for ore, stone or coal | mine, ore, iron, coal, dig | 0.9 | a pickaxe, a cave or mine | planned |
 
@@ -34,7 +35,7 @@ Cheap, immediate, and the ones players use most. No pathing beyond following, no
 
 | Skill | Criteria text | Trigger words | Effort | Needs | Status |
 | --- | --- | --- | --- | --- | --- |
-| `FOLLOW` | come along with the player, follow them | follow, come, with me, lead | 0.2 | nothing | planned |
+| `FOLLOW` | come along with the player, follow them | follow, come, with me, lead | 0.2 | nothing; ends when the player asks for anything else | **implemented** |
 | `WAIT` | stay here, stop following, wait in this spot | wait, stay, stop, here | 0.1 | nothing | planned |
 | `FACE_PLAYER` | turn to face the player, pay attention | look, face, listen, attention | 0.0 | nothing | planned |
 | `GUARD` | stand watch, defend the village, keep lookout | guard, watch, defend, protect | 0.7 | a weapon helps | planned |
@@ -51,13 +52,13 @@ Two extra gates apply here:
 
 | Skill | Criteria text | Trigger words | Effort | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| `WAVE` | wave or greet the player | wave, hello, hi, greet | 0.0 | none | planned |
-| `HUG` | hug the player | hug, embrace, hold me | 0.1 | relationship above neutral | planned |
-| `KISS` | kiss the player | kiss | 0.2 | high relationship, or married | planned |
-| `DANCE` | dance, celebrate | dance, celebrate, party | 0.2 | none | planned |
-| `PUNCH_PLAYER` | hit or punch the player who asked | punch, hit me, fight me, spar | 0.3 | only the requesting player; knockback only, no real damage; off when the server disables it | planned |
-| `SIT` | sit down, take a seat | sit, seat, rest here | 0.1 | none | planned |
-| `SHOW_MOOD` | say plainly how they feel right now | how are you, mood, feeling | 0.0 | none | planned |
+| `WAVE` | wave or greet the player | wave, hello, hi, greet | 0.0 | none | **implemented** |
+| `HUG` | hug the player | hug, embrace, hold me | 0.1 | relationship above neutral | **implemented** |
+| `KISS` | kiss the player | kiss | 0.2 | high relationship, or married | **implemented** |
+| `DANCE` | dance, celebrate | dance, celebrate, party | 0.2 | none | **implemented** |
+| `PUNCH_PLAYER` | hit or punch the player who asked | punch, hit me, fight me, spar | 0.3 | only the requesting player; knockback only, no real damage; off when the server disables it | **implemented** |
+| `SIT` | sit down, take a seat | sit, seat, rest here | 0.1 | none | **implemented** |
+| `SHOW_MOOD` | say plainly how they feel right now | how are you, mood, feeling | 0.0 | none | **implemented** |
 
 `PUNCH_PLAYER` is the one with teeth, so it is deliberately narrow: it can only ever target the player who asked for it, it applies knockback rather than damage, and it obeys the server's own combat rules. It cannot be pointed at anyone else.
 

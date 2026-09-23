@@ -10,19 +10,19 @@ final class CookFoodReservationTest {
     @Test
     void choosesFirstExistingFoodSlot() {
         var candidates = List.of(
-                new CookFoodCandidate(0, 2, false),
-                new CookFoodCandidate(1, 3, true),
-                new CookFoodCandidate(2, 1, true));
+                new FoodCandidate(0, 2, false),
+                new FoodCandidate(1, 3, true),
+                new FoodCandidate(2, 1, true));
 
-        assertEquals(1, CookFoodPlanner.selectSlot(candidates).orElseThrow());
+        assertEquals(1, FoodPlanner.selectSlot(candidates).orElseThrow());
     }
 
     @Test
     void emptyAndNonFoodCandidatesCannotStartCook() {
         var candidates = List.of(
-                new CookFoodCandidate(0, 0, true),
-                new CookFoodCandidate(1, 4, false));
+                new FoodCandidate(0, 0, true),
+                new FoodCandidate(1, 4, false));
 
-        assertTrue(CookFoodPlanner.selectSlot(candidates).isEmpty());
+        assertTrue(FoodPlanner.selectSlot(candidates).isEmpty());
     }
 }

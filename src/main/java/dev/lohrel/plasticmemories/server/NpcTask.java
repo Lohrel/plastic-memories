@@ -9,6 +9,12 @@ interface NpcTask {
 
     boolean belongsTo(UUID playerId);
 
-    /** Stops without sending a result, e.g. when the server stops or the player logs out. */
-    void abortForShutdown();
+    /** Stops because the player said so, and tells them it stopped. */
+    void cancel();
+
+    /**
+     * Stops without sending a result: the server is stopping, the player has gone, or the NPC has
+     * been asked for something else and whatever starts next will speak for itself.
+     */
+    void abortQuietly();
 }

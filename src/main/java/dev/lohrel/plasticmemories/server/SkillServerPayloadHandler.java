@@ -4,6 +4,7 @@ import dev.lohrel.plasticmemories.network.SkillRequestPayload;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
+import dev.lohrel.plasticmemories.skill.SkillId;
 import dev.lohrel.plasticmemories.skill.SkillRequestContext;
 import dev.lohrel.plasticmemories.skill.SkillRequestDecision;
 import dev.lohrel.plasticmemories.skill.SkillRequestGate;
@@ -36,7 +37,8 @@ public final class SkillServerPayloadHandler {
             respond(player, payload, SkillResultCode.INVALID_REQUEST);
             return;
         }
-        if (!"COOK".equals(payload.skillId())) {
+        SkillId skill = parseSkill(payload.skillId());
+        if (skill == null || !SkillId.implemented().contains(skill)) {
             respond(player, payload, SkillResultCode.UNSUPPORTED_SKILL);
             return;
         }
@@ -51,13 +53,21 @@ public final class SkillServerPayloadHandler {
             respond(player, payload, SkillResultCode.PERMISSION_DENIED);
             return;
         }
+        // A kiss needs more than a packet saying so. The client's engine already refuses to ask,
+        // but the client is not what decides who an NPC is close to.
+        if (npc.isPresent() && !skill.allowedAt(npc.orElseThrow().stateFor(player).relationship())) {
+            respond(player, payload, SkillResultCode.RELATIONSHIP_TOO_LOW);
+            return;
+        }
         SkillRequestContext requestContext = new SkillRequestContext(
                 // A missing entity is not "unsupported"; it fails the validNpc check as INVALID_NPC instead.
                 entity == null || ServerNpcs.isSupported(entity),
                 npc.isPresent(),
                 ServerSkillTasks.isBusy(payload.npcId())
                         || npc.map(handle -> !handle.availableForSkill()).orElse(false),
-                entity == null ? Double.POSITIVE_INFINITY : player.distanceToSqr(entity));
+                entity == null ? Double.POSITIVE_INFINITY : player.distanceToSqr(entity),
+                // Walking with someone is not being busy: any request from them ends it and takes over.
+                skill.allowedWhileBusy() || ServerSkillTasks.isFollowingFor(payload.npcId(), player.getUUID()));
         SkillRequestDecision decision = REQUEST_GATE.evaluate(
                 player.getUUID(),
                 payload.npcId(),
@@ -69,7 +79,7 @@ public final class SkillServerPayloadHandler {
             return;
         }
 
-        ServerSkillTasks.startCook(player, npc.orElseThrow(), payload.requestId());
+        ServerSkillTasks.start(player, npc.orElseThrow(), skill, payload.requestId());
     }
 
     static void forgetPlayer(UUID playerId) {
@@ -80,6 +90,15 @@ public final class SkillServerPayloadHandler {
     static void reset() {
         REQUEST_GATE.clear();
         FLOOD_GUARD.clear();
+    }
+
+    /** Unknown names are rejected, never guessed: the client may be any version, or hostile. */
+    private static SkillId parseSkill(String name) {
+        try {
+            return SkillId.valueOf(name);
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
     }
 
     private static SkillResultCode resultFor(SkillRequestDecision decision) {
@@ -95,7 +114,8 @@ public final class SkillServerPayloadHandler {
     }
 
     private static void respond(ServerPlayer player, SkillRequestPayload request, SkillResultCode result) {
-        PacketDistributor.sendToPlayer(
-                player, new SkillResultPayload(request.npcId(), request.requestId(), result));
+        SkillId skill = parseSkill(request.skillId());
+        PacketDistributor.sendToPlayer(player, new SkillResultPayload(
+                request.npcId(), request.requestId(), skill == null ? SkillId.NONE : skill, result));
     }
 }

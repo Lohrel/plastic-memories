@@ -12,6 +12,9 @@ import java.util.Objects;
 public final class DecisionModelFiles {
     public static final String MODEL_FILE = "model.onnx";
     public static final String TOKENIZER_FILE = "tokenizer.json";
+    public static final String NATIVE_DIRECTORY = "native";
+    /** The first stage, which decides what kind of thing was asked for. Optional. */
+    public static final String COARSE_FILE = "coarse.onnx";
 
     private final Path directory;
 
@@ -27,12 +30,26 @@ public final class DecisionModelFiles {
         return directory.resolve(TOKENIZER_FILE);
     }
 
+    public Path coarse() {
+        return directory.resolve(COARSE_FILE);
+    }
+
+    /** Whether the first stage is installed. Without it the skill model answers on its own. */
+    public boolean hasCoarse() {
+        return isReadable(coarse());
+    }
+
+    /** The platform binaries the runtime needs, which are downloaded with the model. */
+    public DecisionNativeLibraries natives() {
+        return new DecisionNativeLibraries(directory.resolve(NATIVE_DIRECTORY));
+    }
+
     /** Both files present and non-empty. Their contents are checked when the model is loaded. */
     public boolean installed() {
         return isReadable(model()) && isReadable(tokenizer());
     }
 
-    /** Whether the runtime libraries are on the classpath at all (they ship with the model). */
+    /** Whether the runtime classes are on the classpath at all; they are nested inside the mod. */
     public static boolean runtimeAvailable() {
         return classPresent("ai.onnxruntime.OrtEnvironment")
                 && classPresent("ai.djl.huggingface.tokenizers.HuggingFaceTokenizer");
