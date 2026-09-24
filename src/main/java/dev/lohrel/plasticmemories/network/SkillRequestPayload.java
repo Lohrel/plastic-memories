@@ -7,8 +7,16 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/** Client -> server: "make this NPC do this skill". Deliberately carries no chat text. */
-public record SkillRequestPayload(UUID npcId, long requestId, String skillId) implements CustomPacketPayload {
+/**
+ * Client -> server: "make this NPC do this skill". Deliberately carries no chat text.
+ *
+ * @param detail the skill's one bounded argument by name, such as which {@code Place} to show the
+ *               player to, or empty. The server parses it strictly and rejects anything unknown.
+ */
+public record SkillRequestPayload(UUID npcId, long requestId, String skillId, String detail)
+        implements CustomPacketPayload {
+    public static final int MAX_DETAIL_LENGTH = 16;
+
     public static final Type<SkillRequestPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(PlasticMemories.MOD_ID, "skill_request"));
     public static final StreamCodec<RegistryFriendlyByteBuf, SkillRequestPayload> STREAM_CODEC = StreamCodec.of(
@@ -16,8 +24,10 @@ public record SkillRequestPayload(UUID npcId, long requestId, String skillId) im
                 buffer.writeUUID(payload.npcId());
                 buffer.writeLong(payload.requestId());
                 buffer.writeUtf(payload.skillId(), 16);
+                buffer.writeUtf(payload.detail(), MAX_DETAIL_LENGTH);
             },
-            buffer -> new SkillRequestPayload(buffer.readUUID(), buffer.readLong(), buffer.readUtf(16)));
+            buffer -> new SkillRequestPayload(
+                    buffer.readUUID(), buffer.readLong(), buffer.readUtf(16), buffer.readUtf(MAX_DETAIL_LENGTH)));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

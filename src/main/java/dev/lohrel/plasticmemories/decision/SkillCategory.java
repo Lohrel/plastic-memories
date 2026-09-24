@@ -17,9 +17,10 @@ import java.util.Map;
  * skill descriptions must.
  */
 public enum SkillCategory {
-    LABOUR("the player wants work done: food, cooking, wood, fishing, fetching things"),
-    PRESENCE("the player wants the villager to come, stay, sit, or pay attention to them"),
-    SOCIAL("the player wants affection or play: a hug, a kiss, a dance, a greeting, a shove"),
+    LABOUR("the player wants work done: food, cooking, eating together, wood, fishing, fetching things"),
+    PRESENCE("the player wants the villager to come, go somewhere, stay, stop, sit, bathe, "
+            + "or look at something or at them"),
+    SOCIAL("the player wants affection or play: a hug, a kiss, a dance, a greeting, a shove, petting an animal"),
     /** Conversation, questions, and everything that is not asking for anything. */
     TALKING("the player is talking, asking about the world, or saying nothing in particular");
 
@@ -44,9 +45,11 @@ public enum SkillCategory {
 
     public static SkillCategory of(SkillId skill) {
         return switch (skill) {
-            case COOK, GIVE_FOOD, CHOP, FISH, HARVEST, HUNT, PROSPECT, GIVE_ITEM, TRADE, GUARD -> LABOUR;
-            case FOLLOW, WAIT, FACE_PLAYER, SIT, GO_HOME -> PRESENCE;
-            case WAVE, HUG, KISS, DANCE, PUNCH_PLAYER, SHOW_MOOD -> SOCIAL;
+            // A shared meal is company, but it is asked for in the words of food, and that is what the
+            // first stage reads.
+            case COOK, GIVE_FOOD, CHOP, FISH, HARVEST, HUNT, PROSPECT, GIVE_ITEM, TRADE, GUARD, SHARE_MEAL -> LABOUR;
+            case FOLLOW, WAIT, STOP, FACE_PLAYER, SIT, GO_HOME, BATH, LOOK_THERE, WATCH_SKY, SHOW_ME -> PRESENCE;
+            case WAVE, HUG, KISS, DANCE, PUNCH_PLAYER, SHOW_MOOD, PET_ANIMAL -> SOCIAL;
             case NONE -> TALKING;
         };
     }

@@ -9,6 +9,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Decides what kind of thing was asked for, then hands the question to the skill engine with only
@@ -20,9 +22,12 @@ import java.util.concurrent.CompletableFuture;
  * tokenizer with the skill model, which is the expensive part.
  */
 public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable {
-    /** The exported first stage is narrower than the skill model: four short options, less text. */
-    static final int SEQUENCE_LENGTH = 160;
-    static final int HEAD_LENGTH = 80;
+    /**
+     * The exported first stage is narrower than the skill model: four options, less text. The head
+     * is the question and the four descriptions, which need about 115 tokens whole.
+     */
+    static final int SEQUENCE_LENGTH = 224;
+    static final int HEAD_LENGTH = 128;
     static final int OPTION_SLOTS = 4;
     /** The question the model was trained with, the same one the skill model answers. */
     private static final String INSTRUCTIONS = "What is the player asking for?";
@@ -31,6 +36,11 @@ public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable
     private final OrtSession session;
     private final DecisionTokenizer tokenizer;
     private final DecisionEngine skills;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "plastic-memories-categories");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private CoarseDecisionEngine(OrtEnvironment environment, OrtSession session,
                                  DecisionTokenizer tokenizer, DecisionEngine skills) {
@@ -50,14 +60,30 @@ public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable
     }
 
     @Override
+    public String describe() {
+        return "the model, reading the category first";
+    }
+
+    @Override
     public CompletableFuture<DecisionResult> decide(DecisionRequest request) {
-        SkillCategory category;
+        // Off the caller's thread: the request is usually completed by a packet, on the thread
+        // that draws the game, and twenty milliseconds there is a visible hitch.
+        return CompletableFuture.supplyAsync(() -> readOrNull(request.playerMessage()), worker)
+                .thenCompose(category -> category == null
+                        // A first stage that will not run must not cost the player their answer.
+                        ? skills.decide(request)
+                        : narrowAndDecide(request, category));
+    }
+
+    private SkillCategory readOrNull(String message) {
         try {
-            category = read(request.playerMessage());
+            return read(message);
         } catch (Exception | LinkageError failure) {
-            // A first stage that will not run must not cost the player their answer.
-            return skills.decide(request);
+            return null;
         }
+    }
+
+    private CompletableFuture<DecisionResult> narrowAndDecide(DecisionRequest request, SkillCategory category) {
         List<SkillId> narrowed = category.narrow(request.availableSkills());
         if (category == SkillCategory.TALKING || narrowed.isEmpty()) {
             // Nothing was asked for, so nothing is offered: the skill engine still answers, and
@@ -109,6 +135,7 @@ public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable
 
     @Override
     public void close() {
+        worker.shutdownNow();
         try {
             session.close();
         } catch (Exception ignored) {

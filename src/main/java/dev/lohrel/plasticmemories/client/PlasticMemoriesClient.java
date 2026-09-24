@@ -3,7 +3,10 @@ package dev.lohrel.plasticmemories.client;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.conversation.OutgoingChatRoute;
+import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.Locale;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -31,7 +34,21 @@ public final class PlasticMemoriesClient {
                 .then(Commands.literal("leave").executes(context -> ORCHESTRATOR.leave()))
                 .then(Commands.literal("cook").executes(context -> ORCHESTRATOR.requestCook()))
                 .then(Commands.literal("food").executes(context -> ORCHESTRATOR.requestFood()))
-                .then(Commands.literal("wait").executes(context -> ORCHESTRATOR.requestWait()))
+                .then(Commands.literal("stop").executes(context -> ORCHESTRATOR.requestStop()))
+                .then(Commands.literal("debug").executes(context -> ORCHESTRATOR.toggleDeveloperMode()))
+                // Straight to the server, past the engine: for trying a behaviour out on its own.
+                .then(Commands.literal("do")
+                        .then(Commands.argument("skill", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                        SkillId.implemented().stream()
+                                                .map(skill -> skill.name().toLowerCase(Locale.ROOT)),
+                                        builder))
+                                .executes(context -> ORCHESTRATOR.requestSkill(
+                                        StringArgumentType.getString(context, "skill")))
+                                .then(Commands.argument("words", StringArgumentType.greedyString())
+                                        .executes(context -> ORCHESTRATOR.requestSkill(
+                                                StringArgumentType.getString(context, "skill"),
+                                                StringArgumentType.getString(context, "words"))))))
                 .then(Commands.literal("character").executes(context -> ORCHESTRATOR.openCharacterProfile()))
                 .then(Commands.literal("provider").executes(context -> ORCHESTRATOR.openProviderSettings()))
                 .then(Commands.literal("memory")
@@ -67,6 +84,11 @@ public final class PlasticMemoriesClient {
         for (var alarm : dev.lohrel.plasticmemories.network.NpcDangerInbox.drain()) {
             ORCHESTRATOR.reactToDanger(alarm.npcId(), alarm.attacker());
         }
+    }
+
+    @SubscribeEvent
+    static void prepareOnJoin(ClientPlayerNetworkEvent.LoggingIn event) {
+        ORCHESTRATOR.prepareDecisions();
     }
 
     @SubscribeEvent

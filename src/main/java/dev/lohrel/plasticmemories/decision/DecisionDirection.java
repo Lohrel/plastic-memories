@@ -28,6 +28,15 @@ public final class DecisionDirection {
      *                 NPC knows this and would say it, rather than agreeing and then doing nothing.
      */
     public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle) {
+        return describe(decision, state, implemented, obstacle, "");
+    }
+
+    /**
+     * @param scene what the NPC can see that the skill is about ("the player is pointing at a
+     *              creeper"), or empty. Only said when the NPC is doing it: that is when it matters.
+     */
+    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle,
+                                  String scene) {
         StringBuilder direction = new StringBuilder();
         SkillId skill = decision.intent().choice();
         String task = skill == SkillId.NONE ? "" : skill.description();
@@ -43,11 +52,19 @@ public final class DecisionDirection {
                     .append(". Say so plainly, in your own words.");
         } else {
             switch (decision.compliance().choice()) {
-                case OBEY -> direction.append("You have agreed to ").append(task)
-                        .append(", and you are setting off to do it now.");
-                case REFUSE -> direction.append("You are refusing to ").append(task).append(".");
+                case OBEY -> {
+                    direction.append("You have agreed to ").append(task)
+                            .append(", and you are already setting off to do it. Write the words of "
+                                    + "someone doing it: grumble about it if that is who you are, but "
+                                    + "do not refuse and do not say you will not.");
+                    if (!scene.isBlank()) {
+                        direction.append(' ').append(scene);
+                    }
+                }
+                case REFUSE -> direction.append("You are refusing to ").append(task)
+                        .append(", and you are not going to do it. Say so.");
                 case DELAY -> direction.append("You will ").append(task)
-                        .append(", but not right now; say when you might.");
+                        .append(", but not right now, and you are not moving yet; say when you might.");
                 case IGNORE -> direction.append("You are ignoring the player.");
             }
         }

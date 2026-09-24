@@ -92,7 +92,7 @@ final class OpenAiCompatibleProviderTest {
                     "Of course I remember you.",
                     json.getAsJsonArray("messages").get(2).getAsJsonObject().get("content").getAsString());
             assertTrue(requestBody.get().contains("This is private"));
-            assertTrue(requestBody.get().contains("What you have decided: You are refusing to cook"));
+            assertTrue(requestBody.get().contains("You are refusing to cook"));
             assertTrue(requestBody.get().contains("Description: Village healer"));
             assertTrue(requestBody.get().contains("Personality: Warm but blunt"));
             assertTrue(requestBody.get().contains("Appearance: Red coat"));

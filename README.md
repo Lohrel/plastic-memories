@@ -1,57 +1,136 @@
-# Plastic Memories Project
+# Plastic Memories
 
-A Minecraft NPC interaction mod focused on private client-side AI conversations and deterministic, server-authoritative NPC skills.
+**Minecraft villagers you can actually talk to, who remember you, and who do what they agree to.**
 
-## Initial target
+Plastic Memories brings SillyTavern-style roleplay to Minecraft NPCs. Talk to a villager in your own
+words and they answer in character through the AI provider you choose. When you ask for something,
+they don't just say yes: they cook a real meal at a real furnace, walk you to the blacksmith, sit
+with you to watch the sunset, or turn you down if they don't know you well enough.
 
-- Minecraft 1.21.1
-- NeoForge 21.1.234
-- Java 21
-- MCA Reborn 7.7.36-beta.3 as the first NPC implementation
-- One JAR containing client, shared, and server code
+Built for NeoForge 1.21.1, on top of MCA Reborn's villagers.
 
-## Build and test
+## What NPCs can do
 
-The repository targets Java 21. The first Gradle build downloads the pinned MCA Reborn NeoForge dependency into the ignored `build/dependencies/` directory and verifies its SHA-256 checksum; the local Minecraft `run/` directory is not a build prerequisite.
+| | |
+| --- | --- |
+| **Work** | cook raw food at a furnace, fetch food from a chest, chop a tree, fish, share a meal with you |
+| **Company** | follow you at your pace, wait where you point, stop, come and look at you, look at what you point at, show you the way around the village, sit down, watch the sky with you, take a bath |
+| **Affection and play** | wave, hug, kiss, dance, a playful shove, pet an animal, tell you how they feel |
 
-```bash
-./gradlew test
-./gradlew build
+Everything happens in the world with real items, real paths and real permissions. A chest you
+couldn't open, they can't either. With no fuel, no water nearby or nothing raw to cook, the task
+simply ends: nothing is conjured up to make it work. Affection is earned: the server checks the relationship before a hug
+or a kiss, whatever the client asks for.
+
+## How it works
+
+1. **You talk.** A private conversation (`/plasticmemories "Name"`) sends your chat to that NPC only,
+   on your own computer.
+2. **A small model decides.** A decision model on your machine reads what you said (about 50 ms,
+   no internet needed, trained on English, Portuguese, Spanish, French, German, Russian, Chinese
+   and Japanese) and picks what you are asking for, if anything: a category first, then the
+   skill.
+3. **The NPC acts, then speaks.** The skill starts straight away on the server, which checks
+   distance, permissions and relationship before anything moves. Your AI provider writes the reply,
+   told what the NPC decided, what they can see and how they feel about you, so the words match
+   what they are doing.
+
+Your conversations, memories, character cards and API keys stay on your computer, apart from what
+goes to the AI provider you chose, which writes the replies. The server and other players never see
+them: the server only learns which skill was asked for (and, to be shown somewhere, which kind of
+place), never what was said. Minecraft itself does write every chat line to your own
+`logs/latest.log`, conversations included, so read a log before you share it.
+
+## Architecture
+
+The design rule: **a language model writes the words, but never decides what happens in the
+world.** Asking an LLM to also pick actions made NPCs slow, expensive, and unreliable in exactly
+the place where they must be reliable. So the choice of action moved to a small, fast, local
+classifier with a fixed menu, and the LLM is told afterwards what was decided.
+
+```mermaid
+flowchart LR
+    subgraph Client["Player's computer"]
+        M[Chat message] --> C["Category model<br/>work · company · affection · talking"]
+        C --> S["Skill model<br/>one category's skills + 'nothing'"]
+        S --> R["Rules engine<br/>agree? tone? from mood and relationship"]
+        R --> D["Direction for the LLM<br/>what she decided, what she sees"]
+        D --> P[Your AI provider] --> Reply[Reply in character]
+    end
+    R -- "skill id only" --> V
+    subgraph Server["Server (authoritative)"]
+        V["Validation<br/>distance · permission · relationship · cooldown"] --> T["Task<br/>pathing, containers, furnace, seat..."]
+    end
 ```
 
-`build/libs/plastic_memories-<version>.jar` is the distributable mod JAR. Runtime behavior still requires testing in the disposable **Plastic Memories Test** PrismLauncher instance described in [the Alpha 4 manual test](docs/ALPHA-4-MANUAL-TEST.md).
+### The decision model
 
-## Current build
+- **Format from [Laya](https://github.com/NandhaKishorM/laya).** A decision is a typed question with
+  described options (`COOK: cook raw food at a furnace and bring the cooked meal to the player`),
+  and the model scores a marker token for each option. Because it reads the descriptions rather than
+  a fixed label set, the same model answers any subset of skills the NPC can do right now.
+- **Distilled small.** Laya's 307M multilingual model was the reference point (0.82 on our skills,
+  ~100 ms). The shipped model is mmBERT-small fine-tuned in the same format, then cut down:
+  factorised embeddings (the 256k-token vocabulary compresses almost for free), 12 of its 22 layers,
+  int8 weights. **57 MB, ~20 ms on a CPU, 8 languages.**
+- **Two stages.** A 6-layer category model picks *work / company / affection / talking* first, and
+  the skill model only sees that category's skills. On the real chat lines collected at the time this
+  took accuracy from 0.85 to 0.93, mostly by never offering the skill that steals the answer: "wait here" can no
+  longer be read as "fetch food".
+- **Measured on real play, not on synthetic data.** An early model scored 0.94 on generated test
+  sentences and 0.64 on what players actually typed. Since then every change is scored against a
+  hand-labelled set of real lines from play sessions, and the biggest gains have come from training
+  data that looks like roleplay ("*We eat breakfast* alright, today we head to the mines, follow me")
+  rather than from a bigger model.
+- **Fails closed.** The NPC acts only on a clear reading (probability and margin thresholds chosen
+  from the play set). Anything less and she just talks. If the model will not load, a rules engine
+  answers instead, and the conversation never breaks.
 
-`0.1.0-alpha.4` adds the first server-authoritative gameplay skill to the private-conversation build:
+### In the game
 
-- The provider returns strict private dialogue plus `NONE` or `COOK`; malformed output cannot invoke a skill.
-- Before each provider request, the server returns only a sanitized `AVAILABLE`, `NO_FOOD`, or `BUSY` COOK capability; the client includes it in the private prompt so the NPC does not promise unavailable food.
-- `COOK` packets contain only the NPC UUID, request ID, and registered skill ID—never private text.
-- The server independently validates the sender, exact MCA NPC identity, adult/alive state, distance, nonnegative MCA affinity, spectator permission, MCA job availability, cooldown, monotonic request ID, and Plastic Memories busy state.
-- `COOK` first uses edible items already in the MCA NPC's inventory. Otherwise, the NPC searches already-loaded chunks within 32 horizontal and 8 vertical blocks for the nearest vanilla chest, trapped chest, or barrel.
-- The NPC examines up to 10 containers for 60 ticks each, skips blocked, locked, missing, or unreachable targets, carries up to four food items in its own inventory, then walks back and gives them to the requesting player.
-- Both pickup and delivery use insert-first/remove-second inventory mutation. If the task stops after pickup, the retrieved food remains in the NPC inventory rather than being lost.
-- Missing food or containers, path failures, interruption, NPC/player inventory limits, duplicate requests, and invalid requests return stable status codes.
-- `/plasticmemories cook` directly exercises the same server-authoritative path for deterministic testing.
-- Social skills (`WAVE`, `HUG`, `KISS`, `PUNCH_PLAYER`, `DANCE`, `SIT`, `SHOW_MOOD`) bring the NPC to you, play out with the game's own particles and arm movements, and change nothing in the world. Affection is gated by relationship on the server as well as the client: a stranger asking for a kiss is told the NPC does not know them well enough.
-- `CHOP` cuts down a nearby tree and brings the wood back. It only breaks logs with leaves above them, and every break is announced as the requesting player's, so land protection mods get their say; anything that will not fit in the NPC's hands is left where it fell.
-- `FISH` stands at open water and rolls the game's own fishing table, so the NPC catches exactly what you would have caught there.
-- Cooking and fetching food are separate skills: `GIVE_FOOD` brings food the NPC has or finds in a chest, while `COOK` gathers raw food and fuel, loads a real furnace, waits for it to smelt, and delivers the meal. No fuel, no furnace or nothing raw nearby are each reported honestly instead of being worked around.
-- `/plasticmemories wait` stops whatever the selected NPC is doing for you, without going through the decision engine.
-- Following is company rather than work: asking a following NPC for anything else ends the follow and starts the new task, instead of being refused as busy. Another player's request still waits its turn.
-- `/plasticmemories "John"` selects one nearby MCA NPC (within 32 blocks) by exact display name.
-- Normal chat is cancelled locally while private mode is active and shown only in the local chat HUD.
-- `/plasticmemories provider` configures a generic OpenAI-compatible provider in a client-only screen.
-- `/plasticmemories lorebook` opens the client-only lorebook/card library. It scans the inbox on open and refresh, automatically imports accepted files, and leaves imported data inactive until explicitly activated or locally bound; active content reaches only the player's provider prompt.
-- `/plasticmemories character` opens the selected NPC's shared character-card profile with Description, Personality, Appearance, and Backstory tabs.
-- Character profiles are persisted in server world data, visible to nearby players, and editable only by server operators or the singleplayer/LAN host.
-- All four public profile fields are included in that NPC's private provider system prompt for every player.
-- The provider is called asynchronously from the client; private text and credentials never enter Minecraft packets.
-- The newest 12 successful conversation turns persist locally per world, player, and NPC.
-- `/plasticmemories memory status` and `/plasticmemories memory clear` inspect or clear the selected NPC's private memory.
-- `/plasticmemories status`, `/plasticmemories help`, and `/plasticmemories leave` provide conversation controls.
-- `/plasticmemories decision` reports the decision engine in use and runs a message through it.
+- **Runs inside the JVM**: ONNX Runtime and Hugging Face tokenizers through their Java bindings,
+  repackaged as a nested library without their native binaries. The all-in-one jar carries the
+  natives for each platform and unpacks only the right ones, each checked against a SHA-256
+  manifest.
+- **Off the game thread**, on its own workers, and loaded in the background when you join a world.
+- **Server-authoritative skills.** Clients are treated as hostile: a packet carries an NPC, a skill
+  name and at most one bounded argument. Every target (where to wait, what to look at, which animal
+  to pet) is worked out on the server from the player's own position and facing. Tasks drive the
+  villager's own brain rather than fighting it, and yield to danger.
+- **Private by construction.** Dialogue, memories, cards and API keys live only on each client, per
+  world, player and NPC. The server stores only public NPC profiles.
+
+The model is trained in a separate project: data built from roleplay-shaped seeds, contrastive
+"talk that sounds like a request" examples, Amazon's MASSIVE intent dataset for general option
+matching, and machine translation of every seed into the eight supported languages.
+
+## Install
+
+1. Minecraft 1.21.1, NeoForge 21.1, and MCA Reborn 7.7.36.
+2. `plastic_memories-<version>-bundled.jar` in `mods/`. It carries the decision model for Windows
+   and Linux and unpacks it on first use. (The small jar without `-bundled` works too, with a
+   rules engine that understands a short list of English phrases.)
+3. In game, `/plasticmemories provider` and an API key for any OpenAI-compatible service.
+4. Stand near a villager and `/plasticmemories "Their Name"`.
+
+Playing with friends: see [docs/PLAYTEST.md](docs/PLAYTEST.md). Every player needs the same jar and
+their own provider.
+
+## Commands
+
+| Command | |
+| --- | --- |
+| `/plasticmemories "Name"` | start a private conversation with a nearby NPC |
+| `/plasticmemories leave` | go back to normal chat |
+| `/plasticmemories provider` | set up your AI provider |
+| `/plasticmemories character` | the NPC's shared profile, and your own private card for them |
+| `/plasticmemories persona` | who you are to the NPCs |
+| `/plasticmemories lorebook` | your lorebooks and cards |
+| `/plasticmemories memory status` / `clear` | what this NPC remembers of you |
+| `/plasticmemories stop` | stop what the NPC is doing for you |
+| `/plasticmemories do <skill>` | make the NPC do a skill directly, for trying things out |
+| `/plasticmemories decision [message]` | which decision engine is live, and what it reads in a message |
+| `/plasticmemories debug` | show skill results and "thinking" in chat |
 
 ## Character cards
 
@@ -73,32 +152,27 @@ Open an NPC's profile (`/plasticmemories character`), switch to **My card**, and
 
 Personas are stored only on your computer, in `config/plastic_memories/personas.json`.
 
-## Decision model (optional)
+## Decision model
 
-What an NPC does with what you said is decided on your computer, never by the server. Out of the box a
-small rules engine reads the message; install the decision model and a trained model reads it instead,
-in any language it was trained on, in about 20 milliseconds.
-
-The mod carries the runtime's Java classes, so only the model and the binaries for your platform have to
-be installed, under `config/plastic_memories/decision-model/`:
+The bundled jar unpacks the model into `config/plastic_memories/decision-model/` the first time you
+join a world, checking every file against its checksum. Whenever a jar brings a different bundle, or
+a file it unpacked has gone missing, it unpacks again; an unpack that did not finish is never loaded.
+A folder you filled by hand, which the jar has never unpacked into, is left alone:
 
 ```
 decision-model/
-├── model.onnx
+├── model.onnx          which skill, among one category's
+├── coarse.onnx         which category: work, company, affection, or just talking
 ├── tokenizer.json
-└── native/
-    ├── libonnxruntime.so          (onnxruntime.dll on Windows, libonnxruntime.dylib on macOS)
-    ├── libonnxruntime4j_jni.so
-    └── libtokenizers.so
+└── native/             ONNX Runtime and the tokenizer for your platform
 ```
 
-On Windows the tokenizer also needs `libwinpthread-1.dll`, `libgcc_s_seh-1.dll` and `libstdc++-6.dll`
-beside it, because that is what it was built against.
-
 `/plasticmemories decision` says which engine is live and names anything missing.
-`/plasticmemories decision cook me something` shows what the live engine reads in a message.
+`/plasticmemories decision cook me something` shows what it reads in a message. macOS is not
+bundled yet; there the rules engine answers.
 
-The model is not published yet, so until it is, every install uses the built-in rules.
+The models are trained in a separate project, against real lines from play: see
+[docs/SKILLS.md](docs/SKILLS.md) for every skill and the words the model reads for it.
 
 ## Lorebook imports
 
@@ -122,9 +196,20 @@ Profile selection is automatic: native Marinara envelopes use Marinara semantics
 
 Imported content remains client-only and is included in private provider prompts only after it is switched on or picked.
 
-COOK may use any supported nearby vanilla container that is unlocked, unblocked, loaded, and permitted by vanilla world interaction checks. On multiplayer servers this can include another player's unprotected chest; third-party claims/ownership integrations, recipe cooking, fuel, and modded-container support remain later milestones. Result codes are part of the multiplayer protocol (currently v5), so every participant must use the exact same JAR.
+## Building
 
-See [Alpha 4 manual test](docs/ALPHA-4-MANUAL-TEST.md).
+Java 21. The first build downloads the pinned MCA Reborn dependency into `build/dependencies/` and
+checks its SHA-256.
+
+```bash
+./gradlew test
+./gradlew build                                        # build/libs/plastic_memories-<version>.jar
+./gradlew bundledJar -PdecisionModelBundle=<folder>    # the all-in-one jar, from pack_model.sh's bundle
+```
+
+Game-facing changes are checked by hand in a disposable Prism Launcher instance, following
+[the manual test](docs/ALPHA-4-MANUAL-TEST.md). Every player in a multiplayer game must run the
+exact same jar: skills and results travel by protocol version (currently 9).
 
 ## Canonical documents
 

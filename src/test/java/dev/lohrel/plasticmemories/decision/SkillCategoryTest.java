@@ -33,6 +33,8 @@ final class SkillCategoryTest {
 
         assertTrue(narrowed.contains(SkillId.FOLLOW));
         assertTrue(narrowed.contains(SkillId.WAIT));
+        assertTrue(narrowed.contains(SkillId.STOP), "stopping is about where the NPC is, not work");
+        assertTrue(narrowed.contains(SkillId.BATH));
         assertFalse(narrowed.contains(SkillId.COOK));
         assertFalse(narrowed.contains(SkillId.HUG));
     }

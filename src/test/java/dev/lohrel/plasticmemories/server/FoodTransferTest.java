@@ -71,4 +71,32 @@ final class FoodTransferTest {
         assertEquals(FoodTransferPlan.Result.INVENTORY_FULL, result.result());
         assertEquals(5, chest.getItem(0).getCount(), "the bread is still in the chest");
     }
+
+    /** Sitting down to eat together, she eats a meal: not the golden apple, not the rotten flesh. */
+    @Test
+    void aMealIsPlainFood() {
+        assertTrue(FoodTransfer.MEAL.test(new ItemStack(Items.BREAD)));
+        assertTrue(FoodTransfer.MEAL.test(new ItemStack(Items.COOKED_BEEF)));
+        assertFalse(FoodTransfer.MEAL.test(new ItemStack(Items.GOLDEN_APPLE)));
+        assertFalse(FoodTransfer.MEAL.test(new ItemStack(Items.ROTTEN_FLESH)));
+        assertFalse(FoodTransfer.MEAL.test(new ItemStack(Items.STONE)));
+        assertFalse(FoodTransfer.MEAL.test(new ItemStack(Items.SUSPICIOUS_STEW)), "effects of its own");
+        assertFalse(FoodTransfer.MEAL.test(new ItemStack(Items.CHORUS_FRUIT)), "teleports whoever eats it");
+        assertFalse(FoodTransfer.MEAL.test(new ItemStack(Items.MUSHROOM_STEW)), "the bowl would be lost");
+        assertFalse(FoodTransfer.MEAL.test(new ItemStack(Items.HONEY_BOTTLE)), "the bottle would be lost");
+    }
+
+    @Test
+    void eatingTakesExactlyOne() {
+        SimpleContainer pockets = new SimpleContainer(
+                new ItemStack(Items.GOLDEN_APPLE, 1), new ItemStack(Items.BREAD, 3));
+
+        ItemStack eaten = FoodTransfer.takeOne(pockets, FoodTransfer.MEAL);
+
+        assertTrue(eaten.is(Items.BREAD));
+        assertEquals(1, eaten.getCount());
+        assertEquals(2, pockets.getItem(1).getCount());
+        assertEquals(1, pockets.getItem(0).getCount(), "the golden apple is left alone");
+        assertTrue(FoodTransfer.takeOne(new SimpleContainer(2), FoodTransfer.MEAL).isEmpty());
+    }
 }

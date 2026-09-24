@@ -6,10 +6,12 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * An NPC looking at the player it is talking to. A look target lasts one tick before the NPC's own
- * behaviour takes over, so it is re-applied every tick for a few seconds.
+ * An NPC looking at the player it is talking to, or at something the player pointed out. A look
+ * target lasts one tick before the NPC's own behaviour takes over, so it is re-applied every tick
+ * for a few seconds.
  *
  * <p>Kept apart from {@link ServerSkillTasks} on purpose: looking at someone is not work, so an NPC
  * can do it while cooking or following without losing its task.
@@ -20,14 +22,19 @@ final class NpcAttention {
 
     private static final Map<UUID, Attention> LOOKING = new HashMap<>();
 
-    private record Attention(NpcHandle npc, ServerPlayer player, long until) {
+    /** @param sight what the player pointed at, or null to look at the player themselves */
+    private record Attention(NpcHandle npc, ServerPlayer player, PlayerSight sight, long until) {
     }
 
     private NpcAttention() {
     }
 
     static void attend(NpcHandle npc, ServerPlayer player, long gameTime) {
-        LOOKING.put(npc.id(), new Attention(npc, player, gameTime + DURATION_TICKS));
+        LOOKING.put(npc.id(), new Attention(npc, player, null, gameTime + DURATION_TICKS));
+    }
+
+    static void attend(NpcHandle npc, ServerPlayer player, PlayerSight sight, long gameTime) {
+        LOOKING.put(npc.id(), new Attention(npc, player, sight, gameTime + DURATION_TICKS));
     }
 
     static void tick(long gameTime) {
@@ -41,7 +48,12 @@ final class NpcAttention {
                 iterator.remove();
                 continue;
             }
-            attention.npc().entity().getLookControl().setLookAt(attention.player(), 30, 30);
+            if (attention.sight() == null) {
+                attention.npc().entity().getLookControl().setLookAt(attention.player(), 30, 30);
+            } else {
+                Vec3 there = attention.sight().position();
+                attention.npc().entity().getLookControl().setLookAt(there.x, there.y, there.z);
+            }
         }
     }
 

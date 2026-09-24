@@ -29,7 +29,12 @@ final class SkillResultMessages {
             case NO_FUEL -> "Nothing to burn: the furnace needs fuel.";
             case NOTHING_TO_COOK -> "Nothing raw to cook was found nearby.";
             case RELATIONSHIP_TOO_LOW -> "The NPC does not know you well enough for that.";
-            case NO_TARGET -> "Nothing nearby to work on was found.";
+            case NO_TARGET -> switch (skill) {
+                case BATH -> "No shallow water nearby to bathe in.";
+                case PET_ANIMAL -> "No animal nearby to pet.";
+                case SHOW_ME -> "The NPC does not know of such a place nearby.";
+                default -> "Nothing nearby to work on was found.";
+            };
             case NPC_INVENTORY_FULL -> "The NPC has no room to carry anything.";
         };
     }
@@ -38,8 +43,15 @@ final class SkillResultMessages {
         return switch (skill) {
             case COOK -> "Cooking: the NPC is looking for something raw and a furnace.";
             case GIVE_FOOD -> "Fetching food: the NPC is looking for something to bring you.";
-            case FOLLOW -> "The NPC is following you. Ask them to wait to stop.";
-            case HUG, KISS, WAVE, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD -> "The NPC turns to you.";
+            case FOLLOW -> "The NPC is following you. Ask them to stop, or to wait somewhere.";
+            case WAIT -> "The NPC goes to wait there.";
+            case BATH -> "The NPC goes to take a bath.";
+            case LOOK_THERE -> "The NPC looks where you are pointing.";
+            case WATCH_SKY -> "The NPC comes to sit with you.";
+            case PET_ANIMAL -> "The NPC goes over to the animal.";
+            case SHOW_ME -> "The NPC leads the way.";
+            case SHARE_MEAL -> "The NPC goes to get something to eat.";
+            case HUG, KISS, WAVE, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD, FACE_PLAYER -> "The NPC turns to you.";
             case CHOP -> "The NPC goes to cut wood.";
             case FISH -> "The NPC goes to fish.";
             default -> "The NPC has started.";
@@ -51,12 +63,20 @@ final class SkillResultMessages {
             case COOK, GIVE_FOOD -> "Food delivered.";
             case CHOP -> "Wood delivered.";
             case FISH -> "The catch is yours.";
-            case FOLLOW, WAIT -> "The NPC is staying here.";
+            case FOLLOW -> "The NPC stops following you.";
+            case WAIT -> "The NPC stops waiting.";
+            case STOP -> "The NPC stops.";
+            case BATH -> "The NPC finishes bathing.";
+            case LOOK_THERE -> "The NPC has a good look.";
+            case WATCH_SKY -> "The NPC gets up again.";
+            case PET_ANIMAL -> "The NPC gives the animal a last pat.";
+            case SHOW_ME -> "Here it is.";
+            case SHARE_MEAL -> "The NPC finishes eating.";
             case FACE_PLAYER -> "The NPC is paying attention.";
             case WAVE -> "The NPC waves at you.";
             case HUG -> "The NPC hugs you.";
             case KISS -> "The NPC kisses you.";
-            case PUNCH_PLAYER -> "The NPC shoves you, grinning.";
+            case PUNCH_PLAYER -> "The NPC gives you a playful shove.";
             case DANCE -> "The NPC dances.";
             case SIT -> "The NPC settles down beside you.";
             case SHOW_MOOD -> "The NPC tells you how they feel.";
@@ -65,7 +85,11 @@ final class SkillResultMessages {
     }
 
     private static String interrupted(SkillId skill) {
-        return skill == SkillId.FOLLOW ? "The NPC has lost you and stopped following." : "The task was interrupted.";
+        return switch (skill) {
+            case FOLLOW -> "The NPC has lost you and stopped following.";
+            case WAIT -> "The NPC stopped waiting.";
+            default -> "The task was interrupted.";
+        };
     }
 
 }

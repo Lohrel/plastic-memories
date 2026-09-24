@@ -38,6 +38,21 @@ final class DecisionDirectionTest {
         assertTrue(direction.contains("hostility"), direction);
     }
 
+    /** "Look at that!" only works if the NPC is told what "that" is. */
+    @Test
+    void anNpcWhoLooksIsToldWhatTheySee() {
+        String scene = "The player is pointing at a creeper, about 12 blocks away.";
+        String looking = DecisionDirection.describe(
+                decision(Compliance.OBEY, SkillId.LOOK_THERE, Tone.NEUTRAL),
+                state(50, NpcMood.CONTENT, 80, Optional.empty(), false), true, "", scene);
+        String refusing = DecisionDirection.describe(
+                decision(Compliance.REFUSE, SkillId.LOOK_THERE, Tone.NEUTRAL),
+                state(50, NpcMood.CONTENT, 80, Optional.empty(), false), true, "", scene);
+
+        assertTrue(looking.contains("a creeper, about 12 blocks away"), looking);
+        assertFalse(refusing.contains("creeper"), "an NPC who will not look has not seen it: " + refusing);
+    }
+
     @Test
     void aSkillWeCannotRunYetIsAdmittedInCharacter() {
         String direction = DecisionDirection.describe(

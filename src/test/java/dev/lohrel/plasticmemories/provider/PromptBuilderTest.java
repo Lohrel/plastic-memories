@@ -44,7 +44,8 @@ final class PromptBuilderTest {
         assertTrue(system.contains("Personality: Warm"));
         assertTrue(system.contains("Appearance: Red coat"));
         assertTrue(system.contains("Backstory: From the old mine"));
-        assertTrue(system.contains("What you have decided: You have agreed to cook a meal"));
+        assertTrue(system.contains("What you have decided"), system);
+        assertTrue(system.contains("You have agreed to cook a meal"), system);
         assertTrue(system.contains("Reply with one short turn of dialogue"));
         assertFalse(system.contains("SKILL:"), "the model must not be taught a protocol it could copy");
         assertEquals("system", request.messages().get(0).role());

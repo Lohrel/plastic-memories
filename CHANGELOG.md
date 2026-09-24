@@ -6,6 +6,12 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 
 ### Added
 
+- A local decision model decides what an NPC does, in two stages (category, then skill), off the game thread; the language model only writes the words (ADR 010, ADR 014).
+- 21 skills: cook, fetch food, share a meal, chop, fish, follow at the player's pace, wait where the player points, stop, face the player, look at what the player points at, show the way to a village place, sit, watch the sky, bathe, hug, kiss, dance, wave, a playful shove, pet an animal, say how she feels.
+- The NPC is told what it can see: what the player points at, the time of day and the weather.
+- The all-in-one jar (`bundledJar`) carries the decision model for Windows and Linux and unpacks it on first use, checked against SHA-256 checksums; an unfinished unpack is never loaded.
+- `/plasticmemories do <skill> [words]`, `/plasticmemories stop` and `/plasticmemories debug`.
+- The character-cards and lorebook-inbox folders are created when joining a world.
 - Client-local lorebook and character-card library with inactive-by-default imports.
 - Automatic inbox scanning when the lorebook library opens or refreshes.
 - Duplicate-safe storage for files already imported from the inbox.
@@ -25,6 +31,9 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 
 ### Changed
 
+- `/plasticmemories wait` is now `/plasticmemories stop`; WAIT means going to wait where the player looks.
+- Skill results and "thinking" no longer appear in chat unless developer messages are on; typed commands always report their outcome.
+- Multiplayer protocol version 9: every player needs the same jar.
 - The lorebook library holds lorebooks only; character cards moved to their own folder.
 
 - Lorebook-library UI now focuses on activation, deactivation, binding, removal, and refresh instead of manual per-file importing.
@@ -52,5 +61,7 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 
 ### Privacy
 
+- Minecraft writes every chat line, private conversations included, to the player's own `logs/latest.log`. The docs now say so wherever they ask players to share logs.
+- A skill request carries at most one bounded argument (a place name for SHOW_ME), read from the message on the client; the words never leave it.
 - Imported files, normalized lorebooks, card bindings, activation state, provider credentials, and private memories remain client-local; activated content is included only in requests sent to the configured provider.
 - Imported content is not placed in Minecraft packets, server saves, or server logs.

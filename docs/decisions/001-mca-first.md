@@ -1,6 +1,6 @@
 # ADR 001: Use MCA Villagers First
 
-- Status: Accepted
+- Status: Accepted; to be superseded by [ADR 015](015-own-npc-entity.md), which replaces MCA once our own entity covers what the mod uses. MCA still ships until then.
 
 ## Decision
 

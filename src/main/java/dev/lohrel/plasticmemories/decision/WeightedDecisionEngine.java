@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.decision;
 
+import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.ArrayList;
@@ -132,14 +133,27 @@ public final class WeightedDecisionEngine implements DecisionEngine {
     private DecisionAnswer<Tone> tone(NpcState state) {
         double warmth = state.relationship() / 100.0
                 + 0.7 * state.mood().score() / 100.0
-                + state.disposition().willingness();
+                // Temperament colours how someone speaks; it is not a reason to dislike a stranger,
+                // so it counts for less than what has actually passed between the two of them.
+                + 0.5 * state.disposition().willingness();
         Map<Tone, Double> scores = new EnumMap<>(Tone.class);
         scores.put(Tone.WARM, 2.0 * warmth);
         scores.put(Tone.NEUTRAL, 0.6 - Math.abs(warmth) * 1.2);
-        scores.put(Tone.CURT, -0.2 - 1.6 * warmth + (state.busy() ? 0.5 : 0) + (1 - state.energy() / 100.0));
-        // Mild dislike is curt; real hatred is hostile, so this has to out-run CURT at the bottom end.
-        scores.put(Tone.HOSTILE, -1.0 - 3.0 * warmth);
+        if (coldnessIsEarned(state)) {
+            scores.put(Tone.CURT, -0.2 - 1.6 * warmth + (state.busy() ? 0.5 : 0) + (1 - state.energy() / 100.0));
+            // Mild dislike is curt; real hatred is hostile, so this has to out-run CURT at the bottom.
+            scores.put(Tone.HOSTILE, -1.0 - 3.0 * warmth);
+        }
         return best(softmax(scores));
+    }
+
+    /**
+     * Whether this NPC has a reason to be cold. Nought is a stranger, not an enemy: the scale runs
+     * below zero for people who have earned it, and a villager meeting someone for the first time
+     * should be reserved at worst. Being in a foul mood counts as a reason too.
+     */
+    private static boolean coldnessIsEarned(NpcState state) {
+        return state.relationship() < 0 || state.mood().score() <= NpcMood.ANNOYED.score();
     }
 
     /** Surrounding spaces let a phrase match on word boundaries without a regular expression. */

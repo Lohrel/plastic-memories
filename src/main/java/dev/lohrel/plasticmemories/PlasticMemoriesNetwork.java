@@ -22,7 +22,7 @@ public final class PlasticMemoriesNetwork {
     // Bump whenever a payload or enum changes. Clients and servers with different versions refuse to connect.
     // 7: COOK went from fetching food to cooking it, GIVE_FOOD took over the fetching, and skill
     // results gained three new codes. An older client reading these would act on the wrong skill.
-    private static final String PROTOCOL_VERSION = "8";
+    private static final String PROTOCOL_VERSION = "9";
 
     private PlasticMemoriesNetwork() {
     }

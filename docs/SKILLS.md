@@ -35,9 +35,14 @@ Cheap, immediate, and the ones players use most. No pathing beyond following, no
 
 | Skill | Criteria text | Trigger words | Effort | Needs | Status |
 | --- | --- | --- | --- | --- | --- |
-| `FOLLOW` | come along with the player, follow them | follow, come, with me, lead | 0.2 | nothing; ends when the player asks for anything else | **implemented** |
-| `WAIT` | stay here, stop following, wait in this spot | wait, stay, stop, here | 0.1 | nothing | planned |
-| `FACE_PLAYER` | turn to face the player, pay attention | look, face, listen, attention | 0.0 | nothing | planned |
+| `FOLLOW` | come along with the player, follow them | follow, come, with me, lead | 0.2 | nothing; keeps the player's pace (sneak, walk, sprint) and runs past six blocks behind; ends when the player asks for anything else | **implemented** |
+| `WAIT` | go and wait in a spot, here or over there, and stay until told otherwise | wait, stay, here | 0.1 | nothing; goes to the block the player is looking at (or stays put when the player looks at the NPC or the sky) and waits there, watching the player, until asked for anything else or 20 minutes pass | **implemented** |
+| `STOP` | stop whatever you are doing right now | stop it, stop following, never mind | 0.0 | nothing; ends this player's task where the NPC stands | **implemented** |
+| `FACE_PLAYER` | turn to face the player, pay attention | look, face, listen, attention | 0.0 | nothing; an idle NPC comes to a block away and watches the player for 10 s, a busy one only turns | **implemented** |
+| `BATH` | take a bath in nearby water, bathe, wash | bath, bathe, wash | 0.3 | shallow water (one block deep, floor below, air above) within 16 blocks; sits in it for 60 s | **implemented** |
+| `LOOK_THERE` | look at what the player is pointing at | look at that, look over there, check that out | 0.0 | nothing; an idle NPC stops and looks for 6 s, a busy one only turns its head; the dialogue is told what is under the crosshair | **implemented** |
+| `SHOW_ME` | show the player the way somewhere, lead them to a place | show me where, take me to, lead the way | 0.3 | a job block, the bell, or the NPC's own bed within 64 blocks; walks ahead and waits when the player falls behind; the place is read from the message by `Place` (English and Portuguese) and is the skill's only argument | **implemented** |
+| `WATCH_SKY` | sit with the player and watch the sky, the sunset or the stars | watch the sunset, look at the stars | 0.1 | relationship 0 or more; sits beside the player for 60 s looking at the sun or moon; the dialogue is told the time and weather | **implemented** |
 | `GUARD` | stand watch, defend the village, keep lookout | guard, watch, defend, protect | 0.7 | a weapon helps | planned |
 | `GO_HOME` | go back home, go to bed, rest | home, bed, sleep, rest | 0.2 | a home | planned |
 
@@ -53,12 +58,14 @@ Two extra gates apply here:
 | Skill | Criteria text | Trigger words | Effort | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
 | `WAVE` | wave or greet the player | wave, hello, hi, greet | 0.0 | none | **implemented** |
-| `HUG` | hug the player | hug, embrace, hold me | 0.1 | relationship above neutral | **implemented** |
-| `KISS` | kiss the player | kiss | 0.2 | high relationship, or married | **implemented** |
+| `HUG` | hug the player | hug, embrace, hold me | 0.1 | relationship above neutral; steps right up to the player and holds for 5 s | **implemented** |
+| `KISS` | kiss the player | kiss | 0.2 | high relationship, or married; steps right up to the player and holds for 5 s | **implemented** |
 | `DANCE` | dance, celebrate | dance, celebrate, party | 0.2 | none | **implemented** |
-| `PUNCH_PLAYER` | hit or punch the player who asked | punch, hit me, fight me, spar | 0.3 | only the requesting player; knockback only, no real damage; off when the server disables it | **implemented** |
+| `PUNCH_PLAYER` | hit or punch the player who asked | punch, hit me, fight me, spar | 0.3 | only the requesting player; a playful shove, knockback only, no real damage; off when the server disables it | **implemented** |
 | `SIT` | sit down, take a seat | sit, seat, rest here | 0.1 | none | **implemented** |
 | `SHOW_MOOD` | say plainly how they feel right now | how are you, mood, feeling | 0.0 | none | **implemented** |
+| `PET_ANIMAL` | pet or stroke an animal, a dog, a cat | pet the, pet my, stroke the | 0.1 | an animal within 16 blocks: the one the player looks at, else their own pet, else the nearest; 6 s, hearts, the animal holds still | **implemented** |
+| `SHARE_MEAL` | sit down and eat a meal together with the player | eat together, eat with me, share a meal | 0.2 | plain food (no effects) carried or in a nearby container the player may open; sits by the player and eats one item over 8 s; the item is only used up if the meal is finished | **implemented** |
 
 `PUNCH_PLAYER` is the one with teeth, so it is deliberately narrow: it can only ever target the player who asked for it, it applies knockback rather than damage, and it obeys the server's own combat rules. It cannot be pointed at anyone else.
 
@@ -81,3 +88,5 @@ Deliberately absent, because the model must never produce them:
 ## Order of work
 
 `CHOP` and `HARVEST` first: they exercise the same shape as `COOK` (go somewhere, work, come back) and give the decision engine real requests to classify. `FOLLOW` and `WAIT` next, as they are cheap and used constantly. The social group after that, as one batch, since they share an implementation.
+
+`STOP`, `BATH`, `LOOK_THERE`, `SHOW_ME`, `WATCH_SKY`, `PET_ANIMAL` and `SHARE_MEAL` have seed phrasings from v9 of the skill model on, but no real play lines yet, so expect them to be recognised less reliably than the older skills until playtests add some. `/plasticmemories do <skill>` runs any skill directly for testing.

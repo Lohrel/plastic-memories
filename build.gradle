@@ -280,6 +280,38 @@ tasks.matching { task ->
     dependsOn(resolveMcaDependency)
 }
 
+// The all-in-one jar: the normal jar's contents, plus the decision model under bundled/decision-model/,
+// which the mod unpacks into config/ on first use (BundledDecisionModel). The model is not in this
+// repository; point at the bundle folder the training project's pack_model.sh writes:
+//   ./gradlew bundledJar -PdecisionModelBundle=/path/to/packs/bundle
+// A Zip rather than a Jar task, so the normal jar's manifest and nested jars are carried over as they
+// are instead of a second manifest being generated.
+def decisionModelBundle = providers.gradleProperty('decisionModelBundle').orNull
+tasks.register('bundledJar', Zip) {
+    group = 'build'
+    description = 'Builds the jar that carries the decision model for every supported platform.'
+    dependsOn tasks.named('jar')
+    archiveBaseName = base.archivesName
+    archiveVersion = project.version.toString()
+    archiveClassifier = 'bundled'
+    archiveExtension = 'jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from(zipTree(tasks.named('jar', Jar).flatMap { it.archiveFile }))
+    // Resolved against the project, not whatever directory Gradle happened to start in.
+    def bundleFolder = decisionModelBundle == null ? null : file(decisionModelBundle)
+    if (bundleFolder != null) {
+        from(bundleFolder) {
+            into 'bundled/decision-model'
+        }
+    }
+    def manifestPath = bundleFolder == null ? '' : new File(bundleFolder, 'bundle.properties').path
+    doFirst {
+        if (manifestPath.isEmpty() || !new File(manifestPath).isFile()) {
+            throw new GradleException('Set -PdecisionModelBundle to a folder with bundle.properties in it')
+        }
+    }
+}
+
 // IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
 idea {
     module {

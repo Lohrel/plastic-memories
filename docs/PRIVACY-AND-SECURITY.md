@@ -37,6 +37,8 @@ Public snapshots use an explicit allowlist. They may include name, profession, a
 
 A player can modify their client, fabricate an LLM response, or send a skill packet manually. This is acceptable only because a skill packet has no more authority than the equivalent permitted GUI action.
 
+A skill request carries the NPC, a request id, the skill's name and at most one argument: `detail`, at most 16 characters. Only `SHOW_ME` takes one, the name of a `Place` (`LIBRARY`, `SMITHY`, ...), which the client reads out of the player's message. The words themselves never leave the client; the name is parsed strictly on the server, and a `detail` sent with any other skill is rejected. Where the NPC waits, what it looks at and which animal it pets are worked out on the server from the player's position and facing, never taken from the packet.
+
 For every request, the server validates:
 
 - Packet and protocol version

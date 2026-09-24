@@ -17,4 +17,13 @@ interface NpcTask {
      * been asked for something else and whatever starts next will speak for itself.
      */
     void abortQuietly();
+
+    /**
+     * Whether this is company rather than work: walking with the player, waiting for them, a hug.
+     * Anything else the same player asks for ends it and takes over, instead of being refused
+     * because the NPC is busy. Work only ends when the player says stop.
+     */
+    default boolean yields() {
+        return false;
+    }
 }

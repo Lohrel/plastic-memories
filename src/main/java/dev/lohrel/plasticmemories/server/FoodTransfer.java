@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.function.Predicate;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.Container;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Moves items between two inventories (container -> NPC, NPC -> player). Food is what most of it
@@ -13,6 +15,19 @@ import net.minecraft.world.item.ItemStack;
  */
 final class FoodTransfer {
     static final Predicate<ItemStack> FOOD = stack -> stack.has(DataComponents.FOOD);
+    /**
+     * Plain food, the kind sat down to: no golden apples, nothing that makes anyone ill or teleports
+     * them, and nothing in a bowl or bottle that eating would have to hand back.
+     */
+    static final Predicate<ItemStack> MEAL = FOOD.and(stack -> {
+        FoodProperties food = stack.get(DataComponents.FOOD);
+        return food.effects().isEmpty()
+                && food.usingConvertsTo().isEmpty()
+                // A honey bottle hands its bottle back this way rather than through the food itself.
+                && !stack.hasCraftingRemainingItem()
+                && !stack.has(DataComponents.SUSPICIOUS_STEW_EFFECTS)
+                && !stack.is(Items.CHORUS_FRUIT);
+    });
 
     private FoodTransfer() {
     }
@@ -102,6 +117,16 @@ final class FoodTransfer {
             }
         }
         return capacity;
+    }
+
+    /** Removes one of the first wanted item from a container and returns it, or empty if there is none. */
+    static ItemStack takeOne(Container container, Predicate<ItemStack> wanted) {
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            if (wanted.test(container.getItem(slot))) {
+                return container.removeItem(slot, 1);
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     /** Puts a stack we already hold into a container. Returns how many of it fitted. */

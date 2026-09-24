@@ -19,7 +19,7 @@ final class SkillResultMessagesTest {
     @Test
     void saysWhatStartedAndWhatFinished() {
         assertTrue(SkillResultMessages.message(SkillId.FOLLOW, SkillResultCode.STARTED).contains("following you"));
-        assertTrue(SkillResultMessages.message(SkillId.WAIT, SkillResultCode.SUCCESS).contains("staying here"));
+        assertTrue(SkillResultMessages.message(SkillId.WAIT, SkillResultCode.STARTED).contains("wait there"));
         assertTrue(SkillResultMessages.message(SkillId.COOK, SkillResultCode.SUCCESS).contains("Food delivered"));
         assertTrue(SkillResultMessages.message(SkillId.FOLLOW, SkillResultCode.INTERRUPTED).contains("lost you"));
     }

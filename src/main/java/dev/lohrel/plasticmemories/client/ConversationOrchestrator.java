@@ -17,6 +17,8 @@ import dev.lohrel.plasticmemories.lorebook.LocalLorebookBindingKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryStore;
+import dev.lohrel.plasticmemories.network.DeveloperMode;
+import dev.lohrel.plasticmemories.network.DirectRequests;
 import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResponse;
@@ -36,6 +38,7 @@ import dev.lohrel.plasticmemories.provider.OpenAiCompatibleProvider;
 import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.provider.PromptPersona;
 import dev.lohrel.plasticmemories.provider.ProviderSettingsStore;
+import dev.lohrel.plasticmemories.decision.BundledDecisionModel;
 import dev.lohrel.plasticmemories.decision.Compliance;
 import dev.lohrel.plasticmemories.decision.DecisionAnswer;
 import dev.lohrel.plasticmemories.decision.DecisionDirection;
@@ -47,11 +50,14 @@ import dev.lohrel.plasticmemories.decision.DecisionRequest;
 import dev.lohrel.plasticmemories.decision.DecisionResult;
 import dev.lohrel.plasticmemories.decision.WeightedDecisionEngine;
 import dev.lohrel.plasticmemories.skill.ModelReplyParser;
+import dev.lohrel.plasticmemories.skill.Place;
+import dev.lohrel.plasticmemories.storage.PlayerFolders;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -192,8 +198,12 @@ public final class ConversationOrchestrator {
 
         ConversationMemoryStore store = memoryStore();
         var memory = store.load(memoryKey.orElseThrow());
+        // Now, while the player is still looking at whatever they are talking about.
+        ClientScene scene = ClientScene.capture(Minecraft.getInstance(), convTarget.npcId());
         requestPending = true;
-        showLocal(Component.literal("[Plastic Memories] " + convTarget.name() + " is thinking..."));
+        if (DeveloperMode.enabled()) {
+            showLocal(Component.literal("[Plastic Memories] " + convTarget.name() + " is thinking..."));
+        }
         // Ask the server how the NPC is doing and for its shared profile, in parallel. If the server
         // is slow, carry on after 3 s with safe defaults rather than holding up the chat.
         long stateRequestId = nextRequestId.getAndIncrement();
@@ -224,7 +234,7 @@ public final class ConversationOrchestrator {
                     // Sent now, not after the reply: deciding takes about fifty milliseconds and a
                     // provider takes seconds, and an NPC who agrees should be walking while she
                     // finds the words, the way anyone would.
-                    requestSkillFor(turn, convTarget.npcId());
+                    requestSkillFor(turn, convTarget.npcId(), message);
                     return turn;
                 })
                 .thenCompose(turn -> {
@@ -240,7 +250,8 @@ public final class ConversationOrchestrator {
                             DecisionDirection.describe(turn.decision(), turn.context().snapshot().state(),
                                     SkillId.implemented().contains(turn.decision().intent().choice()),
                                     obstacleFor(turn.decision().intent().choice(),
-                                            turn.context().snapshot().foodAvailability())),
+                                            turn.context().snapshot().foodAvailability()),
+                                    scene.forSkill(turn.decision().intent().choice(), message)),
                             turn.context().profileResponse().result() == NpcProfileResultCode.SUCCESS
                                     ? turn.context().profileResponse().profile()
                                     : NpcProfile.empty(),
@@ -308,9 +319,32 @@ public final class ConversationOrchestrator {
         return decisions;
     }
 
+    /**
+     * Starts loading the model now rather than on the first message, so nobody's first line to an
+     * NPC waits a second for it, and makes the folders players drop their own files into. Called on
+     * joining a world; the loading itself is off-thread.
+     */
+    public void prepareDecisions() {
+        PlayerFolders.create(configDirectory());
+        decisions();
+    }
+
     private static DecisionEngine openDecisionEngine() {
         DecisionEngine rules = new WeightedDecisionEngine(new java.util.Random());
-        DecisionModelFiles files = new DecisionModelFiles(configDirectory().resolve("decision-model"));
+        Path modelDirectory = configDirectory().resolve("decision-model");
+        // The all-in-one jar carries the model; the normal jar does not, and this does nothing.
+        BundledDecisionModel.Result unpacked = BundledDecisionModel.installFromJar(modelDirectory);
+        if (unpacked != BundledDecisionModel.Result.NOT_BUNDLED) {
+            LOGGER.info("Plastic Memories: bundled decision model: {}.", unpacked);
+        }
+        if (BundledDecisionModel.unfinished(modelDirectory)) {
+            // Half a new model beside half an old one would read messages wrongly and say nothing
+            // about it. The rules engine answers until an unpack finishes, on this launch or the next.
+            LOGGER.warn("Plastic Memories: the decision model in {} is not fully unpacked; using the built-in rules.",
+                    modelDirectory);
+            return rules;
+        }
+        DecisionModelFiles files = new DecisionModelFiles(modelDirectory);
         if (!DecisionModelFiles.runtimeAvailable() || !files.installed()) {
             LOGGER.info("Plastic Memories: no decision model installed, using the built-in rules.");
             return rules;
@@ -368,7 +402,7 @@ public final class ConversationOrchestrator {
      * Asks the server for the skill the NPC has just decided on. Runs on the client thread because
      * packets do, and before the reply exists because walking is not something to wait to say.
      */
-    private void requestSkillFor(DecidedTurn turn, java.util.UUID npcId) {
+    private void requestSkillFor(DecidedTurn turn, java.util.UUID npcId, String message) {
         DecisionResult decision = turn.decision();
         SkillId skill = decision.intent().choice();
         if (!decision.actsOnSkill()
@@ -376,7 +410,16 @@ public final class ConversationOrchestrator {
                 || !obstacleFor(skill, turn.context().snapshot().foodAvailability()).isEmpty()) {
             return;
         }
-        Minecraft.getInstance().execute(() -> sendSkillRequest(npcId, skill));
+        String detail = detailFor(skill, message);
+        Minecraft.getInstance().execute(() -> sendSkillRequest(npcId, skill, detail));
+    }
+
+    /**
+     * The one bounded argument a skill takes, read from what the player said: which place to show
+     * them. Only the place's name goes to the server, never the words it was read from.
+     */
+    private static String detailFor(SkillId skill, String message) {
+        return skill == SkillId.SHOW_ME ? Place.of(message).name() : "";
     }
 
     private CompletableFuture<DecisionResult> decide(ProviderContext context, String message) {
@@ -390,7 +433,8 @@ public final class ConversationOrchestrator {
      * cook says so; hiding the skill from the engine instead would have them chat past the request.
      */
     private static String obstacleFor(SkillId skill, FoodAvailability food) {
-        if (skill != SkillId.GIVE_FOOD || food == FoodAvailability.AVAILABLE) {
+        boolean needsFood = skill == SkillId.GIVE_FOOD || skill == SkillId.SHARE_MEAL;
+        if (!needsFood || food == FoodAvailability.AVAILABLE) {
             return "";
         }
         return food == FoodAvailability.NO_FOOD
@@ -469,8 +513,7 @@ public final class ConversationOrchestrator {
                 ? "installed"
                 : "missing " + String.join(", ", missingLibraries))));
         // Last, because the model may still be loading: this line arrives when it is ready.
-        decisions().thenAccept(engine -> tellPlayer("Engine in use: "
-                + (engine instanceof OnnxDecisionEngine ? "the model" : "the built-in rules")));
+        decisions().thenAccept(engine -> tellPlayer("Engine in use: " + engine.describe()));
         return 1;
     }
 
@@ -485,7 +528,7 @@ public final class ConversationOrchestrator {
             // Timed from here, not from the command: the first call also opens the model, and a
             // one-second load time is not what this is meant to report.
             long started = System.nanoTime();
-            String name = engine instanceof OnnxDecisionEngine ? "model" : "rules";
+            String name = engine.describe();
             return engine.decide(new DecisionRequest(
                             neutral, message, DecisionOptions.offer(neutral, SkillId.implemented())))
                     .orTimeout(10, TimeUnit.SECONDS)
@@ -523,7 +566,10 @@ public final class ConversationOrchestrator {
         showLocal(Component.literal("/plasticmemories leave - return to server chat"));
         showLocal(Component.literal("/plasticmemories cook - directly request the selected NPC's COOK skill"));
         showLocal(Component.literal("/plasticmemories food - ask the selected NPC to fetch you food"));
-        showLocal(Component.literal("/plasticmemories wait - stop what the selected NPC is doing for you"));
+        showLocal(Component.literal("/plasticmemories stop - stop what the selected NPC is doing for you"));
+        showLocal(Component.literal(
+                "/plasticmemories do <skill> [words] - ask the selected NPC for a skill directly; "
+                        + "words name the place for show_me"));
         showLocal(Component.literal("/plasticmemories character - view or edit the selected NPC's shared profile"));
         showLocal(Component.literal("/plasticmemories provider - configure the AI provider"));
         showLocal(Component.literal("/plasticmemories status - show private conversation status"));
@@ -532,6 +578,7 @@ public final class ConversationOrchestrator {
         showLocal(Component.literal(
                 "/plasticmemories decision [message] - show the decision engine, or what it reads in a message"));
         showLocal(Component.literal("/plasticmemories persona - manage your personas; persona next - switch to the next one"));
+        showLocal(Component.literal("/plasticmemories debug - show or hide what the NPC is doing and thinking, in chat"));
         return 1;
     }
 
@@ -564,18 +611,49 @@ public final class ConversationOrchestrator {
             showLocal(Component.literal("[Plastic Memories] Select an NPC before requesting " + what + "."));
             return 0;
         }
-        sendSkillRequest(target.orElseThrow().npcId(), skill);
+        sendSkillRequest(target.orElseThrow().npcId(), skill, "", true);
         return 1;
     }
 
     /** Stops whatever the selected NPC is doing for this player, without going through the engine. */
-    public int requestWait() {
-        var target = conversation.target();
-        if (target.isEmpty()) {
-            showLocal(Component.literal("[Plastic Memories] Select an NPC before asking them to wait."));
+    public int toggleDeveloperMode() {
+        showLocal(Component.literal(DeveloperMode.toggle()
+                ? "[Plastic Memories] Developer messages on: skills and thinking are shown in chat."
+                : "[Plastic Memories] Developer messages off."));
+        return 1;
+    }
+
+    public int requestStop() {
+        return requestDirectly(SkillId.STOP, "anything");
+    }
+
+    /**
+     * Any skill by name, without going through the engine, for trying a behaviour on its own. The
+     * server still checks everything it would check for a skill the engine chose.
+     */
+    public int requestSkill(String name) {
+        return requestSkill(name, "");
+    }
+
+    /** @param words what the player would have said, for the skills that take an argument from it */
+    public int requestSkill(String name, String words) {
+        SkillId skill;
+        try {
+            skill = SkillId.valueOf(name.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            skill = null;
+        }
+        if (skill == null || !SkillId.implemented().contains(skill)) {
+            showLocal(Component.literal("[Plastic Memories] Unknown skill: " + name));
             return 0;
         }
-        sendSkillRequest(target.orElseThrow().npcId(), SkillId.WAIT);
+        var target = conversation.target();
+        if (target.isEmpty()) {
+            showLocal(Component.literal("[Plastic Memories] Select an NPC before requesting "
+                    + skill.name().toLowerCase(Locale.ROOT) + "."));
+            return 0;
+        }
+        sendSkillRequest(target.orElseThrow().npcId(), skill, detailFor(skill, words), true);
         return 1;
     }
 
@@ -734,14 +812,14 @@ public final class ConversationOrchestrator {
     private CharacterCards characterCards() {
         if (characterCards == null) {
             characterCards = new CharacterCards(
-                    new CharacterCardFolder(configDirectory().resolve("character-cards")),
+                    new CharacterCardFolder(configDirectory().resolve(PlayerFolders.CHARACTER_CARDS)),
                     new CardBindingStore(configDirectory().resolve("card-bindings.json")));
         }
         return characterCards;
     }
 
     private ClientLorebookInbox lorebookInbox() {
-        Path path = configDirectory().resolve("lorebook-inbox");
+        Path path = configDirectory().resolve(PlayerFolders.LOREBOOK_INBOX);
         return new ClientLorebookInbox(path);
     }
 
@@ -761,9 +839,17 @@ public final class ConversationOrchestrator {
         }));
     }
 
-    private void sendSkillRequest(java.util.UUID npcId, SkillId skill) {
+    private void sendSkillRequest(java.util.UUID npcId, SkillId skill, String detail) {
+        sendSkillRequest(npcId, skill, detail, false);
+    }
+
+    /** @param typed whether the player typed this as a command, and so is told how it went */
+    private void sendSkillRequest(java.util.UUID npcId, SkillId skill, String detail, boolean typed) {
         long requestId = nextRequestId.getAndIncrement();
-        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name()));
+        if (typed) {
+            DirectRequests.remember(requestId);
+        }
+        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name(), detail));
     }
 
     private boolean isMcaEntity(Entity entity) {

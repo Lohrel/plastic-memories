@@ -12,6 +12,11 @@ import java.util.concurrent.CompletableFuture;
 public interface DecisionEngine extends AutoCloseable {
     CompletableFuture<DecisionResult> decide(DecisionRequest request);
 
+    /** How the player is told which engine is live, by {@code /plasticmemories decision}. */
+    default String describe() {
+        return "the built-in rules";
+    }
+
     /** Most engines hold nothing; the ones with a model and a tokenizer behind them do. */
     @Override
     default void close() {

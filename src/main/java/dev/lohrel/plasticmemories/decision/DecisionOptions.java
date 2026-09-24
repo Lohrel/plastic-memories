@@ -8,19 +8,18 @@ import java.util.List;
 /**
  * Which skills to put in front of the decision engine.
  *
- * <p>The model answers over every option at once, which costs a fixed number of slots: fifteen
- * skills and "nothing was asked for". Every skill the mod can run fits today, so this offers all of
- * them and lets the model read the message. An earlier version narrowed the list by matching
+ * <p>Every skill the NPC could do is offered, in order. The model answers over a fixed number of
+ * slots and cuts the list to fit on its own side. With the category stage in front, the list it
+ * sees has already been narrowed to one kind of skill and fits, so cutting it here, before the
+ * narrowing, would drop skills for nothing. Without that stage, the skills at the end of the order
+ * below are the ones left out. An earlier version narrowed the list by matching
  * English trigger phrases, which quietly made the mod monolingual: a player asking for a hug in
  * Portuguese never had HUG on the list to be chosen.
  *
- * <p>The order below only decides who loses a slot once there are more skills than slots, so the
- * everyday ones come first.
+ * <p>The order below only decides who loses a slot when a single-stage engine gets more skills than
+ * it has slots, so the everyday ones come first.
  */
 public final class DecisionOptions {
-    /** One of the sixteen slots belongs to "nothing was asked for". */
-    public static final int MAX_OPTIONS = 15;
-
     /** Everyday skills first: a player asks for food or company far more often than for a dance. */
     private static final List<SkillId> PRIORITY = List.of(
             SkillId.GIVE_FOOD,
@@ -29,14 +28,21 @@ public final class DecisionOptions {
             SkillId.FISH,
             SkillId.FOLLOW,
             SkillId.WAIT,
+            SkillId.STOP,
             SkillId.FACE_PLAYER,
+            SkillId.LOOK_THERE,
+            SkillId.SHOW_ME,
             SkillId.WAVE,
             SkillId.SHOW_MOOD,
             SkillId.HUG,
             SkillId.SIT,
             SkillId.DANCE,
             SkillId.KISS,
-            SkillId.PUNCH_PLAYER);
+            SkillId.PUNCH_PLAYER,
+            SkillId.SHARE_MEAL,
+            SkillId.WATCH_SKY,
+            SkillId.PET_ANIMAL,
+            SkillId.BATH);
 
     private DecisionOptions() {
     }
@@ -53,13 +59,13 @@ public final class DecisionOptions {
 
         List<SkillId> offered = new ArrayList<>();
         for (SkillId skill : PRIORITY) {
-            if (offered.size() < MAX_OPTIONS && allowed.contains(skill)) {
+            if (allowed.contains(skill)) {
                 offered.add(skill);
             }
         }
         // Anything new that nobody has placed in the order yet still gets a chance.
         for (SkillId skill : allowed) {
-            if (offered.size() < MAX_OPTIONS && !offered.contains(skill)) {
+            if (!offered.contains(skill)) {
                 offered.add(skill);
             }
         }

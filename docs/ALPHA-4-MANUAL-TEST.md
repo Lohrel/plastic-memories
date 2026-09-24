@@ -171,9 +171,39 @@ Then, with the model installed:
 Expected: `COOK`, `COOK`, `FOLLOW`, and `NONE`, each in roughly 20-60 ms, and no stutter in the game
 while they run. In a private conversation, "follow me" should now make the NPC actually follow.
 
+## Presence and closeness (protocol 9)
+
+`/plasticmemories do <skill>` sends a skill straight to the server, skipping the engine, so each
+behaviour can be checked on its own. The same server checks apply, and the outcome is always shown
+in chat. Requests made in conversation are only reported with `/plasticmemories debug` on.
+
+- `do follow`, then walk, sprint and sneak: the NPC keeps pace, stops about one block away, and runs
+  whenever it falls more than six blocks behind.
+- Look at a spot a few blocks away and `do wait`: the NPC walks there and stays, turning to watch
+  you, until you ask for anything else. Look at the NPC or the sky and `do wait`: they stay put.
+- Start `do cook`, then `do stop`: cooking ends with the interrupted message and the NPC stays where it is.
+- `do face_player` with an idle NPC: they come to about a block away and watch you for 10 seconds.
+  While they are following or cooking, it only turns their head.
+- `do hug` / `do kiss` (relationship permitting): they step right up to you and hold for 5 seconds.
+- Near a one-block-deep pool or fountain, `do bath`: they walk over, step or climb in, sit in the
+  water for 60 seconds with bubbles and slow arm movements, then stand. With no shallow water
+  within 16 blocks the result is "No shallow water nearby to bathe in."; no seat entity is left behind.
+- `do punch_player`: a light shove, no damage.
+- Point at a mob or a block and `do look_there`: an idle NPC stops and looks at it for 6 seconds and
+  follows a moving mob with her eyes; a following NPC only turns her head and keeps following. In
+  conversation, "look at that!" should get a reply that names what you were pointing at.
+- `do watch_sky` at sunset and at night: she sits beside you looking west, or up at the moon, for a minute.
+- `do pet_animal` while looking at a dog, cat or sheep: she walks over and pets it with hearts; the
+  animal holds still. With no animal within 16 blocks: "No animal nearby to pet."
+- `do show_me library`, `do show_me onde fica o ferreiro`, `do show_me your house`: she walks to the
+  lectern, the smithing block or her own bed, stops to wait when you fall 10 blocks behind, and
+  swings an arm at the place on arrival.
+- `do share_meal` with bread in a nearby chest: she fetches one, sits by you and eats it (crumbs,
+  chewing, a burp). A golden apple is never eaten. Asking for anything mid-meal leaves the bread with her.
+
 ## Multiplayer warning and protocol
 
-Every LAN/dedicated-server participant must use the exact same protocol-v4 JAR. An unlocked, unprotected vanilla chest, trapped chest, or barrel within range is eligible even if another player placed it; third-party claim/ownership integrations are not implemented yet.
+Every LAN/dedicated-server participant must use the exact same protocol-9 JAR. An unlocked, unprotected vanilla chest, trapped chest, or barrel within range is eligible even if another player placed it; third-party claim/ownership integrations are not implemented yet.
 
 Verify that private provider settings, credentials, dialogue, and memories remain local to each player while COOK state and inventory effects remain server-owned.
 

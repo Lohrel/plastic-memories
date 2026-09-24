@@ -16,7 +16,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class FollowTask implements NpcTask {
     /** A following NPC that is never told to stop would hold its task slot forever. */
     private static final int MAX_DURATION_TICKS = 20 * 60 * 20;
-    private static final double MOVEMENT_SPEED = 0.7;
 
     private final ServerPlayer player;
     private final NpcHandle npc;
@@ -33,7 +32,7 @@ final class FollowTask implements NpcTask {
         this.originLevel = originLevel;
         this.requestId = requestId;
         this.deadline = deadline;
-        this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
+        this.navigator = new NpcNavigator(npc.entity(), FollowPolicy.WALKING);
     }
 
     static FollowTask start(ServerPlayer player, NpcHandle npc, long requestId) {
@@ -72,8 +71,15 @@ final class FollowTask implements NpcTask {
             return true;
         }
 
+        if (navigator.threatened()) {
+            // Running from something comes first; walking them back after the player would walk
+            // them back into it.
+            moving = false;
+            return false;
+        }
         npc.entity().getLookControl().setLookAt(player, 30, 30);
         if (FollowPolicy.shouldCatchUp(distanceSquared, moving)) {
+            navigator.setSpeed(FollowPolicy.speed(distanceSquared, gait()));
             navigator.walkTo(player, gameTime);
             moving = true;
         } else if (moving) {
@@ -84,6 +90,18 @@ final class FollowTask implements NpcTask {
             moving = false;
         }
         return false;
+    }
+
+    private FollowPolicy.Gait gait() {
+        if (player.isShiftKeyDown()) {
+            return FollowPolicy.Gait.SNEAKING;
+        }
+        return player.isSprinting() ? FollowPolicy.Gait.SPRINTING : FollowPolicy.Gait.WALKING;
+    }
+
+    @Override
+    public boolean yields() {
+        return true;
     }
 
     @Override

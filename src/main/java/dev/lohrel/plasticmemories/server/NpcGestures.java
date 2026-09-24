@@ -13,16 +13,27 @@ import net.minecraft.world.entity.Mob;
 final class NpcGestures {
     /** A second between reaches: often enough to look busy, rare enough not to look frantic. */
     private static final int WORK_INTERVAL_TICKS = 20;
+    /** Two and a half seconds: an arm lifted out of the water now and then, nobody in a hurry. */
+    private static final int WASHING_INTERVAL_TICKS = 50;
 
     private NpcGestures() {
     }
 
     /** Hands into the fire, or into the chest: one arm, then the other, while the NPC works. */
     static void working(Mob npc, long gameTime) {
-        if (gameTime % WORK_INTERVAL_TICKS != 0) {
+        alternate(npc, gameTime, WORK_INTERVAL_TICKS);
+    }
+
+    /** Washing: the same reach as working, slowly. */
+    static void washing(Mob npc, long gameTime) {
+        alternate(npc, gameTime, WASHING_INTERVAL_TICKS);
+    }
+
+    private static void alternate(Mob npc, long gameTime, int interval) {
+        if (gameTime % interval != 0) {
             return;
         }
-        npc.swing(gameTime % (WORK_INTERVAL_TICKS * 2) == 0
+        npc.swing(gameTime % (interval * 2L) == 0
                 ? InteractionHand.MAIN_HAND
                 : InteractionHand.OFF_HAND);
     }

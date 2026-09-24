@@ -41,13 +41,12 @@ public final class SkillRequestGate {
         if (!Double.isFinite(context.distanceSquared()) || context.distanceSquared() > maximumDistanceSquared) {
             return SkillRequestDecision.OUT_OF_RANGE;
         }
-        if (!context.interrupting()) {
-            if (context.busy() || npcCooldowns.getOrDefault(npcId, 0L) > gameTick) {
-                return SkillRequestDecision.NPC_BUSY;
-            }
-            if (playerCooldowns.getOrDefault(playerId, 0L) > gameTick) {
-                return SkillRequestDecision.RATE_LIMITED;
-            }
+        if (!context.interrupting()
+                && (context.busy() || npcCooldowns.getOrDefault(npcId, 0L) > gameTick)) {
+            return SkillRequestDecision.NPC_BUSY;
+        }
+        if (!context.urgent() && playerCooldowns.getOrDefault(playerId, 0L) > gameTick) {
+            return SkillRequestDecision.RATE_LIMITED;
         }
 
         long cooldownEnd = gameTick + cooldownTicks;

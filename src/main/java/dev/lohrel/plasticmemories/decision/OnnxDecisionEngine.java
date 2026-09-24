@@ -85,6 +85,11 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
     }
 
     @Override
+    public String describe() {
+        return "the model";
+    }
+
+    @Override
     public CompletableFuture<DecisionResult> decide(DecisionRequest request) {
         return CompletableFuture
                 .supplyAsync(() -> intent(request), worker)

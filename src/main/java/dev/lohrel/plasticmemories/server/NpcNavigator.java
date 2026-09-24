@@ -37,13 +37,18 @@ final class NpcNavigator {
     private static final int NO_PROGRESS_TICKS = 100;
 
     private final Mob mob;
-    private final float speed;
+    private float speed;
     private final MovementProgress progress = new MovementProgress(NO_PROGRESS_TICKS);
     /** When the current target was set; older complaints belong to a target already given up on. */
     private long targetSetAt = Long.MIN_VALUE;
 
     NpcNavigator(Mob mob, double speed) {
         this.mob = mob;
+        this.speed = (float) speed;
+    }
+
+    /** For a walk whose pace changes on the way, like keeping step with someone. */
+    void setSpeed(double speed) {
         this.speed = (float) speed;
     }
 
@@ -80,6 +85,15 @@ final class NpcNavigator {
      * standing over a furnace waiting for dinner.
      */
     void waitAt(BlockPos focus, long gameTime) {
+        hold(new BlockPosTracker(focus), gameTime);
+    }
+
+    /** The same, watching a person: their face, not the block they stand on. */
+    void waitAt(Entity focus, long gameTime) {
+        hold(new EntityTracker(focus, true), gameTime);
+    }
+
+    private void hold(PositionTracker focus, long gameTime) {
         Brain<?> brain = mob.getBrain();
         // Standing still is not being stuck: the clock for the next walk starts from here.
         resetProgress(gameTime);
@@ -94,9 +108,21 @@ final class NpcNavigator {
             brain.eraseMemory(MemoryModuleType.WALK_TARGET);
         }
         if (brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)) {
-            brain.setMemory(MemoryModuleType.LOOK_TARGET, new BlockPosTracker(focus));
+            brain.setMemory(MemoryModuleType.LOOK_TARGET, focus);
         }
         mob.getNavigation().stop();
+    }
+
+    /**
+     * The last step, straight at a point, with no path. Pathfinding stops a block short of its goal,
+     * which is right for a chest and wrong for a hug, and it will not walk into water it could go
+     * round. Collision still applies: the NPC ends up against the player, not inside them.
+     *
+     * <p>Lasts one tick, so it is called every tick for as long as the step should go on.
+     */
+    void stepTowards(Vec3 point, long gameTime) {
+        hold(new BlockPosTracker(BlockPos.containing(point)), gameTime);
+        mob.getMoveControl().setWantedPosition(point.x, point.y, point.z, speed);
     }
 
     /**

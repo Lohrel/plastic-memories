@@ -203,6 +203,39 @@ final class WeightedDecisionEngineTest {
                 "Hello!").tone().choice());
     }
 
+    /**
+     * Nought hearts is a stranger, not an enemy. A villager with a difficult temperament may be
+     * plain-spoken, but a player who has done nothing has not earned coldness; the scale runs below
+     * zero for those who have.
+     */
+    @Test
+    void aStrangerIsMetNeutrally() {
+        for (NpcDisposition disposition : NpcDisposition.values()) {
+            Tone tone = decide(state(0, NpcMood.NEUTRAL, 80, Optional.empty(), disposition),
+                    "good morning").tone().choice();
+
+            assertTrue(tone == Tone.NEUTRAL || tone == Tone.WARM,
+                    disposition + " met a stranger with " + tone);
+        }
+    }
+
+    @Test
+    void coldnessArrivesOnceItIsEarned() {
+        assertEquals(Tone.HOSTILE, decide(state(-90, NpcMood.MISERABLE, 30, Optional.empty(),
+                NpcDisposition.DIFFICULT), "cook for me").tone().choice());
+        assertEquals(Tone.CURT, decide(state(-20, NpcMood.NEUTRAL, 40, Optional.empty(),
+                NpcDisposition.DIFFICULT), "cook for me").tone().choice());
+    }
+
+    /** A foul mood is its own reason, even from someone who has nothing against the player. */
+    @Test
+    void aBadDayIsAlsoAReason() {
+        Tone tone = decide(state(10, NpcMood.MISERABLE, 40, Optional.empty(), NpcDisposition.NEUTRAL),
+                "cook for me").tone().choice();
+
+        assertTrue(tone == Tone.CURT || tone == Tone.HOSTILE, "expected coldness, got " + tone);
+    }
+
     private static DecisionResult decide(NpcState state, String message) {
         return decide(state, message, EVERY_SKILL);
     }
@@ -215,5 +248,11 @@ final class WeightedDecisionEngineTest {
 
     private static NpcState state(int relationship, NpcMood mood, int energy, Optional<String> activity, NpcDisposition disposition) {
         return new NpcState("farmer", relationship, mood, energy, activity, disposition, false);
+    }
+
+    /** The status command names the engine it is given; the rules engine must never claim to be the model. */
+    @Test
+    void theRulesEngineSaysWhatItIs() {
+        assertEquals("the built-in rules", new WeightedDecisionEngine(new java.util.Random(0)).describe());
     }
 }

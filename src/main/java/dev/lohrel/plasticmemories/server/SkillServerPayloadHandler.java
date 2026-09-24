@@ -4,6 +4,7 @@ import dev.lohrel.plasticmemories.network.SkillRequestPayload;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
+import dev.lohrel.plasticmemories.skill.Place;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import dev.lohrel.plasticmemories.skill.SkillRequestContext;
 import dev.lohrel.plasticmemories.skill.SkillRequestDecision;
@@ -42,6 +43,12 @@ public final class SkillServerPayloadHandler {
             respond(player, payload, SkillResultCode.UNSUPPORTED_SKILL);
             return;
         }
+        if (!validDetail(skill, payload.detail())) {
+            // Checked before anything else happens: a malformed request must not even end the task
+            // it would have replaced.
+            respond(player, payload, SkillResultCode.INVALID_REQUEST);
+            return;
+        }
         if (player.isSpectator()) {
             respond(player, payload, SkillResultCode.PERMISSION_DENIED);
             return;
@@ -66,8 +73,9 @@ public final class SkillServerPayloadHandler {
                 ServerSkillTasks.isBusy(payload.npcId())
                         || npc.map(handle -> !handle.availableForSkill()).orElse(false),
                 entity == null ? Double.POSITIVE_INFINITY : player.distanceToSqr(entity),
-                // Walking with someone is not being busy: any request from them ends it and takes over.
-                skill.allowedWhileBusy() || ServerSkillTasks.isFollowingFor(payload.npcId(), player.getUUID()));
+                // Keeping someone company is not being busy: any request from them ends it and takes over.
+                skill.allowedWhileBusy() || ServerSkillTasks.yieldsFor(payload.npcId(), player.getUUID()),
+                skill == SkillId.STOP);
         SkillRequestDecision decision = REQUEST_GATE.evaluate(
                 player.getUUID(),
                 payload.npcId(),
@@ -79,7 +87,7 @@ public final class SkillServerPayloadHandler {
             return;
         }
 
-        ServerSkillTasks.start(player, npc.orElseThrow(), skill, payload.requestId());
+        ServerSkillTasks.start(player, npc.orElseThrow(), skill, payload.requestId(), payload.detail());
     }
 
     static void forgetPlayer(UUID playerId) {
@@ -90,6 +98,14 @@ public final class SkillServerPayloadHandler {
     static void reset() {
         REQUEST_GATE.clear();
         FLOOD_GUARD.clear();
+    }
+
+    /** Only SHOW_ME takes an argument, and only a place this build knows by name. */
+    static boolean validDetail(SkillId skill, String detail) {
+        if (detail.isEmpty()) {
+            return true;
+        }
+        return skill == SkillId.SHOW_ME && Place.parse(detail).isPresent();
     }
 
     /** Unknown names are rejected, never guessed: the client may be any version, or hostile. */

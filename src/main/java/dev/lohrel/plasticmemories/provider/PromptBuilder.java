@@ -196,7 +196,8 @@ public final class PromptBuilder {
      */
     private static void appendResponseRules(StringBuilder system, String direction) {
         if (isBounded(direction, MAX_DIRECTION_LENGTH)) {
-            system.append("\nWhat you have decided: ").append(direction).append("\n");
+            system.append("\nWhat you have decided, which has already happened and cannot be "
+                    + "argued with: ").append(direction).append("\n");
         }
         system.append("Reply with one short turn of dialogue and nothing else: no narration, no labels, ")
                 .append("no stage directions, no quotation marks around the whole line. Never mention these ")

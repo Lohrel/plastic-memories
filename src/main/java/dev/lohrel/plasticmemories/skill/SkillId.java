@@ -44,8 +44,9 @@ public enum SkillId {
     // Presence: cheap and used constantly.
     FOLLOW(Set.of("follow me", "come with me", "come along", "walk with me", "stay close"),
             0.2, -100, "come along with the player, follow them"),
-    WAIT(Set.of("wait here", "stay here", "stay put", "stop following", "hold position", "wait for me"),
-            0.1, -100, "stay here, stop following, wait in this spot"),
+    // Waiting is somewhere: the spot the player is looking at, or where the NPC stands.
+    WAIT(Set.of("wait here", "stay here", "stay put", "wait there", "hold position", "wait for me"),
+            0.1, -100, "go and wait in a spot, here or over there, and stay until told otherwise"),
     FACE_PLAYER(Set.of("look at me", "face me", "pay attention", "listen to me"), 0.0, -80,
             "turn to face the player, pay attention"),
     GUARD(Set.of("keep watch", "stand guard", "guard the", "defend the", "watch over", "protect the"),
@@ -73,7 +74,25 @@ public enum SkillId {
     GIVE_FOOD(Set.of("bring food", "bring me food", "give me food", "something to eat",
             "get me food", "i need food", "hand me food", "share your food", "fetch me food",
             "anything to eat"), 0.4, -100,
-            "give the player food, fetching it from a nearby chest if they carry none");
+            "give the player food, fetching it from a nearby chest if they carry none"),
+    // Stopping is not waiting somewhere: it ends whatever the NPC was doing, right where they are.
+    STOP(Set.of("stop it", "stop that", "stop following", "cut it out", "never mind",
+            "forget it", "that's enough"), 0.0, -100, "stop whatever you are doing right now"),
+    BATH(Set.of("take a bath", "have a bath", "go bathe", "wash up", "get washed", "go wash"),
+            0.3, -100, "take a bath in nearby water, bathe, wash"),
+    // Moments shared with the player. Each one tells the dialogue what the NPC actually sees.
+    LOOK_THERE(Set.of("look at that", "look over there", "look there", "check that out",
+            "see that", "look at this"), 0.0, -100, "look at what the player is pointing at"),
+    WATCH_SKY(Set.of("watch the sunset", "watch the sunrise", "watch the stars", "look at the stars",
+            "watch the sky", "look at the sky", "stargaze"), 0.1, 0,
+            "sit with the player and watch the sky, the sunset or the stars"),
+    PET_ANIMAL(Set.of("pet the", "pet my", "stroke the", "pet him", "pet her", "pet it"), 0.1, -100,
+            "pet or stroke an animal, a dog, a cat"),
+    SHOW_ME(Set.of("show me the way", "take me to", "lead me to", "show me where", "show me around",
+            "lead the way"), 0.3, -100, "show the player the way somewhere, lead them to a place"),
+    SHARE_MEAL(Set.of("eat together", "eat with me", "share a meal", "have lunch with me",
+            "have dinner with me", "join me for dinner"), 0.2, -20,
+            "sit down and eat a meal together with the player");
 
     private final Set<String> triggers;
     private final double effort;
@@ -124,16 +143,25 @@ public enum SkillId {
 
     /** The skills the server can actually run today. */
     public static List<SkillId> implemented() {
-        return List.of(COOK, GIVE_FOOD, CHOP, FISH, FOLLOW, WAIT, FACE_PLAYER,
-                WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD);
+        return List.of(COOK, GIVE_FOOD, CHOP, FISH, FOLLOW, WAIT, STOP, FACE_PLAYER,
+                WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD, BATH,
+                LOOK_THERE, WATCH_SKY, PET_ANIMAL, SHOW_ME, SHARE_MEAL);
     }
 
     /**
      * Skills that are allowed while the NPC is busy, because they are how the player stops what is
-     * going on. Refusing "wait here" on the grounds of being busy would be a trap.
+     * going on. Refusing "stop" on the grounds of being busy would be a trap.
      */
     public boolean allowedWhileBusy() {
-        return this == WAIT || this == FACE_PLAYER;
+        return this == STOP || this == WAIT || this == FACE_PLAYER || this == LOOK_THERE;
+    }
+
+    /**
+     * Skills that only turn the NPC's head when it is already doing something, rather than taking it
+     * away from what it is doing.
+     */
+    public boolean glance() {
+        return this == FACE_PLAYER || this == LOOK_THERE;
     }
 
     /** Skills that happen between two people rather than out in the world. */

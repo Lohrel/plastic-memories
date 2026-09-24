@@ -5,31 +5,38 @@ import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * The small things an NPC does with a person rather than to the world: waving, a hug, a shove.
  *
  * <p>Each one walks close enough if it needs to be close, turns to the player, and plays out for a
- * second or two. Nothing here changes the world or the relationship: these are the moments between
- * the work, and the dialogue around them is what gives them weight.
+ * few seconds. A hug or a kiss closes the last step too: pathfinding stops a block short, which is
+ * a fine distance to open a chest from and a strange one to hug from.
+ *
+ * <p>Nothing here changes the world or the relationship: these are the moments between the work,
+ * and the dialogue around them is what gives them weight.
  *
  * <p>Movement is the villager's arms and the game's own particles. A pose held for the length of a
  * gesture would mean reaching into someone else's model at render time, which is not this mod's
  * code to touch (see {@link NpcGestures}).
  */
 final class SocialTask implements NpcTask {
-    static final String SEAT_TAG = "plastic_memories_seat";
     private static final double MOVEMENT_SPEED = 0.6;
     /** Long enough to read as deliberate, short enough that nobody stands waiting for it. */
     private static final int APPROACH_TIMEOUT_TICKS = 20 * 20;
+    /** Two seconds of stepping in; if the player keeps backing off, the gesture happens where they are. */
+    private static final int STEP_IN_TICKS = 40;
+    /** Walk the rest of the way on foot from here, then step in. */
+    private static final double STEP_IN_FROM_SQUARED = 3.0 * 3.0;
 
     private final ServerPlayer player;
     private final NpcHandle npc;
@@ -39,29 +46,43 @@ final class SocialTask implements NpcTask {
     private final long requestId;
     private final long deadline;
     private final NpcNavigator navigator;
+    private final NpcSeat seat;
+    private long steppingSince = -1;
     private long performUntil;
-    /** The invisible thing the NPC sits on; the game poses any passenger sitting. */
-    private ArmorStand seat;
     private boolean performing;
     private boolean finished;
 
     /**
-     * @param closeEnoughSquared how near the NPC gets first; a hug from four blocks away is a wave
-     * @param ticks              how long the gesture plays out for
+     * @param reachSquared how near the NPC gets before it starts; a hug from four blocks away is a wave
+     * @param ticks        how long the gesture plays out for
+     * @param arms         whether the arms move while it does; standing and looking at someone is still
+     * @param skyward      whether the NPC looks up at the sky rather than at the player
      */
-    private record Gesture(double closeEnoughSquared, int ticks, ParticleOptions particle, int particleCount,
-                           boolean nudges, boolean settles) {
+    private record Gesture(double reachSquared, int ticks, ParticleOptions particle, int particleCount,
+                           boolean nudges, boolean settles, boolean arms, boolean skyward) {
+        /**
+         * Whether pathfinding's "a block away" is too far and the NPC steps the rest of the way in.
+         * Never for a seated gesture: someone sitting does not shuffle after the player.
+         */
+        boolean close() {
+            return reachSquared < STEP_IN_FROM_SQUARED && !settles;
+        }
     }
 
     private static Gesture gestureFor(SkillId skill) {
         return switch (skill) {
-            case HUG -> new Gesture(2.2 * 2.2, 40, ParticleTypes.HEART, 7, false, false);
-            case KISS -> new Gesture(1.8 * 1.8, 40, ParticleTypes.HEART, 12, false, false);
-            case PUNCH_PLAYER -> new Gesture(2.5 * 2.5, 20, ParticleTypes.CRIT, 8, true, false);
-            case WAVE -> new Gesture(6.0 * 6.0, 30, ParticleTypes.HAPPY_VILLAGER, 5, false, false);
-            case DANCE -> new Gesture(5.0 * 5.0, 70, ParticleTypes.NOTE, 4, false, false);
-            case SIT -> new Gesture(6.0 * 6.0, 20 * 30, null, 0, false, true);
-            case SHOW_MOOD -> new Gesture(8.0 * 8.0, 20, null, 0, false, false);
+            // As close as two people get without one standing inside the other.
+            case HUG -> new Gesture(1.1 * 1.1, 100, ParticleTypes.HEART, 5, false, false, true, false);
+            case KISS -> new Gesture(1.0 * 1.0, 100, ParticleTypes.HEART, 8, false, false, false, false);
+            case PUNCH_PLAYER -> new Gesture(1.8 * 1.8, 20, ParticleTypes.CRIT, 4, true, false, true, false);
+            // One block of air between them, and eyes on the player for ten seconds.
+            case FACE_PLAYER -> new Gesture(2.0 * 2.0, 200, null, 0, false, false, false, false);
+            case WAVE -> new Gesture(6.0 * 6.0, 30, ParticleTypes.HAPPY_VILLAGER, 5, false, false, true, false);
+            case DANCE -> new Gesture(5.0 * 5.0, 70, ParticleTypes.NOTE, 4, false, false, true, false);
+            case SIT -> new Gesture(6.0 * 6.0, 20 * 30, null, 0, false, true, false, false);
+            case SHOW_MOOD -> new Gesture(8.0 * 8.0, 20, null, 0, false, false, false, false);
+            // Sat beside the player, a minute of looking up together.
+            case WATCH_SKY -> new Gesture(2.5 * 2.5, 20 * 60, null, 0, false, true, false, true);
             default -> null;
         };
     }
@@ -75,6 +96,7 @@ final class SocialTask implements NpcTask {
         this.requestId = requestId;
         this.deadline = originLevel.getGameTime() + APPROACH_TIMEOUT_TICKS;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
+        this.seat = new NpcSeat(npc.entity());
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, SkillId skill, long requestId) {
@@ -100,11 +122,7 @@ final class SocialTask implements NpcTask {
             return true;
         }
         if (!performing) {
-            if (npc.entity().distanceToSqr(player) > gesture.closeEnoughSquared()) {
-                navigator.walkTo(player, gameTime);
-                if (navigator.cannotReach() || navigator.stuck(gameTime)) {
-                    finish(SkillResultCode.NO_PATH);
-                }
+            if (!approach(gameTime)) {
                 return finished;
             }
             begin(gameTime);
@@ -116,12 +134,36 @@ final class SocialTask implements NpcTask {
         return finished;
     }
 
+    /** Walks, then steps, until close enough. Returns true once the gesture can start. */
+    private boolean approach(long gameTime) {
+        double distanceSquared = npc.entity().distanceToSqr(player);
+        if (distanceSquared <= gesture.reachSquared()) {
+            return true;
+        }
+        if (gesture.close() && distanceSquared <= STEP_IN_FROM_SQUARED) {
+            if (steppingSince < 0) {
+                steppingSince = gameTime;
+            }
+            if (gameTime - steppingSince > STEP_IN_TICKS) {
+                return true;
+            }
+            navigator.stepTowards(player.position(), gameTime);
+            return false;
+        }
+        steppingSince = -1;
+        navigator.walkTo(player, gameTime);
+        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
+            finish(SkillResultCode.NO_PATH);
+        }
+        return false;
+    }
+
     private void begin(long gameTime) {
         performing = true;
         performUntil = gameTime + gesture.ticks();
         navigator.stop();
         if (gesture.settles()) {
-            sitDown();
+            seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
         }
         if (gesture.nudges()) {
             shove();
@@ -129,8 +171,17 @@ final class SocialTask implements NpcTask {
     }
 
     private void perform(long gameTime) {
-        navigator.waitAt(player.blockPosition(), gameTime);
-        if (!gesture.settles()) {
+        // Held close: if the player shuffles half a step back, the NPC follows it rather than
+        // hugging the air where they were.
+        if (gesture.close() && !gesture.nudges()
+                && npc.entity().distanceToSqr(player) > gesture.reachSquared() + 0.5) {
+            navigator.stepTowards(player.position(), gameTime);
+        } else if (gesture.skyward()) {
+            lookAtTheSky(gameTime);
+        } else {
+            navigator.waitAt(player, gameTime);
+        }
+        if (gesture.arms()) {
             NpcGestures.working(npc.entity(), gameTime);
         }
         if (gesture.particle() != null && gameTime % 5 == 0) {
@@ -140,16 +191,24 @@ final class SocialTask implements NpcTask {
         }
     }
 
-    /** A shove, not a hit: no damage, and the player is only moved enough to feel it. */
+    /** The sun while it is up, the moon while it is not; the dialogue is told which (see the client). */
+    private void lookAtTheSky(long gameTime) {
+        Vec3 up = SkyDirection.toward(originLevel.getTimeOfDay(1.0f)).scale(32.0);
+        Vec3 there = npc.entity().getEyePosition().add(up);
+        navigator.waitAt(BlockPos.containing(there), gameTime);
+        npc.entity().getLookControl().setLookAt(there.x, there.y, there.z);
+    }
+
+    /** A playful shove, not a hit: no damage, and the player is only moved enough to feel it. */
     private void shove() {
         double dx = player.getX() - npc.entity().getX();
         double dz = player.getZ() - npc.entity().getZ();
         double length = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
-        player.push(dx / length * 0.35, 0.15, dz / length * 0.35);
+        player.push(dx / length * 0.25, 0.1, dz / length * 0.25);
         // Without this the server keeps the push to itself and the player never moves.
         player.hurtMarked = true;
         originLevel.playSound(null, npc.entity().blockPosition(), SoundEvents.PLAYER_ATTACK_WEAK,
-                SoundSource.NEUTRAL, 0.8f, 1.0f);
+                SoundSource.NEUTRAL, 0.6f, 1.2f);
     }
 
     private boolean isStillValid() {
@@ -157,10 +216,16 @@ final class SocialTask implements NpcTask {
                 && !player.hasDisconnected()
                 && !player.isSpectator()
                 && npc.canAssignSkill(player)
+                && npc.availableForSkill()
                 && npc.entity().isAlive()
                 && !npc.entity().isRemoved()
                 && TaskLevelPolicy.remainsInOrigin(originLevel, player.serverLevel(), npc.entity().level())
                 && TaskDistancePolicy.withinTaskRange(npc.entity().distanceToSqr(player));
+    }
+
+    @Override
+    public boolean yields() {
+        return true;
     }
 
     @Override
@@ -178,49 +243,14 @@ final class SocialTask implements NpcTask {
     @Override
     public void abortQuietly() {
         if (!finished) {
-            stand();
+            seat.stand();
             navigator.stop();
             finished = true;
         }
     }
 
-    /**
-     * Sitting is riding: the game already poses a passenger sitting, so the NPC sits on something
-     * invisible rather than this mod inventing a pose for someone else's model.
-     */
-    private void sitDown() {
-        ArmorStand stool = new ArmorStand(originLevel,
-                npc.entity().getX(), npc.entity().getY() - 0.4, npc.entity().getZ());
-        stool.setInvisible(true);
-        stool.setNoGravity(true);
-        stool.setInvulnerable(true);
-        stool.setSilent(true);
-        stool.setNoBasePlate(true);
-        // Tagged so a seat that outlives a crash can be found and swept up, by us or by a command.
-        stool.addTag(SEAT_TAG);
-        originLevel.addFreshEntity(stool);
-        if (npc.entity().startRiding(stool, true)) {
-            seat = stool;
-        } else {
-            stool.discard();
-        }
-    }
-
-    /**
-     * Whatever else happens, the seat goes away with the NPC on it. An invisible entity left behind
-     * in someone's world is the kind of litter nobody can find to remove.
-     */
-    private void stand() {
-        if (seat == null) {
-            return;
-        }
-        npc.entity().stopRiding();
-        seat.discard();
-        seat = null;
-    }
-
     private void finish(SkillResultCode result) {
-        stand();
+        seat.stand();
         navigator.stop();
         finished = true;
         PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, skill, result));

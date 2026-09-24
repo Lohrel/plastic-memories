@@ -1,24 +1,40 @@
 package dev.lohrel.plasticmemories.server;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.lohrel.plasticmemories.server.FollowPolicy.Gait;
 import org.junit.jupiter.api.Test;
 
 final class FollowPolicyTest {
     @Test
     void startsWalkingOnlyWhenTrailingButKeepsGoingUntilClose() {
         // Hysteresis: without it the NPC stutters between walking and stopping at the boundary.
-        assertFalse(FollowPolicy.shouldCatchUp(square(4.0), false), "4 blocks behind is close enough to stand still");
-        assertTrue(FollowPolicy.shouldCatchUp(square(6.0), false), "6 blocks behind should start them walking");
-        assertTrue(FollowPolicy.shouldCatchUp(square(4.0), true), "already walking, keep closing to 3");
-        assertFalse(FollowPolicy.shouldCatchUp(square(2.0), true), "close enough now, stop");
+        assertFalse(FollowPolicy.shouldCatchUp(square(2.5), false), "2.5 blocks behind is close enough to stand still");
+        assertTrue(FollowPolicy.shouldCatchUp(square(4.0), false), "4 blocks behind should start them walking");
+        assertTrue(FollowPolicy.shouldCatchUp(square(2.5), true), "already walking, keep closing to 2");
+        assertFalse(FollowPolicy.shouldCatchUp(square(1.5), true), "close enough now, stop");
     }
 
     @Test
     void farEnoughAwayCountsAsLost() {
         assertFalse(FollowPolicy.lost(square(40.0)));
         assertTrue(FollowPolicy.lost(square(60.0)));
+    }
+
+    @Test
+    void keepsThePlayersPaceWhenClose() {
+        assertEquals(FollowPolicy.WALKING, FollowPolicy.speed(square(3.0), Gait.WALKING));
+        assertEquals(FollowPolicy.RUNNING, FollowPolicy.speed(square(3.0), Gait.SPRINTING));
+        assertEquals(FollowPolicy.CREEPING, FollowPolicy.speed(square(3.0), Gait.SNEAKING));
+    }
+
+    @Test
+    void runsOnlyOnceFallenBehind() {
+        assertEquals(FollowPolicy.WALKING, FollowPolicy.speed(square(5.5), Gait.WALKING), "5.5 blocks: still walking");
+        assertEquals(FollowPolicy.RUNNING, FollowPolicy.speed(square(7.0), Gait.WALKING), "7 blocks: run to catch up");
+        assertEquals(FollowPolicy.RUNNING, FollowPolicy.speed(square(7.0), Gait.SNEAKING), "even behind a sneaking player");
     }
 
     private static double square(double distance) {
