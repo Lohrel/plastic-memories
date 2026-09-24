@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
 
 /** What the mod needs from an NPC, independent of which mod provides it: MCA's villagers, or our own NPC. */
 public interface NpcHandle {
@@ -35,5 +36,16 @@ public interface NpcHandle {
 
     /** Ends a held animation, such as a hug. */
     default void endGesture() {
+    }
+
+    /**
+     * Shows an item in the NPC's hand while a task needs it: an axe while chopping, the food it
+     * carries. For show only; the NPC lets go by itself once the task is over.
+     */
+    default void holdItem(ItemStack item) {
+    }
+
+    /** In the bath or out of it (ADR 017: the towel instead of the clothes). */
+    default void setBathing(boolean inTheBath) {
     }
 }

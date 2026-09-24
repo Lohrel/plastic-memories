@@ -1,9 +1,11 @@
 package dev.lohrel.plasticmemories.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -46,5 +48,59 @@ final class NpcSaveDataTest {
 
         assertEquals(NpcSaveData.VERSION, saved.getInt("version"));
         assertTrue(saved.getCompound("Relationships").isEmpty());
+    }
+
+    @Test
+    void anNpcFromBeforeAppearancesLoadsUndressedAndUnowned() throws Exception {
+        NpcSaveData data = NpcSaveData.load(fixture());
+
+        assertEquals(NpcAppearance.DEFAULT, data.appearance());
+        assertTrue(data.owner().isEmpty());
+    }
+
+    @Test
+    void theLookAndTheOwnerSurviveASave() {
+        NpcSaveData data = new NpcSaveData();
+        NpcAppearance look = NpcAppearance.DEFAULT.withSkin("tan").withSex(NpcAppearance.Sex.FEMALE);
+        data.setAppearance(look);
+        data.setOwner(PLAYER);
+
+        NpcSaveData loaded = NpcSaveData.load(data.save());
+
+        assertEquals(look, loaded.appearance());
+        assertEquals(PLAYER, loaded.owner().orElseThrow());
+    }
+
+    /** A look made with parts or fields a newer build has must not be erased by an older build's save. */
+    @Test
+    void aLookThisBuildCannotReadIsSavedBackAsItWas() throws Exception {
+        CompoundTag saved = TagParser.parseTag(
+                "{version: 1, Appearance: {version: 2, Skin: \"freckled\", Hair: \"short_brown\", Glasses: \"round\"}}");
+
+        CompoundTag again = NpcSaveData.load(saved).save().getCompound("Appearance");
+
+        assertEquals("freckled", again.getString("Skin"));
+        assertEquals("round", again.getString("Glasses"));
+        assertEquals(2, again.getInt("version"));
+    }
+
+    /** A newer build may have changed what a field means; this build must not write its reading over it. */
+    @Test
+    void aLookFromANewerFormatCannotBeChangedHere() throws Exception {
+        CompoundTag saved = TagParser.parseTag(
+                "{version: 1, Appearance: {version: 2, Height: 1.7f, Skin: \"tan\"}}");
+        NpcSaveData data = NpcSaveData.load(saved);
+
+        assertTrue(data.appearanceReadOnly());
+        assertFalse(data.setAppearance(NpcAppearance.DEFAULT.withSkin("dark")));
+        assertEquals(1.7f, data.save().getCompound("Appearance").getFloat("Height"));
+    }
+
+    @Test
+    void aLookFromThisFormatCanBeChanged() {
+        NpcSaveData data = new NpcSaveData();
+
+        assertFalse(data.appearanceReadOnly());
+        assertTrue(data.setAppearance(NpcAppearance.DEFAULT.withSkin("dark")));
     }
 }

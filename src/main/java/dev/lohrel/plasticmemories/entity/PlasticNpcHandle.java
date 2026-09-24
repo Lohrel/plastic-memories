@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Our own NPC as the rest of the mod sees it. Mood, energy and needs are not modelled yet (ADR 016,
@@ -73,5 +74,15 @@ public final class PlasticNpcHandle implements NpcHandle {
     @Override
     public void endGesture() {
         npc.endGesture();
+    }
+
+    @Override
+    public void holdItem(ItemStack item) {
+        npc.holdItem(item);
+    }
+
+    @Override
+    public void setBathing(boolean inTheBath) {
+        npc.setBathing(inTheBath);
     }
 }

@@ -9,6 +9,18 @@ import dev.lohrel.plasticmemories.conversation.ConversationState;
 import dev.lohrel.plasticmemories.conversation.ConversationTarget;
 import dev.lohrel.plasticmemories.conversation.NpcCandidate;
 import dev.lohrel.plasticmemories.conversation.NpcTargetResolver;
+import dev.lohrel.plasticmemories.decision.BundledDecisionModel;
+import dev.lohrel.plasticmemories.decision.Compliance;
+import dev.lohrel.plasticmemories.decision.DecisionAnswer;
+import dev.lohrel.plasticmemories.decision.DecisionDirection;
+import dev.lohrel.plasticmemories.decision.DecisionEngine;
+import dev.lohrel.plasticmemories.decision.DecisionModelFiles;
+import dev.lohrel.plasticmemories.decision.DecisionOptions;
+import dev.lohrel.plasticmemories.decision.DecisionRequest;
+import dev.lohrel.plasticmemories.decision.DecisionResult;
+import dev.lohrel.plasticmemories.decision.OnnxDecisionEngine;
+import dev.lohrel.plasticmemories.decision.WeightedDecisionEngine;
+import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.lorebook.ClientLorebookInbox;
 import dev.lohrel.plasticmemories.lorebook.ClientLorebookLibraryStore;
 import dev.lohrel.plasticmemories.lorebook.ClientLorebookRequestContextLoader;
@@ -19,18 +31,21 @@ import dev.lohrel.plasticmemories.memory.ConversationMemoryKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryStore;
 import dev.lohrel.plasticmemories.network.DeveloperMode;
 import dev.lohrel.plasticmemories.network.DirectRequests;
-import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResponse;
 import dev.lohrel.plasticmemories.network.NpcProfileResultCode;
 import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
+import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.PendingNpcRequests;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
 import dev.lohrel.plasticmemories.npc.FoodAvailability;
-import dev.lohrel.plasticmemories.npc.NpcSnapshot;
+import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
+import dev.lohrel.plasticmemories.npc.NpcSnapshot;
 import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.persona.PersonaStore;
 import dev.lohrel.plasticmemories.provider.AiProvider;
@@ -38,27 +53,17 @@ import dev.lohrel.plasticmemories.provider.OpenAiCompatibleProvider;
 import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.provider.PromptPersona;
 import dev.lohrel.plasticmemories.provider.ProviderSettingsStore;
-import dev.lohrel.plasticmemories.decision.BundledDecisionModel;
-import dev.lohrel.plasticmemories.decision.Compliance;
-import dev.lohrel.plasticmemories.decision.DecisionAnswer;
-import dev.lohrel.plasticmemories.decision.DecisionDirection;
-import dev.lohrel.plasticmemories.decision.DecisionEngine;
-import dev.lohrel.plasticmemories.decision.DecisionModelFiles;
-import dev.lohrel.plasticmemories.decision.DecisionOptions;
-import dev.lohrel.plasticmemories.decision.OnnxDecisionEngine;
-import dev.lohrel.plasticmemories.decision.DecisionRequest;
-import dev.lohrel.plasticmemories.decision.DecisionResult;
-import dev.lohrel.plasticmemories.decision.WeightedDecisionEngine;
 import dev.lohrel.plasticmemories.skill.ModelReplyParser;
 import dev.lohrel.plasticmemories.skill.Place;
-import dev.lohrel.plasticmemories.storage.PlayerFolders;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import dev.lohrel.plasticmemories.storage.PlayerFolders;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -580,6 +585,7 @@ public final class ConversationOrchestrator {
                 "/plasticmemories decision [message] - show the decision engine, or what it reads in a message"));
         showLocal(Component.literal("/plasticmemories persona - manage your personas; persona next - switch to the next one"));
         showLocal(Component.literal("/plasticmemories debug - show or hide what the NPC is doing and thinking, in chat"));
+        showLocal(Component.literal("/plasticmemories appearance - change how the selected NPC looks"));
         return 1;
     }
 
@@ -694,6 +700,62 @@ public final class ConversationOrchestrator {
                             new CardEditorScreen(profileScreen, characterCards(), key, selected.name()))));
         }));
         return 1;
+    }
+
+    /** Opens the appearance editor (ADR 017) for the NPC in conversation, if it is one of ours. */
+    public int openAppearance() {
+        var target = conversation.target();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (target.isEmpty() || minecraft.level == null) {
+            showLocal(Component.literal("[Plastic Memories] Select an NPC before changing how it looks."));
+            return 0;
+        }
+        var selected = target.orElseThrow();
+        if (!(findEntity(minecraft, selected.npcId()) instanceof PlasticNpc)) {
+            showLocal(Component.literal("[Plastic Memories] Only our own NPCs can be dressed; MCA villagers look as MCA made them."));
+            return 0;
+        }
+        long requestId = nextRequestId.getAndIncrement();
+        var response = PendingNpcRequests.APPEARANCES.expect(selected.npcId(), requestId).orTimeout(3, TimeUnit.SECONDS);
+        PacketDistributor.sendToServer(new NpcAppearanceRequestPayload(selected.npcId(), requestId));
+        response.whenComplete((answer, error) -> minecraft.execute(() -> {
+            if (error != null || answer.result() != NpcProfileResultCode.SUCCESS) {
+                showLocal(Component.literal("[Plastic Memories] "
+                        + (error != null ? "The appearance request failed." : profileResultMessage(answer.result()))));
+                return;
+            }
+            if (!(findEntity(minecraft, selected.npcId()) instanceof PlasticNpc npc)) {
+                showLocal(Component.literal("[Plastic Memories] The NPC is no longer nearby."));
+                return;
+            }
+            minecraft.setScreen(new NpcAppearanceScreen(minecraft.screen, npc, answer.appearance(), answer.canEdit(),
+                    look -> saveAppearance(selected.npcId(), look)));
+        }));
+        return 1;
+    }
+
+    /** Sends the look; the future says, for the editor's status line, how it went. */
+    private CompletableFuture<String> saveAppearance(UUID npcId, NpcAppearance look) {
+        long requestId = nextRequestId.getAndIncrement();
+        CompletableFuture<String> outcome = new CompletableFuture<>();
+        PendingNpcRequests.APPEARANCES.expect(npcId, requestId).orTimeout(3, TimeUnit.SECONDS)
+                .whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> outcome.complete(
+                        error != null ? "Not saved: no answer from the server."
+                                : answer.result() == NpcProfileResultCode.SUCCESS ? "Saved"
+                                : answer.result() == NpcProfileResultCode.STORAGE_READ_ONLY
+                                        ? "Not saved: this look was made by a newer Plastic Memories version."
+                                        : "Not saved: " + profileResultMessage(answer.result()))));
+        PacketDistributor.sendToServer(new NpcAppearanceUpdatePayload(npcId, requestId, look));
+        return outcome;
+    }
+
+    private static Entity findEntity(Minecraft minecraft, UUID id) {
+        for (Entity entity : minecraft.level.entitiesForRendering()) {
+            if (entity.getUUID().equals(id)) {
+                return entity;
+            }
+        }
+        return null;
     }
 
     public int openProviderSettings() {

@@ -2,11 +2,12 @@ package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.List;
-import java.util.function.Predicate;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -171,6 +172,7 @@ final class GiveFoodTask implements NpcTask {
     @Override
     public void abortQuietly() {
         if (!finished) {
+            endMeal();
             seat.stand();
             closeContainer();
             navigator.stop();
@@ -270,6 +272,7 @@ final class GiveFoodTask implements NpcTask {
     }
 
     private void tickDelivery(long gameTime) {
+        npc.holdItem(NpcHands.first(npc.inventory(), wanted(purpose)));
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             if (purpose == Purpose.SHARE) {
                 sitDownToEat(gameTime);
@@ -311,6 +314,14 @@ final class GiveFoodTask implements NpcTask {
         meal = npc.inventory().getItem(slot).copyWithCount(1);
         seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
         mealUntil = gameTime + MEAL_TICKS;
+        npc.holdItem(meal);
+        npc.gesture(NpcGesture.EAT);
+    }
+
+    private void endMeal() {
+        if (mealUntil >= 0) {
+            npc.endGesture();
+        }
     }
 
     private int firstMealSlot() {
@@ -392,6 +403,7 @@ final class GiveFoodTask implements NpcTask {
     }
 
     private void finish(SkillResultCode result) {
+        endMeal();
         seat.stand();
         closeContainer();
         navigator.stop();

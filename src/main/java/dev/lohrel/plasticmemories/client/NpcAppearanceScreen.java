@@ -1,0 +1,220 @@
+package dev.lohrel.plasticmemories.client;
+
+import dev.lohrel.plasticmemories.entity.PlasticNpc;
+import dev.lohrel.plasticmemories.npc.AppearanceParts;
+import dev.lohrel.plasticmemories.npc.NpcAppearance.Sex;
+import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.DoubleConsumer;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Dresses one of our NPCs (ADR 017), with the NPC itself shown on the left as each choice is made.
+ * Nothing changes for anyone else until Save; the server checks the look and who is asking.
+ */
+public final class NpcAppearanceScreen extends Screen {
+    /** An NPC's height in blocks at 100%, as its hitbox has it. */
+    private static final float PREVIEW_HEIGHT = 1.8f;
+    private final Screen parent;
+    private final PlasticNpc npc;
+    private final boolean canEdit;
+    private final Function<NpcAppearance, CompletableFuture<String>> save;
+    private NpcAppearance look;
+    private Component status;
+    /** Set when a choice changes other controls (sex sets the chest); they are rebuilt on the next tick. */
+    private boolean refreshControls;
+
+    public NpcAppearanceScreen(Screen parent, PlasticNpc npc, NpcAppearance look, boolean canEdit,
+                               Function<NpcAppearance, CompletableFuture<String>> save) {
+        super(Component.literal("Appearance: " + npc.getName().getString()));
+        this.parent = parent;
+        this.npc = npc;
+        this.look = look;
+        this.canEdit = canEdit;
+        this.save = save;
+        this.status = canEdit
+                ? Component.literal("Only saved when you press Save")
+                : Component.literal("Read-only: only operators, the host, or whoever placed this NPC can change it");
+        npc.preview(look);
+    }
+
+    @Override
+    protected void init() {
+        int column = Math.max(width / 2 - 20, 150);
+        int w = Math.min(200, width - column - 16);
+        int y = 34;
+        control(CycleButton.<Sex>builder(sex -> Component.literal(capitalised(sex.name())))
+                .withValues(Sex.values()).withInitialValue(look.sex())
+                .create(column, y, w, 20, Component.literal("Sex"), (button, sex) -> {
+                    change(look.withSex(sex));
+                    refreshControls = true;
+                }));
+        y += 24;
+        control(new Slider(column, y, w, "Height", look.height(), NpcAppearance.MIN_HEIGHT, NpcAppearance.MAX_HEIGHT,
+                value -> change(with(look, Field.HEIGHT, value))));
+        y += 24;
+        control(new Slider(column, y, w, "Build", look.build(), NpcAppearance.MIN_BUILD, NpcAppearance.MAX_BUILD,
+                value -> change(with(look, Field.BUILD, value))));
+        y += 24;
+        y = part(column, y, w, "Skin", AppearanceParts.SKINS, look.skin(), "game default", Field.SKIN);
+        y = part(column, y, w, "Eyes", AppearanceParts.EYES, look.eyes(), "none", Field.EYES);
+        y = part(column, y, w, "Hair", AppearanceParts.HAIR, look.hair(), "none", Field.HAIR);
+        y = part(column, y, w, "Clothes", AppearanceParts.CLOTHES, look.clothes(), "none", Field.CLOTHES);
+        control(CycleButton.<Boolean>builder(slim -> Component.literal(slim ? "Slim" : "Wide"))
+                .withValues(List.of(false, true)).withInitialValue(look.slimArms())
+                .create(column, y, w, 20, Component.literal("Arms"),
+                        (button, slim) -> change(copy(look, look.skin(), look.eyes(), look.hair(), look.clothes(),
+                                slim, look.chest(), look.chestSize()))));
+        y += 24;
+        control(CycleButton.onOffBuilder(look.chest())
+                .create(column, y, w / 2 - 2, 20, Component.literal("Chest"),
+                        (button, shown) -> change(look.withChest(shown))));
+        control(new Slider(column + w / 2 + 2, y, w / 2 - 2, "Size", look.chestSize(), NpcAppearance.MIN_CHEST,
+                NpcAppearance.MAX_CHEST, value -> change(with(look, Field.CHEST_SIZE, value))));
+        y += 30;
+        Button saveButton = Button.builder(Component.literal("Save"), button -> {
+            status = Component.literal("Saving…");
+            save.apply(look).thenAccept(outcome -> status = Component.literal(outcome));
+        }).bounds(column, y, w / 2 - 2, 20).build();
+        saveButton.active = canEdit;
+        addRenderableWidget(saveButton);
+        addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
+                .bounds(column + w / 2 + 2, y, w / 2 - 2, 20).build());
+    }
+
+    /** Every setting is shown; only a player who may change the look can use it. */
+    private void control(AbstractWidget widget) {
+        widget.active = canEdit;
+        addRenderableWidget(widget);
+    }
+
+    private int part(int x, int y, int w, String label, List<String> parts, String current, String none, Field field) {
+        List<String> values = new ArrayList<>();
+        values.add("");
+        values.addAll(parts);
+        control(CycleButton.<String>builder(part -> Component.literal(part.isEmpty() ? none : pretty(part)))
+                .withValues(values).withInitialValue(values.contains(current) ? current : "")
+                .create(x, y, w, 20, Component.literal(label), (button, part) -> change(withPart(look, field, part))));
+        return y + 24;
+    }
+
+    private void change(NpcAppearance next) {
+        look = next;
+        npc.preview(look);
+        status = Component.literal("Not saved yet");
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        int right = Math.max(width / 2 - 30, 140);
+        int top = 30;
+        int bottom = height - 28;
+        // Sized so the tallest NPC fills the box; a shorter one shows as shorter, as it would in the world.
+        int scale = Math.max(20, (int) ((bottom - top) * 0.9f / (PREVIEW_HEIGHT * NpcAppearance.MAX_HEIGHT)));
+        // The game centres the NPC on its real hitbox; this centres it on the look being previewed.
+        float centre = 0.0625f + (PREVIEW_HEIGHT * look.height() - npc.getBbHeight()) / 2;
+        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, 16, top, right, bottom, scale, centre,
+                mouseX, mouseY, npc);
+        graphics.drawString(font, status, 16, height - 20, 0xA0A0A0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (refreshControls) {
+            refreshControls = false;
+            rebuildWidgets();
+        }
+    }
+
+    /** The world keeps running behind the editor, in single player too: the NPC is part of it. */
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
+    }
+
+    /** However the screen goes (Close, Escape, another screen opening), the preview goes with it. */
+    @Override
+    public void removed() {
+        npc.preview(null);
+        super.removed();
+    }
+
+    private enum Field { HEIGHT, BUILD, CHEST_SIZE, SKIN, EYES, HAIR, CLOTHES }
+
+    private static NpcAppearance with(NpcAppearance l, Field field, double value) {
+        float v = (float) value;
+        return new NpcAppearance(field == Field.HEIGHT ? v : l.height(), field == Field.BUILD ? v : l.build(),
+                l.skin(), l.eyes(), l.hair(), l.clothes(), l.slimArms(), l.chest(),
+                field == Field.CHEST_SIZE ? v : l.chestSize(), l.sex());
+    }
+
+    private static NpcAppearance withPart(NpcAppearance l, Field field, String part) {
+        return copy(l, field == Field.SKIN ? part : l.skin(), field == Field.EYES ? part : l.eyes(),
+                field == Field.HAIR ? part : l.hair(), field == Field.CLOTHES ? part : l.clothes(),
+                l.slimArms(), l.chest(), l.chestSize());
+    }
+
+    private static NpcAppearance copy(NpcAppearance l, String skin, String eyes, String hair, String clothes,
+                                      boolean slim, boolean chest, float chestSize) {
+        return new NpcAppearance(l.height(), l.build(), skin, eyes, hair, clothes, slim, chest, chestSize, l.sex());
+    }
+
+    private static String pretty(String part) {
+        return capitalised(part.replace('_', ' '));
+    }
+
+    private static String capitalised(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        return lower.isEmpty() ? lower : Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
+    }
+
+    /** A labelled slider over a range, reporting the chosen value. */
+    private static final class Slider extends AbstractSliderButton {
+        private final String label;
+        private final float min;
+        private final float max;
+        private final DoubleConsumer onChange;
+
+        Slider(int x, int y, int width, String label, float current, float min, float max, DoubleConsumer onChange) {
+            super(x, y, width, 20, Component.empty(), (current - min) / (max - min));
+            this.label = label;
+            this.min = min;
+            this.max = max;
+            this.onChange = onChange;
+            updateMessage();
+        }
+
+        private double current() {
+            return min + (max - min) * value;
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Component.literal(label + ": " + Math.round(current() * 100) + "%"));
+        }
+
+        @Override
+        protected void applyValue() {
+            onChange.accept(current());
+        }
+    }
+}

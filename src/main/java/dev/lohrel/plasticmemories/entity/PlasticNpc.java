@@ -1,23 +1,33 @@
 package dev.lohrel.plasticmemories.entity;
 
 import dev.lohrel.plasticmemories.npc.NpcActivity;
+import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -31,6 +41,7 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -63,15 +74,51 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private static final RawAnimation SIT = RawAnimation.begin().thenLoop("animation.npc.sit");
     private static final RawAnimation WAVE = RawAnimation.begin().thenPlay("animation.npc.wave");
     private static final RawAnimation HUG = RawAnimation.begin().thenPlayAndHold("animation.npc.hug");
+    private static final RawAnimation KISS = RawAnimation.begin().thenPlayAndHold("animation.npc.kiss");
+    private static final RawAnimation EAT = RawAnimation.begin().thenLoop("animation.npc.eat");
+    private static final RawAnimation SWING = RawAnimation.begin().thenPlay("animation.npc.swing");
+    /** Above this limb speed the NPC is running (keeping up with a sprinting player), not walking. */
+    private static final float RUNNING_STRIDE = 0.7f;
+    private static final RawAnimation SWING_LEFT = RawAnimation.begin().thenPlay("animation.npc.swing_left");
+
+    /** The look, sent to everyone who can see the NPC; parsed once per change (see appearance()). */
+    private static final EntityDataAccessor<CompoundTag> APPEARANCE =
+            SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.COMPOUND_TAG);
+    /** In the bath: the towel is worn instead of the clothes (ADR 017). */
+    private static final EntityDataAccessor<Boolean> BATHING =
+            SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.BOOLEAN);
 
     private final AnimatableInstanceCache animations = GeckoLibUtil.createInstanceCache(this);
+    @Nullable
+    private NpcAppearance parsedAppearance;
+    /** Client only: a look being tried in the editor, shown instead of the real one until saved or closed. */
+    @Nullable
+    private NpcAppearance preview;
     private final SimpleContainer inventory = new SimpleContainer(INVENTORY_SIZE);
     /** Our saved fields, kept together and versioned (NpcSaveData); vanilla's stay where vanilla puts them. */
     private NpcSaveData data = new NpcSaveData();
+    /** True from finalizeSpawn until the first tick: how the spawn egg finds the NPC it placed. Not saved. */
+    private boolean justSpawned;
 
     public PlasticNpc(EntityType<? extends PlasticNpc> type, Level level) {
         super(type, level);
         setPersistenceRequired();
+    }
+
+    /**
+     * What an NPC holds is shown for a task, not owned: it never drops, so it cannot be farmed. An
+     * override rather than setDropChance, which an old save's HandDropChances would overwrite.
+     */
+    @Override
+    protected float getEquipmentDropChance(EquipmentSlot slot) {
+        return slot.getType() == EquipmentSlot.Type.HAND ? 0.0f : super.getEquipmentDropChance(slot);
+    }
+
+    /** Shows an item in the NPC's hand for as long as a task runs (see customServerAiStep). */
+    public void holdItem(ItemStack item) {
+        if (!ItemStack.isSameItemSameComponents(getMainHandItem(), item)) {
+            setItemSlot(EquipmentSlot.MAINHAND, item.copyWithCount(Math.min(1, item.getCount())));
+        }
     }
 
     public static AttributeSupplier.Builder attributes() {
@@ -104,7 +151,93 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         }
         setCustomNameVisible(true);
         setHome(blockPosition());
+        justSpawned = true;
         return super.finalizeSpawn(level, difficulty, spawnType, groupData);
+    }
+
+    boolean justSpawned() {
+        return justSpawned;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        justSpawned = false;
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(APPEARANCE, NpcAppearance.DEFAULT.save());
+        builder.define(BATHING, false);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (APPEARANCE.equals(key)) {
+            parsedAppearance = null;
+            // Height and build change the hitbox, on both sides.
+            refreshDimensions();
+        }
+    }
+
+    /** The look to draw: the editor's preview while it is open, otherwise the real one. */
+    public NpcAppearance appearance() {
+        return preview != null ? preview : syncedAppearance();
+    }
+
+    private NpcAppearance syncedAppearance() {
+        if (parsedAppearance == null) {
+            parsedAppearance = NpcAppearance.load(entityData.get(APPEARANCE));
+        }
+        return parsedAppearance;
+    }
+
+    /**
+     * Server only: the change is saved with the NPC and sent to everyone who can see it. False, changing
+     * nothing, if the look is read-only here.
+     */
+    public boolean setAppearance(NpcAppearance look) {
+        if (!data.setAppearance(look)) {
+            return false;
+        }
+        entityData.set(APPEARANCE, look.save());
+        return true;
+    }
+
+    /** Saved by a newer build in a format this one cannot change (NpcSaveData.appearanceReadOnly). */
+    public boolean appearanceReadOnly() {
+        return data.appearanceReadOnly();
+    }
+
+    /** Client only: shows a look without saving it; null goes back to the real one. */
+    public void preview(@Nullable NpcAppearance look) {
+        preview = look;
+    }
+
+    public boolean bathing() {
+        return entityData.get(BATHING);
+    }
+
+    public void setBathing(boolean inTheBath) {
+        entityData.set(BATHING, inTheBath);
+    }
+
+    /** Whoever placed this NPC; with operators and the host, the only players who may dress it. */
+    public Optional<UUID> owner() {
+        return data.owner();
+    }
+
+    public void setOwner(UUID player) {
+        data.setOwner(player);
+    }
+
+    @Override
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        // The real look, never the preview: the hitbox is the same on the server and every client.
+        NpcAppearance look = syncedAppearance();
+        return super.getDefaultDimensions(pose).scale(look.build(), look.height());
     }
 
     public SimpleContainer inventory() {
@@ -137,6 +270,14 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        // Whatever a task put in its hand goes once the task is over, however the task ended.
+        if (!NpcActivity.busy(getUUID()) && !getMainHandItem().isEmpty()) {
+            setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        }
+        // Likewise the towel: out of the bath, however the bath ended.
+        if (!NpcActivity.busy(getUUID()) && bathing()) {
+            setBathing(false);
+        }
         if (data.home().isEmpty()) {
             setHome(blockPosition());
         }
@@ -189,6 +330,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         data = NpcSaveData.load(tag.getCompound(SAVE_KEY));
+        entityData.set(APPEARANCE, data.appearance().save());
         CompoundTag items = new CompoundTag();
         items.put("Items", data.inventory());
         ContainerHelper.loadAllItems(items, inventory.getItems(), registryAccess());
@@ -202,10 +344,25 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // Sitting is riding a seat (NpcSeat): GeckoLib does not pose riders, so the model is told to.
         controllers.add(new AnimationController<>(this, "movement", 5, state -> state.setAndContinue(
-                isPassenger() ? SIT : state.isMoving() ? WALK : IDLE)));
+                isPassenger() ? SIT : state.isMoving() ? WALK : IDLE))
+                // Two paces, walking and running: a stride speed that followed the feet exactly would
+                // change every tick and make the pose jump.
+                .setAnimationSpeedHandler(npc -> !isPassenger() && npc.walkAnimation.speed() > RUNNING_STRIDE
+                        ? 1.6 : 1.0));
+        // The game's own arm swing (chopping, reaching into a chest), which a GeckoLib model does
+        // not show by itself.
+        controllers.add(new AnimationController<>(this, "arms", 0, state -> {
+            if (swinging) {
+                return state.setAndContinue(swingingArm == InteractionHand.OFF_HAND ? SWING_LEFT : SWING);
+            }
+            state.getController().forceAnimationReset();
+            return PlayState.STOP;
+        }));
         controllers.add(new AnimationController<>(this, GESTURES, 3, state -> PlayState.STOP)
                 .triggerableAnim(NpcGesture.WAVE.name(), WAVE)
-                .triggerableAnim(NpcGesture.HUG.name(), HUG));
+                .triggerableAnim(NpcGesture.HUG.name(), HUG)
+                .triggerableAnim(NpcGesture.KISS.name(), KISS)
+                .triggerableAnim(NpcGesture.EAT.name(), EAT));
     }
 
     @Override

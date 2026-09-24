@@ -67,6 +67,7 @@ public final class NpcCommands {
         }
         npc.moveTo(player.getX(), player.getY(), player.getZ(), player.getYRot(), 0.0f);
         npc.setCustomName(Component.literal(name));
+        npc.setOwner(player.getUUID());
         // Through NeoForge's hook, so other mods hear about the new NPC as they would any spawn.
         EventHooks.finalizeMobSpawn(npc, level, level.getCurrentDifficultyAt(npc.blockPosition()), MobSpawnType.COMMAND, null);
         level.addFreshEntity(npc);

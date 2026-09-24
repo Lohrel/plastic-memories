@@ -33,6 +33,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * easier and would quietly make the skill better than fishing.
  */
 final class FishTask implements NpcTask {
+    /** Shown in the NPC's hand while it fishes; it is never given or dropped. */
+    private static final ItemStack ROD = new ItemStack(Items.FISHING_ROD);
+
     private static final int MAX_DURATION_TICKS = 20 * 180;
     /** Roughly a patient cast. Vanilla waits five to thirty seconds for a bite. */
     private static final int CAST_TICKS = 20 * 20;
@@ -122,6 +125,7 @@ final class FishTask implements NpcTask {
     }
 
     private void tickFishing(long gameTime) {
+        npc.holdItem(ROD);
         if (npc.entity().distanceToSqr(water.getCenter()) > SHORE_REACH_SQUARED) {
             navigator.walkTo(water, gameTime);
             if (navigator.cannotReach() || navigator.stuck(gameTime)) {
@@ -175,6 +179,7 @@ final class FishTask implements NpcTask {
     }
 
     private void tickDelivery(long gameTime) {
+        npc.holdItem(caught.isEmpty() ? ItemStack.EMPTY : new ItemStack(caught.getFirst()));
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             deliver();
             return;

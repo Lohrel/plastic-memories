@@ -1,6 +1,8 @@
 package dev.lohrel.plasticmemories.entity;
 
+import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -14,7 +16,10 @@ import net.minecraft.nbt.Tag;
  * which needs the world's registries.
  */
 public final class NpcSaveData {
-    /** Version 1: relationships, home and its dimension, inventory. Bump with a migration and a new fixture. */
+    /**
+     * Version 1: relationships, home and its dimension, inventory; later without a bump, as optional
+     * fields: appearance and owner. Bump with a migration and a new fixture.
+     */
     public static final int VERSION = 1;
 
     private CompoundTag everything = new CompoundTag();
@@ -22,6 +27,11 @@ public final class NpcSaveData {
     private Optional<BlockPos> home = Optional.empty();
     private Optional<String> homeDimension = Optional.empty();
     private ListTag inventory = new ListTag();
+    private NpcAppearance appearance = NpcAppearance.DEFAULT;
+    /** The look as it was saved, with anything this build cannot read, such as a newer build's parts. */
+    private CompoundTag appearanceTag = new CompoundTag();
+    private boolean appearanceChanged;
+    private Optional<UUID> owner = Optional.empty();
 
     public static NpcSaveData load(CompoundTag tag) {
         NpcSaveData data = new NpcSaveData();
@@ -31,6 +41,9 @@ public final class NpcSaveData {
         data.homeDimension = tag.contains("HomeDimension", Tag.TAG_STRING)
                 ? Optional.of(tag.getString("HomeDimension")) : Optional.empty();
         data.inventory = tag.getList("Inventory", Tag.TAG_COMPOUND);
+        data.appearanceTag = tag.getCompound("Appearance");
+        data.appearance = NpcAppearance.load(data.appearanceTag);
+        data.owner = tag.hasUUID("Owner") ? Optional.of(tag.getUUID("Owner")) : Optional.empty();
         return data;
     }
 
@@ -43,6 +56,13 @@ public final class NpcSaveData {
         home.ifPresent(pos -> tag.put("Home", NbtUtils.writeBlockPos(pos)));
         homeDimension.ifPresent(dimension -> tag.putString("HomeDimension", dimension));
         tag.put("Inventory", inventory.copy());
+        tag.remove("Appearance");
+        CompoundTag look = appearanceToSave();
+        if (!look.isEmpty()) {
+            tag.put("Appearance", look);
+        }
+        tag.remove("Owner");
+        owner.ifPresent(player -> tag.putUUID("Owner", player));
         return tag;
     }
 
@@ -69,5 +89,50 @@ public final class NpcSaveData {
 
     void setInventory(ListTag items) {
         inventory = items;
+    }
+
+    public NpcAppearance appearance() {
+        return appearance;
+    }
+
+    /**
+     * Whether the look was saved by a newer build in a format this one cannot read: a field may mean
+     * something else there, so it is shown as read but never changed here.
+     */
+    public boolean appearanceReadOnly() {
+        return appearanceTag.getInt("version") > NpcAppearance.VERSION;
+    }
+
+    /** False, changing nothing, when the look is read-only (see appearanceReadOnly). */
+    boolean setAppearance(NpcAppearance look) {
+        if (appearanceReadOnly()) {
+            return false;
+        }
+        appearance = look;
+        appearanceChanged = true;
+        return true;
+    }
+
+    /**
+     * An untouched look is written back exactly as it was read, so a newer build's parts and fields
+     * survive a save by this one. A changed look (only possible in this build's format) is written
+     * over it, keeping the fields this build does not know.
+     */
+    private CompoundTag appearanceToSave() {
+        if (!appearanceChanged) {
+            return appearanceTag.copy();
+        }
+        CompoundTag merged = appearanceTag.copy();
+        merged.merge(appearance.save());
+        merged.putInt("version", NpcAppearance.VERSION);
+        return merged;
+    }
+
+    public Optional<UUID> owner() {
+        return owner;
+    }
+
+    void setOwner(UUID player) {
+        owner = Optional.of(player);
     }
 }

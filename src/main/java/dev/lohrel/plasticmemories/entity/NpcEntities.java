@@ -28,7 +28,7 @@ public final class NpcEntities {
                     .build(PlasticMemories.MOD_ID + ":npc"));
 
     public static final DeferredHolder<Item, DeferredSpawnEggItem> NPC_SPAWN_EGG = ITEMS.register("npc_spawn_egg",
-            () -> new DeferredSpawnEggItem(NPC, 0x6a8caf, 0xe8d3a8, new Item.Properties()));
+            () -> new NpcSpawnEggItem(NPC, 0x6a8caf, 0xe8d3a8, new Item.Properties()));
 
     private NpcEntities() {
     }

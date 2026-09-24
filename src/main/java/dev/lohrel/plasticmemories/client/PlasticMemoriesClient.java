@@ -36,6 +36,7 @@ public final class PlasticMemoriesClient {
                 .then(Commands.literal("food").executes(context -> ORCHESTRATOR.requestFood()))
                 .then(Commands.literal("stop").executes(context -> ORCHESTRATOR.requestStop()))
                 .then(Commands.literal("debug").executes(context -> ORCHESTRATOR.toggleDeveloperMode()))
+                .then(Commands.literal("appearance").executes(context -> ORCHESTRATOR.openAppearance()))
                 // Straight to the server, past the engine: for trying a behaviour out on its own.
                 .then(Commands.literal("do")
                         .then(Commands.argument("skill", StringArgumentType.word())

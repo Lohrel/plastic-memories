@@ -12,4 +12,13 @@ final class NpcProfileAuthorizationTest {
         assertTrue(NpcProfileAuthorization.canEdit(false, true));
         assertFalse(NpcProfileAuthorization.canEdit(false, false));
     }
+
+    /** Dressing an NPC (ADR 017): operators, the host, and whoever placed it; nobody else. */
+    @Test
+    void theOwnerMayDressTheirNpcButNotEditItsSharedProfile() {
+        assertTrue(NpcProfileAuthorization.canDress(false, false, true));
+        assertTrue(NpcProfileAuthorization.canDress(true, false, false));
+        assertTrue(NpcProfileAuthorization.canDress(false, true, false));
+        assertFalse(NpcProfileAuthorization.canDress(false, false, false));
+    }
 }

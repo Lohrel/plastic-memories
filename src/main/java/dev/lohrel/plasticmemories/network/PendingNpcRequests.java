@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class PendingNpcRequests<T> {
     public static final PendingNpcRequests<NpcSnapshot> NPC_STATE = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcProfileResponse> PROFILES = new PendingNpcRequests<>();
+    public static final PendingNpcRequests<NpcAppearanceResponse> APPEARANCES = new PendingNpcRequests<>();
 
     private final ConcurrentHashMap<Long, Pending<T>> pending = new ConcurrentHashMap<>();
 

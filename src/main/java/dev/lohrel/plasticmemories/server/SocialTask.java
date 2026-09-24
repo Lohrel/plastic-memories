@@ -1,8 +1,8 @@
 package dev.lohrel.plasticmemories.server;
 
-import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.Optional;
@@ -253,7 +253,8 @@ final class SocialTask implements NpcTask {
     /** For NPCs that have animations (ours); MCA's villagers ignore it and keep their arm swings. */
     private static Optional<NpcGesture> animationFor(SkillId skill) {
         return switch (skill) {
-            case HUG, KISS -> Optional.of(NpcGesture.HUG);
+            case HUG -> Optional.of(NpcGesture.HUG);
+            case KISS -> Optional.of(NpcGesture.KISS);
             case WAVE -> Optional.of(NpcGesture.WAVE);
             default -> Optional.empty();
         };

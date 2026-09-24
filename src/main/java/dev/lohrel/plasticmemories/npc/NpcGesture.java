@@ -4,7 +4,10 @@ package dev.lohrel.plasticmemories.npc;
 public enum NpcGesture {
     WAVE(false),
     /** Held until the task that asked for it ends, as a hug or a kiss is. */
-    HUG(true);
+    HUG(true),
+    KISS(true),
+    /** Hand to mouth, over and over, for as long as a meal lasts. */
+    EAT(true);
 
     private final boolean held;
 

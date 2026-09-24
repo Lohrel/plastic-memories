@@ -165,6 +165,7 @@ final class BathTask implements NpcTask {
             return;
         }
         bathUntil = gameTime + BATH_TICKS;
+        npc.setBathing(true);
         originLevel.playSound(null, water, SoundEvents.PLAYER_SPLASH, SoundSource.NEUTRAL, 0.5f, 1.0f);
     }
 
@@ -207,6 +208,7 @@ final class BathTask implements NpcTask {
     @Override
     public void abortQuietly() {
         if (!finished) {
+            npc.setBathing(false);
             seat.stand();
             navigator.stop();
             finished = true;
@@ -214,6 +216,7 @@ final class BathTask implements NpcTask {
     }
 
     private void finish(SkillResultCode result) {
+        npc.setBathing(false);
         seat.stand();
         navigator.stop();
         finished = true;

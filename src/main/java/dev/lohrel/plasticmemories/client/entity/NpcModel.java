@@ -2,15 +2,21 @@ package dev.lohrel.plasticmemories.client.entity;
 
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
+import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 
 /**
- * The NPC's look: one of the game's own default player skins, picked from the NPC's id the same way
- * the game picks one for a player without a skin, on the matching arm width. Nothing is copied; the
- * skins are the game's. A skin of the NPC's own comes later.
+ * The NPC's look. A dressed NPC (ADR 017) wears its parts, stacked into one texture, on the arm width
+ * chosen for it. An undressed one wears one of the game's own default player skins, picked from the
+ * NPC's id the way the game picks one for a player without a skin; nothing is copied.
  */
 public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
     private static final ResourceLocation WIDE = model("npc_wide");
@@ -23,12 +29,45 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
 
     @Override
     public ResourceLocation getModelResource(PlasticNpc npc) {
-        return skin(npc).model() == PlayerSkin.Model.SLIM ? SLIM : WIDE;
+        NpcAppearance look = npc.appearance();
+        boolean slim = look.dressed() ? look.slimArms() : skin(npc).model() == PlayerSkin.Model.SLIM;
+        return slim ? SLIM : WIDE;
+    }
+
+    /** Baked models that already have their chest; a reload bakes new ones, which get it again. */
+    private final Set<BakedGeoModel> shaped = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** The wedges of the chest are added the first time each baked model is used. */
+    @Override
+    public BakedGeoModel getBakedModel(ResourceLocation location) {
+        BakedGeoModel model = super.getBakedModel(location);
+        if (shaped.add(model)) {
+            ChestShape.addTo(model);
+        }
+        return model;
     }
 
     @Override
     public ResourceLocation getTextureResource(PlasticNpc npc) {
+        NpcAppearance look = npc.appearance();
+        if (look.dressed()) {
+            return NpcSkins.textureFor(look.layers(npc.bathing()), look.slimArms())
+                    .orElseGet(() -> skin(npc).texture());
+        }
         return skin(npc).texture();
+    }
+
+    /** Shows and sizes the chest (ADR 017) before the frame is drawn. */
+    @Override
+    public void setCustomAnimations(PlasticNpc npc, long instanceId, AnimationState<PlasticNpc> state) {
+        super.setCustomAnimations(npc, instanceId, state);
+        NpcAppearance look = npc.appearance();
+        getBone("chest").ifPresent(chest -> {
+            chest.setHidden(!look.chest());
+            chest.setScaleX(look.chestSize());
+            chest.setScaleY(look.chestSize());
+            chest.setScaleZ(look.chestSize());
+        });
     }
 
     private static PlayerSkin skin(PlasticNpc npc) {

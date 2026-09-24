@@ -28,6 +28,8 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 - At-depth lore placement, inserted into the chat history like SillyTavern and Marinara.
 - Optional sampling settings (temperature, top P/K, min P, penalties, max tokens), sent only when set.
 - Compatibility fixtures for every saved format, and migration support for NPC profile data.
+- Our own NPC (ADR 015), drawn with GeckoLib in the player-skin layout: placed with a spawn egg or `/plasticmemories npc spawn`; walks, runs, sits, waves, hugs, kisses, eats, and holds the axe, rod or food its task uses (never dropped).
+- Appearance editor (ADR 017, `/plasticmemories appearance`): height (40% to 110%) and build, skin, eyes, hair and clothes layers, wide or slim arms, chest with a size slider, and sex. Operators, the host and whoever placed the NPC may change it; everyone sees the same look. A towel replaces the clothes in the bath.
 
 ### Changed
 

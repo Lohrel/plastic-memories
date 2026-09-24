@@ -200,6 +200,33 @@
           ]
         },
         {
+          "name": "chest",
+          "parent": "body",
+          "pivot": [
+            0,
+            20.5,
+            -2
+          ]
+        },
+        {
+          "name": "right_hand",
+          "parent": "right_arm",
+          "pivot": [
+            -5.5,
+            12.5,
+            0
+          ]
+        },
+        {
+          "name": "left_hand",
+          "parent": "left_arm",
+          "pivot": [
+            5.5,
+            12.5,
+            0
+          ]
+        },
+        {
           "name": "right_leg",
           "parent": "root",
           "pivot": [

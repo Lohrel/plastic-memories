@@ -10,9 +10,11 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.CommonHooks;
@@ -31,6 +33,8 @@ final class ChopTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 150;
     /** A second and a half a log: long enough to watch, short enough not to be a chore. */
     private static final int TICKS_PER_LOG = 30;
+    /** Shown in the NPC's hand while it chops; it is never given or dropped. */
+    private static final ItemStack AXE = new ItemStack(Items.IRON_AXE);
     private static final double MOVEMENT_SPEED = 0.65;
     private static final double REACH_SQUARED = 3.5 * 3.5;
     private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
@@ -98,6 +102,7 @@ final class ChopTask implements NpcTask {
         }
         BlockPos log = logs.get(logIndex);
         BlockState state = originLevel.getBlockState(log);
+        npc.holdItem(AXE);
         if (!state.is(net.minecraft.tags.BlockTags.LOGS)) {
             // Someone else got there first, or it burned down.
             nextLog(gameTime);
@@ -169,6 +174,7 @@ final class ChopTask implements NpcTask {
     }
 
     private void tickDelivery(long gameTime) {
+        npc.holdItem(NpcHands.first(npc.inventory(), stack -> stack.is(ItemTags.LOGS)));
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             deliver();
             return;

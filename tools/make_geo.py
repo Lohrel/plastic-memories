@@ -26,6 +26,12 @@ def geometry(slim):
             cube([right_arm_x, arm_y, -2], [arm, 12, 4], [40, 16]), cube([right_arm_x, arm_y, -2], [arm, 12, 4], [40, 32], 0.25)]},
         {"name": "left_arm", "parent": "body", "pivot": [5, 22 if not slim else 21.5, 0], "cubes": [
             cube([4, arm_y, -2], [arm, 12, 4], [32, 48]), cube([4, arm_y, -2], [arm, 12, 4], [48, 48], 0.25)]},
+        # The chest (ADR 017): an empty bone, pivoting where the chest meets the torso. Its two wedges are
+        # built in code (client/entity/ChestShape), as a model file can only hold boxes. Hidden unless chosen.
+        {"name": "chest", "parent": "body", "pivot": [0, 20.5, -2]},
+        # Where held items are drawn: the end of each arm, where the fist is.
+        {"name": "right_hand", "parent": "right_arm", "pivot": [right_arm_x + arm / 2, arm_y + 1, 0]},
+        {"name": "left_hand", "parent": "left_arm", "pivot": [4 + arm / 2, arm_y + 1, 0]},
         {"name": "right_leg", "parent": "root", "pivot": [-1.9, 12, 0], "cubes": [
             cube([-3.9, 0, -2], [4, 12, 4], [0, 16]), cube([-3.9, 0, -2], [4, 12, 4], [0, 32], 0.25)]},
         {"name": "left_leg", "parent": "root", "pivot": [1.9, 12, 0], "cubes": [

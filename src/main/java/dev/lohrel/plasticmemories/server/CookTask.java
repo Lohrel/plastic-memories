@@ -219,6 +219,7 @@ final class CookTask implements NpcTask {
     }
 
     private void tickWalkingToFurnace(long gameTime) {
+        npc.holdItem(NpcHands.first(npc.inventory(), rawFood));
         if (furnaceIndex >= furnaceTargets.size()) {
             finish(SkillResultCode.NO_FURNACE);
             return;
@@ -325,6 +326,7 @@ final class CookTask implements NpcTask {
     }
 
     private void tickDelivery(long gameTime) {
+        npc.holdItem(cookedMeal == null ? ItemStack.EMPTY : new ItemStack(cookedMeal));
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             deliver();
             return;

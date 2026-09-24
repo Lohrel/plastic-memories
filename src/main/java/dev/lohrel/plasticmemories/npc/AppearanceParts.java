@@ -1,0 +1,25 @@
+package dev.lohrel.plasticmemories.npc;
+
+import java.util.List;
+
+/**
+ * The built-in parts an NPC can be dressed in (ADR 017), by layer. Each is a 64x64 PNG in the player
+ * skin layout under assets/plastic_memories/textures/npc/<layer>/<id>.png. Kept here, in code both
+ * sides share, so the server can check a part exists without the client's resource manager.
+ */
+public final class AppearanceParts {
+    public static final List<String> SKINS = List.of("light", "tan", "medium", "dark");
+    public static final List<String> EYES = List.of("brown", "blue", "green", "grey");
+    public static final List<String> HAIR = List.of("short_brown", "long_black", "bun_red", "bob_blonde");
+    public static final List<String> CLOTHES = List.of("tunic", "dress", "overalls", "robe");
+    /** Worn instead of the clothes while bathing; never chosen in the editor. */
+    public static final String TOWEL = "towel";
+
+    private AppearanceParts() {
+    }
+
+    /** The part if this build ships it, or empty: an unknown name is dropped, never guessed at. */
+    static String known(List<String> layer, String part) {
+        return part != null && layer.contains(part) ? part : "";
+    }
+}

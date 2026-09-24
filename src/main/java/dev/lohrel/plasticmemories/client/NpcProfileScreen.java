@@ -196,6 +196,12 @@ public final class NpcProfileScreen extends Screen {
         graphics.drawCenteredString(font, status, width / 2, height - 42, 0xBBBBBB);
     }
 
+    /** Saves are rate-limited on the game clock, which a paused single-player world stops. */
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
     @Override
     public void onClose() {
         if (minecraft != null) {

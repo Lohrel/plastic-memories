@@ -139,9 +139,12 @@ large catalogue before more skills are built on a new entity, so the cascade com
   cannot be read as agreement, is likely but not yet decided.
 - **"Not now."** ADR 011's queued `DELAY` is not built. Until it is, a delay must be worded as "not
   now", never as a promise the NPC will not keep.
-- **Conversation context.** The decision models read only the current line. Giving them the NPC's
-  previous line would resolve "yes please", "on the cheek?" and "here I found a tree", at the cost of
-  training data built from pairs of turns. Decided separately.
+- **Conversation context** (decided 2026-09-24). The first stage, which decides whether anything is
+  asked at all, will read the NPC's last reply (its end, where offers usually are) beside the
+  player's line: "yes please" after "want me to make tea?" is a request, "no thanks" is not. Trained
+  on pairs from real logs as the ruler, plus written offer/acceptance/refusal pairs and unrelated
+  pairs so it never just copies her offer. Done after the 30%-more-data retrain, so each change is
+  measured on its own. The later stages keep reading the current line only.
 - **MCA's own behaviour.** MCA's follow command and canned lines run beside ours on the same
   villager. Whether to suppress them while a private conversation is active depends on how much of
   MCA the mod keeps (ADR 001).

@@ -1,19 +1,24 @@
 package dev.lohrel.plasticmemories;
 
-import dev.lohrel.plasticmemories.network.NpcStateClientPayloadHandler;
-import dev.lohrel.plasticmemories.network.NpcStatePayload;
-import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcAppearanceClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcAppearanceSnapshotPayload;
+import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
+import dev.lohrel.plasticmemories.network.NpcDangerClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.NpcDangerPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileSnapshotPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
+import dev.lohrel.plasticmemories.network.NpcStateClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.NpcStatePayload;
+import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.SkillClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
-import dev.lohrel.plasticmemories.network.NpcDangerClientPayloadHandler;
-import dev.lohrel.plasticmemories.network.NpcDangerPayload;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
-import dev.lohrel.plasticmemories.server.NpcStateServerPayloadHandler;
+import dev.lohrel.plasticmemories.server.NpcAppearanceServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.NpcProfileServerPayloadHandler;
+import dev.lohrel.plasticmemories.server.NpcStateServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.SkillServerPayloadHandler;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
@@ -22,7 +27,7 @@ public final class PlasticMemoriesNetwork {
     // Bump whenever a payload or enum changes. Clients and servers with different versions refuse to connect.
     // 7: COOK went from fetching food to cooking it, GIVE_FOOD took over the fetching, and skill
     // results gained three new codes. An older client reading these would act on the wrong skill.
-    private static final String PROTOCOL_VERSION = "9";
+    private static final String PROTOCOL_VERSION = "10";
 
     private PlasticMemoriesNetwork() {
     }
@@ -61,5 +66,17 @@ public final class PlasticMemoriesNetwork {
                 NpcProfileSnapshotPayload.TYPE,
                 NpcProfileSnapshotPayload.STREAM_CODEC,
                 NpcProfileClientPayloadHandler::handle);
+        registrar.playToServer(
+                NpcAppearanceRequestPayload.TYPE,
+                NpcAppearanceRequestPayload.STREAM_CODEC,
+                NpcAppearanceServerPayloadHandler::handleRequest);
+        registrar.playToServer(
+                NpcAppearanceUpdatePayload.TYPE,
+                NpcAppearanceUpdatePayload.STREAM_CODEC,
+                NpcAppearanceServerPayloadHandler::handleUpdate);
+        registrar.playToClient(
+                NpcAppearanceSnapshotPayload.TYPE,
+                NpcAppearanceSnapshotPayload.STREAM_CODEC,
+                NpcAppearanceClientPayloadHandler::handle);
     }
 }
