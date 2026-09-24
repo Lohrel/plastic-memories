@@ -15,6 +15,8 @@ public final class PendingNpcRequests<T> {
     public static final PendingNpcRequests<NpcProfileResponse> PROFILES = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcAppearanceResponse> APPEARANCES = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcPartUploadResultPayload> PART_UPLOADS = new PendingNpcRequests<>();
+    /** A skill request's first answer, which the NPC's reply waits for (ADR 014). */
+    public static final PendingNpcRequests<SkillResultCode> SKILL_RESULTS = new PendingNpcRequests<>();
 
     private final ConcurrentHashMap<Long, Pending<T>> pending = new ConcurrentHashMap<>();
 
@@ -32,11 +34,14 @@ public final class PendingNpcRequests<T> {
         return future;
     }
 
-    public void complete(UUID npcId, long requestId, T value) {
+    /** @return whether someone was waiting for this reply and got it */
+    public boolean complete(UUID npcId, long requestId, T value) {
         Pending<T> entry = pending.get(requestId);
         if (entry != null && entry.npcId().equals(npcId) && pending.remove(requestId, entry)) {
             entry.future().complete(value);
+            return true;
         }
+        return false;
     }
 
     /** Fails every waiting future, e.g. on disconnect. */

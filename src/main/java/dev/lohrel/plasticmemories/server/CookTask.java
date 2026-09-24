@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -94,13 +95,29 @@ final class CookTask implements NpcTask {
         if (furnaces.isEmpty()) {
             return TaskStartResult.failed(SkillResultCode.NO_FURNACE);
         }
-        boolean carriesIngredients = FoodTransfer.has(npc.inventory(), stack -> CookingRecipes.isRawFood(level, stack))
-                && FoodTransfer.has(npc.inventory(), stack -> CookingRecipes.isSensibleFuel(level, stack));
+        Predicate<ItemStack> raw = stack -> CookingRecipes.isRawFood(level, stack);
+        Predicate<ItemStack> fuel = stack -> CookingRecipes.isSensibleFuel(level, stack);
+        boolean carriesRaw = FoodTransfer.has(npc.inventory(), raw);
+        boolean carriesFuel = FoodTransfer.has(npc.inventory(), fuel);
+        boolean carriesIngredients = carriesRaw && carriesFuel;
         List<BlockPos> containers = carriesIngredients
                 ? List.of()
                 : NearbyContainerLocator.find(level, npc.entity());
         if (!carriesIngredients && containers.isEmpty()) {
+            // Holding raw food with nothing to burn is a fuel problem, not a food one.
+            return TaskStartResult.failed(carriesRaw ? SkillResultCode.NO_FUEL : SkillResultCode.NOTHING_TO_COOK);
+        }
+        // Looked for now, so the first answer can say what is missing (ADR 014) rather than the task
+        // finding out at the furnace, seconds after she said she was cooking.
+        List<Container> stores = containers.stream()
+                .flatMap(position -> VanillaContainerAccess.resolveAccessible(level, position, player).stream())
+                .toList();
+        if (!carriesRaw && stores.stream().noneMatch(store -> FoodTransfer.has(store, raw))) {
             return TaskStartResult.failed(SkillResultCode.NOTHING_TO_COOK);
+        }
+        // The task gathers fuel to carry even to a lit furnace, so the check asks the same of it.
+        if (!carriesFuel && stores.stream().noneMatch(store -> FoodTransfer.has(store, fuel))) {
+            return TaskStartResult.failed(SkillResultCode.NO_FUEL);
         }
         ContainerSearchProgress gathering = carriesIngredients
                 ? null

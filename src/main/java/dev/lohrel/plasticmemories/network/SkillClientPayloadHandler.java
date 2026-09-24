@@ -9,8 +9,20 @@ public final class SkillClientPayloadHandler {
     }
 
     public static void handle(SkillResultPayload payload, IPayloadContext context) {
+        settle(payload);
         messageFor(payload).ifPresent(message ->
                 context.player().displayClientMessage(Component.literal(message), false));
+    }
+
+    /**
+     * Hands the first answer for a request to the reply waiting on it (ADR 014), matched by NPC and
+     * request id. Later answers for the same request (the task ending) find nobody waiting.
+     */
+    static void settle(SkillResultPayload payload) {
+        if (!PendingNpcRequests.SKILL_RESULTS.complete(payload.npcId(), payload.requestId(), payload.result())) {
+            // Nobody waiting: the task ended after its reply. Worth telling her next time.
+            SkillAftermath.record(payload.npcId(), payload.requestId(), payload.result());
+        }
     }
 
     /**

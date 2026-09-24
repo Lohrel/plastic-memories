@@ -1,0 +1,74 @@
+package dev.lohrel.plasticmemories.network;
+
+import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * How a task asked for in conversation turned out after the reply that started it (ADR 014): a path
+ * blocked halfway, no food at the chest after all, or the task done. Kept for the NPC's next reply,
+ * so she knows how it went instead of carrying on as if nothing happened. Client-side; told once.
+ */
+public final class SkillAftermath {
+    /** Far more requests than a conversation has open at once. */
+    static final int MAX_TRACKED = 64;
+
+    /** How a task ended, for one NPC. */
+    public record Later(SkillId skill, SkillResultCode result) {
+    }
+
+    private record Asked(UUID npc, SkillId skill) {
+    }
+
+    private static final Map<Long, Asked> TRACKED = new LinkedHashMap<>();
+    private static final Map<UUID, Later> WAITING = new LinkedHashMap<>();
+
+    private SkillAftermath() {
+    }
+
+    /**
+     * A request sent from a conversation: how it ends is worth telling her. It supersedes the ones
+     * before it for this NPC: whatever it cancels (the cooking a "stop" ends) is not news. Quick
+     * gestures, over as they happen, are not tracked at all.
+     */
+    public static synchronized void track(UUID npc, long requestId, SkillId skill) {
+        TRACKED.values().removeIf(asked -> asked.npc().equals(npc));
+        if (skill.social() || skill.glance()) {
+            return;
+        }
+        TRACKED.put(requestId, new Asked(npc, skill));
+        while (TRACKED.size() > MAX_TRACKED) {
+            TRACKED.remove(TRACKED.keySet().iterator().next());
+        }
+    }
+
+    /** A result after the first answer (nobody was waiting for it): kept if the request was tracked. */
+    static synchronized void record(UUID npc, long requestId, SkillResultCode result) {
+        Asked asked = TRACKED.get(requestId);
+        if (asked == null || !asked.npc().equals(npc) || result == SkillResultCode.STARTED) {
+            return;
+        }
+        TRACKED.remove(requestId);
+        WAITING.put(npc, new Later(asked.skill(), result));
+        while (WAITING.size() > MAX_TRACKED) {
+            WAITING.remove(WAITING.keySet().iterator().next());
+        }
+    }
+
+    /** The latest news for this NPC, once. */
+    public static synchronized Optional<Later> take(UUID npc) {
+        return Optional.ofNullable(WAITING.remove(npc));
+    }
+
+    static synchronized int tracked() {
+        return TRACKED.size();
+    }
+
+    /** On leaving a world: nothing from it is news in the next. */
+    public static synchronized void clear() {
+        TRACKED.clear();
+        WAITING.clear();
+    }
+}

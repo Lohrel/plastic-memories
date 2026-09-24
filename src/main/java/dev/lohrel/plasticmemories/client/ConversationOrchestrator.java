@@ -18,6 +18,7 @@ import dev.lohrel.plasticmemories.decision.DecisionModelFiles;
 import dev.lohrel.plasticmemories.decision.DecisionOptions;
 import dev.lohrel.plasticmemories.decision.DecisionRequest;
 import dev.lohrel.plasticmemories.decision.DecisionResult;
+import dev.lohrel.plasticmemories.decision.ServerAnswer;
 import dev.lohrel.plasticmemories.decision.OnnxDecisionEngine;
 import dev.lohrel.plasticmemories.decision.WeightedDecisionEngine;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
@@ -34,6 +35,8 @@ import dev.lohrel.plasticmemories.network.DirectRequests;
 import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcExpressionRequestPayload;
+import dev.lohrel.plasticmemories.network.SkillAftermath;
+import dev.lohrel.plasticmemories.network.SkillOutcomes;
 import dev.lohrel.plasticmemories.network.NpcPartUploadPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResponse;
@@ -135,6 +138,7 @@ public final class ConversationOrchestrator {
         conversation.leave();
         stateInbox.clear();
         profileInbox.clear();
+        PendingNpcRequests.SKILL_RESULTS.clear();
         if (lorebookContextLoader != null) {
             lorebookContextLoader.clear();
         }
@@ -240,14 +244,12 @@ public final class ConversationOrchestrator {
         }
         snapshot.thenCombine(profile, ProviderContext::new)
                 .thenCompose(context -> decide(context, message).thenApply(
-                        decision -> new DecidedTurn(context, decision)))
-                .thenApply(turn -> {
-                    // Sent now, not after the reply: deciding takes about fifty milliseconds and a
-                    // provider takes seconds, and an NPC who agrees should be walking while she
-                    // finds the words, the way anyone would.
-                    requestSkillFor(turn, convTarget.npcId(), message);
-                    return turn;
-                })
+                        decision -> new DecidedTurn(context, decision, Optional.empty())))
+                // The server answers first (ADR 014): the skill is asked for now, and the reply waits
+                // for what the server did with it, so she never says she is doing something she is
+                // not. The wait is a tick or two; she is already walking while she finds the words.
+                .thenCompose(turn -> requestSkillFor(turn, convTarget.npcId(), message)
+                        .thenApply(server -> new DecidedTurn(turn.context(), turn.decision(), server)))
                 .thenCompose(turn -> {
                     if (turn.decision().compliance().choice() == Compliance.IGNORE) {
                         // Being ignored costs nothing: no request is made at all (ADR 011).
@@ -258,11 +260,13 @@ public final class ConversationOrchestrator {
                             convTarget.name(),
                             memory,
                             message,
-                            DecisionDirection.describe(turn.decision(), turn.context().snapshot().state(),
+                            sinceLastTurn(convTarget.npcId()) + DecisionDirection.describe(
+                                    turn.decision(), turn.context().snapshot().state(),
                                     SkillId.implemented().contains(turn.decision().intent().choice()),
                                     obstacleFor(turn.decision().intent().choice(),
                                             turn.context().snapshot().foodAvailability()),
-                                    scene.forSkill(turn.decision().intent().choice(), message)),
+                                    scene.forSkill(turn.decision().intent().choice(), message),
+                                    turn.server()),
                             turn.context().profileResponse().result() == NpcProfileResultCode.SUCCESS
                                     ? turn.context().profileResponse().profile()
                                     : NpcProfile.empty(),
@@ -413,21 +417,32 @@ public final class ConversationOrchestrator {
         Minecraft.getInstance().execute(() -> showLocal(Component.literal("[Plastic Memories] " + message)));
     }
 
-    /** More skills exist than the engine has room for, so the choice of what to offer is its own step. */
     /**
-     * Asks the server for the skill the NPC has just decided on. Runs on the client thread because
-     * packets do, and before the reply exists because walking is not something to wait to say.
+     * Asks the server for the skill, and completes with its first answer (started, done, or why
+     * not), matched by NPC and request id; with no answer in time, with "no answer", so nothing is
+     * claimed. Empty when nothing is asked of the server.
      */
-    private void requestSkillFor(DecidedTurn turn, java.util.UUID npcId, String message) {
+    private CompletableFuture<Optional<ServerAnswer>> requestSkillFor(DecidedTurn turn, UUID npcId, String message) {
         DecisionResult decision = turn.decision();
         SkillId skill = decision.intent().choice();
         if (!decision.actsOnSkill()
                 || !SkillId.implemented().contains(skill)
                 || !obstacleFor(skill, turn.context().snapshot().foodAvailability()).isEmpty()) {
-            return;
+            return CompletableFuture.completedFuture(Optional.empty());
         }
         String detail = detailFor(skill, message);
-        Minecraft.getInstance().execute(() -> sendSkillRequest(npcId, skill, detail));
+        long requestId = nextRequestId.getAndIncrement();
+        // How it ends later is told on the next turn (SkillAftermath).
+        SkillAftermath.track(npcId, requestId, skill);
+        // Waiting before sending, so even an instant answer finds someone to hand it to.
+        CompletableFuture<Optional<ServerAnswer>> answer = PendingNpcRequests.SKILL_RESULTS.expect(npcId, requestId)
+                .orTimeout(SKILL_ANSWER_SECONDS, TimeUnit.SECONDS)
+                .handle((result, error) -> Optional.of(error != null
+                        ? ServerAnswer.noAnswer()
+                        : SkillOutcomes.answer(skill, result)));
+        Minecraft.getInstance().execute(() -> PacketDistributor.sendToServer(
+                new SkillRequestPayload(npcId, requestId, skill.name(), detail)));
+        return answer;
     }
 
     /**
@@ -957,9 +972,20 @@ public final class ConversationOrchestrator {
         }));
     }
 
-    private void sendSkillRequest(java.util.UUID npcId, SkillId skill, String detail) {
-        sendSkillRequest(npcId, skill, detail, false);
+    /** How the last task ended, if it did since she last spoke, as the opening of the direction; else empty. */
+    private static String sinceLastTurn(UUID npcId) {
+        return SkillAftermath.take(npcId)
+                .map(later -> DecisionDirection.since(later.skill(), SkillOutcomes.answer(later.skill(), later.result())))
+                .filter(sentence -> !sentence.isEmpty())
+                .map(sentence -> sentence + " ")
+                .orElse("");
     }
+
+    /**
+     * How long the reply waits for the server's first answer to a skill request. It usually comes in
+     * a tick or two; past this, the reply claims nothing either way.
+     */
+    private static final int SKILL_ANSWER_SECONDS = 2;
 
     /** @param typed whether the player typed this as a command, and so is told how it went */
     private void sendSkillRequest(java.util.UUID npcId, SkillId skill, String detail, boolean typed) {
@@ -1042,7 +1068,8 @@ public final class ConversationOrchestrator {
     private record ProviderContext(NpcSnapshot snapshot, NpcProfileResponse profileResponse) {
     }
 
-    private record DecidedTurn(ProviderContext context, DecisionResult decision) {
+    /** @param server what the server did with the skill request, when one was sent */
+    private record DecidedTurn(ProviderContext context, DecisionResult decision, Optional<ServerAnswer> server) {
     }
 
     /** A finished turn: what was decided, and the model's reply, or null when the NPC ignored the player. */

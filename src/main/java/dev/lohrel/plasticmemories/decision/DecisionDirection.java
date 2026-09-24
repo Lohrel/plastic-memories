@@ -5,6 +5,7 @@ import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * Turns a decision into the plain sentence the dialogue model is told (ADR 011). The model is never
@@ -37,6 +38,16 @@ public final class DecisionDirection {
      */
     public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle,
                                   String scene) {
+        return describe(decision, state, implemented, obstacle, scene, Optional.empty());
+    }
+
+    /**
+     * @param server what the server did with the request (ADR 014), when one was sent: the reply
+     *               follows it, so she never promises something she is not doing. Empty keeps the
+     *               decision's own reading, for when nothing was asked of the server.
+     */
+    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle,
+                                  String scene, Optional<ServerAnswer> server) {
         StringBuilder direction = new StringBuilder();
         SkillId skill = decision.intent().choice();
         // Descriptions speak of the NPC in the third person, as the models were trained; here she is
@@ -54,15 +65,7 @@ public final class DecisionDirection {
                     .append(". Say so plainly, in your own words.");
         } else {
             switch (decision.compliance().choice()) {
-                case OBEY -> {
-                    direction.append("You have agreed to ").append(task)
-                            .append(", and you are already setting off to do it. Write the words of "
-                                    + "someone doing it: grumble about it if that is who you are, but "
-                                    + "do not refuse and do not say you will not.");
-                    if (!scene.isBlank()) {
-                        direction.append(' ').append(scene);
-                    }
-                }
+                case OBEY -> obey(direction, task, scene, server.orElse(ServerAnswer.started()));
                 case REFUSE -> direction.append("You are refusing to ").append(task)
                         .append(", and you are not going to do it. Say so.");
                 case DELAY -> direction.append("You will ").append(task)
@@ -77,6 +80,48 @@ public final class DecisionDirection {
         }
         tone(decision.tone().choice()).ifPresent(tone -> direction.append(' ').append(tone));
         return direction.toString();
+    }
+
+    /**
+     * What happened to a task since she last spoke (ADR 014), to open the next direction: she knows
+     * whether it got done, and why not if it did not.
+     */
+    public static String since(SkillId skill, ServerAnswer later) {
+        String task = skill.description().replace("herself", "yourself");
+        return switch (later.kind()) {
+            case DONE -> "Since you last spoke, you finished what you set off to do: " + task + ".";
+            case FAILED -> "Since you last spoke, you had set off to " + task + ", but you could not: "
+                    + later.reason() + ".";
+            default -> "";
+        };
+    }
+
+    /** Agreeing, told as what actually happened when she tried. */
+    private static void obey(StringBuilder direction, String task, String scene, ServerAnswer server) {
+        switch (server.kind()) {
+            case STARTED -> {
+                direction.append("You have agreed to ").append(task)
+                        .append(", and you are already setting off to do it. Write the words of "
+                                + "someone doing it: grumble about it if that is who you are, but "
+                                + "do not refuse and do not say you will not.");
+                if (!scene.isBlank()) {
+                    direction.append(' ').append(scene);
+                }
+            }
+            case DONE -> {
+                direction.append("You have just done it: ").append(task)
+                        .append(". Write the words of someone who did it, as they do it.");
+                if (!scene.isBlank()) {
+                    direction.append(' ').append(scene);
+                }
+            }
+            case FAILED -> direction.append("You were willing to ").append(task)
+                    .append(", and you tried, but you cannot: ").append(server.reason())
+                    .append(". Say so plainly, in your own words; do not pretend you are doing it.");
+            case NO_ANSWER -> direction.append("You are willing to ").append(task)
+                    .append(", but it is not settled whether you can: do not say you have started or "
+                            + "that you are doing it, only that you are willing.");
+        }
     }
 
     /** Only the reasons that actually apply, so the model is not handed a list of shrugs. */

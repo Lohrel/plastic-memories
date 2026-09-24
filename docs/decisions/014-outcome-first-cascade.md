@@ -1,6 +1,6 @@
 # ADR 014: The world answers before the NPC speaks, and decisions narrow in stages
 
-- Status: Accepted (sections 1 and 2; section 2 built, see "As shipped"); Proposed (sections 3 and 4). Order revised by ADR 015.
+- Status: Accepted (sections 1 and 2, both built); Proposed (sections 3 and 4). Order revised by ADR 015.
 - Date: 2026-09-23
 - Builds on: [ADR 010](010-decision-engine.md) (the decision engine), [ADR 011](011-conversation-pipeline.md) (events and dialogue), [ADR 003](003-server-authoritative-skills.md) (server-authoritative skills)
 
@@ -59,6 +59,14 @@ seconds into the task (`NOTHING_TO_COOK` arrived seven seconds after COOK starte
 Failures that can only happen later, such as a path blocked halfway, are written into the NPC's
 memory for the next turn ("you could not reach the furnace"). A short spoken reaction to them, rate
 limited like the danger reaction, is optional and follows ADR 011's chatter setting.
+
+**As built (2026-09-24).** The reply waits up to two seconds for the server's first answer, matched
+by NPC and request id (`PendingNpcRequests.SKILL_RESULTS`), and the direction is written from it:
+started, done, failed with a reason in her voice (`SkillOutcomes`), or no answer, which claims
+nothing. Pure conversation does not wait. COOK now checks for raw food and fuel before it starts. A
+later result for a task asked for in conversation (done, or failed halfway) is kept per NPC
+(`SkillAftermath`) and opens the next turn's direction ("Since you last spoke, ..."), told once; the
+spoken reaction at the moment it happens is not built.
 
 ### 2. Decisions narrow in three stages
 

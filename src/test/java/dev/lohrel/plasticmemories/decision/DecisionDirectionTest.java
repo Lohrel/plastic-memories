@@ -106,4 +106,54 @@ final class DecisionDirectionTest {
     private static NpcState state(int relationship, NpcMood mood, int energy, Optional<String> activity, boolean night) {
         return new NpcState("farmer", relationship, mood, energy, activity, NpcDisposition.NEUTRAL, night);
     }
+
+    private static String agreed(SkillId skill, ServerAnswer answer) {
+        return DecisionDirection.describe(decision(Compliance.OBEY, skill, Tone.NEUTRAL),
+                state(70, NpcMood.HAPPY, 90, Optional.empty(), false), true, "", "", Optional.of(answer));
+    }
+
+    /** ADR 014: the reply is written from what the server did, not from what the NPC meant to do. */
+    @Test
+    void aStartedTaskReadsAsUnderWay() {
+        String direction = agreed(SkillId.FOLLOW, ServerAnswer.started());
+
+        assertTrue(direction.contains("setting off"), direction);
+    }
+
+    @Test
+    void aTaskAlreadyDoneReadsAsDone() {
+        String direction = agreed(SkillId.WAVE, ServerAnswer.done());
+
+        assertTrue(direction.contains("have just"), direction);
+        assertFalse(direction.contains("setting off"), direction);
+    }
+
+    /** She tried and could not: she says why, and never claims she is doing it. */
+    @Test
+    void aFailedTaskIsOwnedUpTo() {
+        String direction = agreed(SkillId.BATH, ServerAnswer.failed("there is no shallow water nearby to bathe in"));
+
+        assertTrue(direction.contains("there is no shallow water nearby"), direction);
+        assertTrue(direction.contains("do not pretend"), direction);
+        assertFalse(direction.contains("setting off"), direction);
+    }
+
+    /** No answer from the server in time: nothing is claimed either way. */
+    @Test
+    void noAnswerMakesNoClaim() {
+        String direction = agreed(SkillId.COOK, ServerAnswer.noAnswer());
+
+        assertTrue(direction.contains("do not say you have started"), direction);
+        assertFalse(direction.contains("setting off"), direction);
+    }
+
+    /** What happened since she last spoke opens the next direction: she knows how it went. */
+    @Test
+    void whatHappenedSinceIsToldPlainly() {
+        assertTrue(DecisionDirection.since(SkillId.COOK, ServerAnswer.failed("there is no furnace you can reach"))
+                .contains("you had set off to cook"));
+        assertTrue(DecisionDirection.since(SkillId.COOK, ServerAnswer.failed("there is no furnace you can reach"))
+                .contains("there is no furnace you can reach"));
+        assertTrue(DecisionDirection.since(SkillId.CHOP, ServerAnswer.done()).contains("you finished"));
+    }
 }

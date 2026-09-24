@@ -97,6 +97,7 @@ public final class PlasticMemoriesClient {
     static void clearConversationOnDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         dev.lohrel.plasticmemories.network.NpcDangerInbox.clear();
         DrawnParts.forgetAsked();
+        dev.lohrel.plasticmemories.network.SkillAftermath.clear();
         ORCHESTRATOR.clearOnDisconnect();
     }
 }
