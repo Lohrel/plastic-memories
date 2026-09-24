@@ -124,8 +124,8 @@ public record NpcAppearance(
                 sexNamed(tag.getString("Sex")));
     }
 
-    /** Part names are short; the cap keeps a hostile packet from sending a novel. */
-    private static final int MAX_PART_NAME = 32;
+    /** Part names are short (a drawn part's is 34); the cap keeps a hostile packet from sending a novel. */
+    private static final int MAX_PART_NAME = 40;
 
     public static void write(FriendlyByteBuf buffer, NpcAppearance look) {
         buffer.writeFloat(look.height);

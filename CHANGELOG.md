@@ -30,6 +30,8 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 - Compatibility fixtures for every saved format, and migration support for NPC profile data.
 - Our own NPC (ADR 015), drawn with GeckoLib in the player-skin layout: placed with a spawn egg or `/plasticmemories npc spawn`; walks, runs, sits, waves, hugs, kisses, eats, and holds the axe, rod or food its task uses (never dropped).
 - Appearance editor (ADR 017, `/plasticmemories appearance`): height (40% to 110%) and build, skin, eyes, hair and clothes layers, wide or slim arms, chest with a size slider, and sex. Operators, the host and whoever placed the NPC may change it; everyone sees the same look. A towel replaces the clothes in the bath.
+- Drawing your own parts (ADR 018): a pixel editor for skin, eyes, hair and clothes on the unfolded skin layout, with the NPC wearing the drawing live; pencil, eraser, fill, colour picker, palette and hex colours, mirror, undo and redo. Drawings are PNGs in `config/plastic_memories/appearance/<layer>/` (files dropped there work too). A drawn part is uploaded to the world when a look using it is saved, and other players fetch it from the server. `/plasticnpc parts` and `/plasticnpc parts clear` show and clear the drawn parts no NPC wears.
+- Saved looks (presets) in `config/plastic_memories/appearance/presets.json`, from the appearance editor's Presets button.
 
 ### Changed
 

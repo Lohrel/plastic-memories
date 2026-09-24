@@ -30,7 +30,8 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
     @Override
     public ResourceLocation getModelResource(PlasticNpc npc) {
         NpcAppearance look = npc.appearance();
-        boolean slim = look.dressed() ? look.slimArms() : skin(npc).model() == PlayerSkin.Model.SLIM;
+        boolean slim = look.dressed() || npc.previewTexture() != null
+                ? look.slimArms() : skin(npc).model() == PlayerSkin.Model.SLIM;
         return slim ? SLIM : WIDE;
     }
 
@@ -49,6 +50,9 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
 
     @Override
     public ResourceLocation getTextureResource(PlasticNpc npc) {
+        if (npc.previewTexture() != null) {
+            return npc.previewTexture();
+        }
         NpcAppearance look = npc.appearance();
         if (look.dressed()) {
             return NpcSkins.textureFor(look.layers(npc.bathing()), look.slimArms())

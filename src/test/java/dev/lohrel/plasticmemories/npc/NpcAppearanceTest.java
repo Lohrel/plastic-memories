@@ -119,4 +119,23 @@ final class NpcAppearanceTest {
     void theTallestNpcStillFitsThroughADoor() {
         org.junit.jupiter.api.Assertions.assertTrue(1.8f * NpcAppearance.MAX_HEIGHT < 2.0f);
     }
+
+    /** A drawn part (ADR 018) is named by its pixels; anything shaped otherwise is dropped. */
+    @Test
+    void drawnPartsAreKeptAndMalformedNamesDropped() {
+        String drawn = PartPixels.idOf(new byte[PartPixels.BYTES]);
+
+        assertEquals(drawn, NpcAppearance.DEFAULT.withSkin(drawn).skin());
+        assertEquals("", NpcAppearance.DEFAULT.withSkin("c:nothex").skin());
+        assertEquals(List.of("skin/" + drawn), NpcAppearance.DEFAULT.withSkin(drawn).layers(false));
+    }
+
+    @Test
+    void aDrawnPartNameFitsOnTheWire() {
+        String drawn = PartPixels.idOf(new byte[PartPixels.BYTES]);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        NpcAppearance.write(buffer, NpcAppearance.DEFAULT.withSkin(drawn).withHair(drawn));
+
+        assertEquals(drawn, NpcAppearance.read(buffer).hair());
+    }
 }

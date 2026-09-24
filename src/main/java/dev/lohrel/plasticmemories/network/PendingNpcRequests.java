@@ -14,6 +14,7 @@ public final class PendingNpcRequests<T> {
     public static final PendingNpcRequests<NpcSnapshot> NPC_STATE = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcProfileResponse> PROFILES = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcAppearanceResponse> APPEARANCES = new PendingNpcRequests<>();
+    public static final PendingNpcRequests<NpcPartUploadResultPayload> PART_UPLOADS = new PendingNpcRequests<>();
 
     private final ConcurrentHashMap<Long, Pending<T>> pending = new ConcurrentHashMap<>();
 

@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.npc;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * The built-in parts an NPC can be dressed in (ADR 017), by layer. Each is a 64x64 PNG in the player
@@ -18,8 +19,17 @@ public final class AppearanceParts {
     private AppearanceParts() {
     }
 
-    /** The part if this build ships it, or empty: an unknown name is dropped, never guessed at. */
+    /**
+     * The part if this build ships it or it is a drawn part's name (ADR 018), or empty: an unknown name
+     * is dropped, never guessed at. Whether the server has a drawn part is checked where a look arrives.
+     */
     static String known(List<String> layer, String part) {
-        return part != null && layer.contains(part) ? part : "";
+        return part != null && (layer.contains(part) || PartPixels.isDrawnId(part)) ? part : "";
+    }
+
+    /** Every drawn part a look uses. */
+    public static List<String> drawn(NpcAppearance look) {
+        return Stream.of(look.skin(), look.eyes(), look.hair(), look.clothes())
+                .filter(PartPixels::isDrawnId).distinct().toList();
     }
 }

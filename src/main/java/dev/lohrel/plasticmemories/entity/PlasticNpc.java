@@ -1,8 +1,10 @@
 package dev.lohrel.plasticmemories.entity;
 
+import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
+import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.DifficultyInstance;
@@ -94,6 +97,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** Client only: a look being tried in the editor, shown instead of the real one until saved or closed. */
     @Nullable
     private NpcAppearance preview;
+    /** Client only: a texture to wear instead, while the part editor shows a drawing in progress. */
+    @Nullable
+    private ResourceLocation previewTexture;
     private final SimpleContainer inventory = new SimpleContainer(INVENTORY_SIZE);
     /** Our saved fields, kept together and versioned (NpcSaveData); vanilla's stay where vanilla puts them. */
     private NpcSaveData data = new NpcSaveData();
@@ -165,6 +171,36 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         justSpawned = false;
     }
 
+    /**
+     * Joining a world (loaded, or copied under a new id): recorded as wearing its drawn parts, so a
+     * clean-up never removes a part it wears (ADR 018). Recording it again changes nothing.
+     */
+    @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        if (level() instanceof ServerLevel server) {
+            List<String> drawn = AppearanceParts.drawn(appearance());
+            if (!drawn.isEmpty()) {
+                NpcPartsSavedData saved = NpcPartsSavedData.get(server);
+                if (saved.store().wear(getUUID(), drawn)) {
+                    saved.changed();
+                }
+            }
+        }
+    }
+
+    /** Gone for good (killed, or removed by a command): its drawn parts are free to go (ADR 018). */
+    @Override
+    public void remove(RemovalReason reason) {
+        super.remove(reason);
+        if (reason.shouldDestroy() && level() instanceof ServerLevel server) {
+            NpcPartsSavedData saved = NpcPartsSavedData.get(server);
+            if (saved.store().unwear(getUUID())) {
+                saved.changed();
+            }
+        }
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
@@ -203,6 +239,12 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
             return false;
         }
         entityData.set(APPEARANCE, look.save());
+        if (level() instanceof ServerLevel server) {
+            NpcPartsSavedData saved = NpcPartsSavedData.get(server);
+            if (saved.store().wear(getUUID(), AppearanceParts.drawn(look))) {
+                saved.changed();
+            }
+        }
         return true;
     }
 
@@ -214,6 +256,16 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** Client only: shows a look without saving it; null goes back to the real one. */
     public void preview(@Nullable NpcAppearance look) {
         preview = look;
+    }
+
+    /** Client only: wears this texture until given null (the part editor's live drawing). */
+    public void previewTexture(@Nullable ResourceLocation texture) {
+        previewTexture = texture;
+    }
+
+    @Nullable
+    public ResourceLocation previewTexture() {
+        return previewTexture;
     }
 
     public boolean bathing() {

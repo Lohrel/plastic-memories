@@ -1,12 +1,19 @@
 package dev.lohrel.plasticmemories.client;
 
+import dev.lohrel.plasticmemories.appearance.AppearancePresets;
+import dev.lohrel.plasticmemories.client.entity.NpcSkins;
+import dev.lohrel.plasticmemories.client.parts.DrawnParts;
+import dev.lohrel.plasticmemories.client.parts.LocalParts;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance.Sex;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.PartPixels;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.DoubleConsumer;
@@ -30,27 +37,41 @@ public final class NpcAppearanceScreen extends Screen {
     private final PlasticNpc npc;
     private final boolean canEdit;
     private final Function<NpcAppearance, CompletableFuture<String>> save;
+    private final AppearancePresets presets;
     private NpcAppearance look;
+    /** The player's own parts by layer: read when the screen opens, and again after a drawing is saved. */
+    private final Map<String, List<LocalParts.LocalPart>> ownParts = new HashMap<>();
+    private boolean ownPartsStale = true;
     private Component status;
     /** Set when a choice changes other controls (sex sets the chest); they are rebuilt on the next tick. */
     private boolean refreshControls;
 
     public NpcAppearanceScreen(Screen parent, PlasticNpc npc, NpcAppearance look, boolean canEdit,
-                               Function<NpcAppearance, CompletableFuture<String>> save) {
+                               AppearancePresets presets, Function<NpcAppearance, CompletableFuture<String>> save) {
         super(Component.literal("Appearance: " + npc.getName().getString()));
         this.parent = parent;
         this.npc = npc;
         this.look = look;
         this.canEdit = canEdit;
         this.save = save;
+        this.presets = presets;
         this.status = canEdit
                 ? Component.literal("Only saved when you press Save")
                 : Component.literal("Read-only: only operators, the host, or whoever placed this NPC can change it");
-        npc.preview(look);
     }
 
     @Override
     protected void init() {
+        // Here rather than in the constructor: coming back from the part editor or the presets list
+        // builds the screen again, after the other screen cleared the preview.
+        npc.preview(look);
+        if (ownPartsStale) {
+            ownPartsStale = false;
+            ownParts.clear();
+            for (String layer : LocalParts.LAYERS) {
+                ownParts.put(layer, LocalParts.list(layer));
+            }
+        }
         int column = Math.max(width / 2 - 20, 150);
         int w = Math.min(200, width - column - 16);
         int y = 34;
@@ -83,14 +104,22 @@ public final class NpcAppearanceScreen extends Screen {
         control(new Slider(column + w / 2 + 2, y, w / 2 - 2, "Size", look.chestSize(), NpcAppearance.MIN_CHEST,
                 NpcAppearance.MAX_CHEST, value -> change(with(look, Field.CHEST_SIZE, value))));
         y += 30;
+        int third = (w - 4) / 3;
+        addRenderableWidget(Button.builder(Component.literal("Presets"), button -> minecraft.setScreen(
+                        new NpcPresetsScreen(this, presets, look, chosen -> {
+                            if (canEdit) {
+                                change(chosen);
+                            }
+                        })))
+                .bounds(column, y, third, 20).build());
         Button saveButton = Button.builder(Component.literal("Save"), button -> {
             status = Component.literal("Saving…");
             save.apply(look).thenAccept(outcome -> status = Component.literal(outcome));
-        }).bounds(column, y, w / 2 - 2, 20).build();
+        }).bounds(column + third + 2, y, third, 20).build();
         saveButton.active = canEdit;
         addRenderableWidget(saveButton);
         addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
-                .bounds(column + w / 2 + 2, y, w / 2 - 2, 20).build());
+                .bounds(column + 2 * (third + 2), y, w - 2 * (third + 2), 20).build());
     }
 
     /** Every setting is shown; only a player who may change the look can use it. */
@@ -99,14 +128,62 @@ public final class NpcAppearanceScreen extends Screen {
         addRenderableWidget(widget);
     }
 
+    /**
+     * One layer's row: the built-in parts, then the player's own, then (if the look wears one this
+     * computer does not have as a file) the drawn part it wears; and a button to draw.
+     */
     private int part(int x, int y, int w, String label, List<String> parts, String current, String none, Field field) {
+        String layer = layerOf(field);
+        Map<String, String> names = new HashMap<>();
         List<String> values = new ArrayList<>();
         values.add("");
         values.addAll(parts);
-        control(CycleButton.<String>builder(part -> Component.literal(part.isEmpty() ? none : pretty(part)))
-                .withValues(values).withInitialValue(values.contains(current) ? current : "")
-                .create(x, y, w, 20, Component.literal(label), (button, part) -> change(withPart(look, field, part))));
+        for (LocalParts.LocalPart own : ownParts.getOrDefault(layer, List.of())) {
+            if (!values.contains(own.id())) {
+                values.add(own.id());
+                names.put(own.id(), own.name());
+            }
+        }
+        if (PartPixels.isDrawnId(current) && !values.contains(current)) {
+            values.add(current);
+        }
+        control(CycleButton.<String>builder(part -> Component.literal(part.isEmpty() ? none
+                        : PartPixels.isDrawnId(part) ? names.getOrDefault(part, "Drawn part") + " (drawn)"
+                        : pretty(part)))
+                .withValues(values).withInitialValue(current)
+                .create(x, y, w - 44, 20, Component.literal(label), (button, part) -> change(withPart(look, field, part))));
+        control(Button.builder(Component.literal("Draw"), button -> draw(field, names))
+                .bounds(x + w - 42, y, 42, 20).build());
         return y + 24;
+    }
+
+    /** Opens the part editor on this layer, starting from the part worn now (or a plain skin, for the skin). */
+    private void draw(Field field, Map<String, String> names) {
+        String layer = layerOf(field);
+        String current = switch (field) {
+            case SKIN -> look.skin();
+            case EYES -> look.eyes();
+            case HAIR -> look.hair();
+            default -> look.clothes();
+        };
+        byte[] start = current.isEmpty()
+                ? (field == Field.SKIN ? NpcSkins.pixelsOf("skin/" + AppearanceParts.SKINS.get(0)) : null)
+                : PartPixels.isDrawnId(current) ? DrawnParts.local(current).orElse(null)
+                : NpcSkins.pixelsOf(layer + "/" + current);
+        minecraft.setScreen(new NpcPartEditorScreen(this, npc, look, layer, start, names.get(current),
+                id -> {
+                    ownPartsStale = true;
+                    change(withPart(look, field, id));
+                }));
+    }
+
+    private static String layerOf(Field field) {
+        return switch (field) {
+            case SKIN -> "skin";
+            case EYES -> "eyes";
+            case HAIR -> "hair";
+            default -> "clothes";
+        };
     }
 
     private void change(NpcAppearance next) {

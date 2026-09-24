@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "presets": [
+    {"name": "Mia", "look": {"height": 0.5, "build": 0.9, "skin": "tan", "eyes": "blue", "hair": "bun_red",
+      "clothes": "c:0c81ba1fe92dd2846fafad0d4ee055ff", "slimArms": true, "chest": false, "chestSize": 1.0, "sex": "FEMALE"}}
+  ]
+}

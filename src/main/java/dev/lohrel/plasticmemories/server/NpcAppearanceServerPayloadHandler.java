@@ -5,8 +5,11 @@ import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceSnapshotPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResultCode;
+import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -58,6 +61,12 @@ public final class NpcAppearanceServerPayloadHandler {
             respond(player, payload.npcId(), payload.requestId(), verdict, NpcAppearance.DEFAULT, mayDress);
             return;
         }
+        var store = NpcPartsSavedData.get(player.serverLevel()).store();
+        if (firstMissing(payload.appearance(), store::has).isPresent()) {
+            respond(player, payload.npcId(), payload.requestId(), NpcProfileResultCode.MISSING_PART,
+                    NpcAppearance.DEFAULT, true);
+            return;
+        }
         if (!npc.setAppearance(payload.appearance())) {
             respond(player, payload.npcId(), payload.requestId(), NpcProfileResultCode.STORAGE_READ_ONLY,
                     npc.appearance(), false);
@@ -90,6 +99,11 @@ public final class NpcAppearanceServerPayloadHandler {
         return changing && !mayDress ? NpcProfileResultCode.PERMISSION_DENIED : NpcProfileResultCode.SUCCESS;
     }
 
+    /** The first drawn part the look uses that the world does not have, if any (ADR 018). */
+    static Optional<String> firstMissing(NpcAppearance look, Predicate<String> stored) {
+        return AppearanceParts.drawn(look).stream().filter(stored.negate()).findFirst();
+    }
+
     private static NpcProfileResultCode admit(PlayerRequestLimiter limiter, ServerPlayer player, long requestId) {
         if (requestId <= 0) {
             return NpcProfileResultCode.INVALID_REQUEST;
@@ -103,15 +117,15 @@ public final class NpcAppearanceServerPayloadHandler {
 
     /** Only our own NPC has an appearance to dress; anything else, or a dead one, is not there. */
     @Nullable
-    private static PlasticNpc ours(@Nullable Entity entity) {
+    static PlasticNpc ours(@Nullable Entity entity) {
         return entity instanceof PlasticNpc npc && npc.isAlive() ? npc : null;
     }
 
-    private static double distanceSquared(ServerPlayer player, @Nullable PlasticNpc npc) {
+    static double distanceSquared(ServerPlayer player, @Nullable PlasticNpc npc) {
         return npc == null ? Double.MAX_VALUE : player.distanceToSqr(npc);
     }
 
-    private static boolean canDress(ServerPlayer player, PlasticNpc npc) {
+    static boolean canDress(ServerPlayer player, PlasticNpc npc) {
         var server = player.getServer();
         return NpcProfileAuthorization.canDress(
                 server.getPlayerList().isOp(player.getGameProfile()),

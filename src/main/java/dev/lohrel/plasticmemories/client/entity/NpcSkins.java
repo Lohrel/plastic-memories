@@ -2,8 +2,13 @@ package dev.lohrel.plasticmemories.client.entity;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.client.parts.DrawnParts;
+import dev.lohrel.plasticmemories.client.parts.PartImages;
+import dev.lohrel.plasticmemories.npc.PartPixels;
+import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +26,7 @@ import org.slf4j.LoggerFactory;
  * layer per part fighting over the same pixels. Each distinct look is built once and kept; past a
  * handful, the look used longest ago is let go.
  */
-final class NpcSkins {
+public final class NpcSkins {
     private static final Logger LOGGER = LoggerFactory.getLogger(NpcSkins.class);
     /** Well past a busy village; each is a 64x64 texture, 16 KB. */
     private static final int KEPT = 128;
@@ -39,8 +44,6 @@ final class NpcSkins {
     private NpcSkins() {
     }
 
-    /** The four arm boxes (arm and sleeve, each side) as the top-left of their 16x16 texture area. */
-    private static final int[][] ARM_AREAS = {{40, 16}, {40, 32}, {32, 48}, {48, 48}};
 
     /**
      * The texture for these layers, built on first use; empty if a part could not be read. Parts are
@@ -56,6 +59,14 @@ final class NpcSkins {
         if (FAILED.contains(layers)) {
             return Optional.empty();
         }
+        // A drawn part not here yet is being fetched (DrawnParts): nothing is built or marked failed,
+        // so the look is built as soon as it arrives. Until then the NPC wears a default skin.
+        for (String layer : parts) {
+            String part = layer.substring(layer.indexOf('/') + 1);
+            if (PartPixels.isDrawnId(part) && DrawnParts.pixels(part).isEmpty()) {
+                return Optional.empty();
+            }
+        }
         NativeImage stacked = new NativeImage(64, 64, true);
         try {
             for (String layer : parts) {
@@ -64,7 +75,7 @@ final class NpcSkins {
                 }
             }
             if (slimArms) {
-                for (int[] area : ARM_AREAS) {
+                for (int[] area : SkinLayout.armAreas()) {
                     narrowArm(stacked, area[0], area[1]);
                 }
             }
@@ -83,6 +94,10 @@ final class NpcSkins {
     }
 
     private static NativeImage read(String layer) throws IOException {
+        String part = layer.substring(layer.indexOf('/') + 1);
+        if (PartPixels.isDrawnId(part)) {
+            return PartImages.toImage(DrawnParts.pixels(part).orElseThrow(() -> new IOException("not fetched yet")));
+        }
         ResourceLocation file = ResourceLocation.fromNamespaceAndPath(PlasticMemories.MOD_ID,
                 "textures/npc/" + layer + ".png");
         try (InputStream stream = Minecraft.getInstance().getResourceManager().open(file)) {
@@ -115,8 +130,40 @@ final class NpcSkins {
         return result;
     }
 
+    /**
+     * Stacks layers ("skin/tan", "hair/c:...") into a new image for a screen to show, with any layer
+     * named in {@code given} ("hair") taken from those pixels instead. A part that cannot be read yet is
+     * left out rather than failing the picture. The caller closes the image.
+     */
+    public static NativeImage compose(List<String> layers, Map<String, byte[]> given, boolean slimArms) {
+        NativeImage stacked = new NativeImage(64, 64, true);
+        for (String layer : layers) {
+            String kind = layer.substring(0, Math.max(0, layer.indexOf('/')));
+            try (NativeImage part = given.containsKey(kind) ? PartImages.toImage(given.get(kind)) : read(layer)) {
+                stack(stacked, part);
+            } catch (IOException | RuntimeException notYet) {
+                // Drawn without it.
+            }
+        }
+        if (slimArms) {
+            for (int[] area : SkinLayout.armAreas()) {
+                narrowArm(stacked, area[0], area[1]);
+            }
+        }
+        return stacked;
+    }
+
+    /** One part's pixels ("hair/bun_red", or a drawn part), to start a drawing from; null if unreadable. */
+    public static byte[] pixelsOf(String layer) {
+        try (NativeImage image = read(layer)) {
+            return PartImages.toRgba(image);
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
+    }
+
     private static List<String> append(List<String> list, String extra) {
-        List<String> longer = new java.util.ArrayList<>(list);
+        List<String> longer = new ArrayList<>(list);
         longer.add(extra);
         return longer;
     }
@@ -134,10 +181,7 @@ final class NpcSkins {
                 image.setPixelRGBA(u + x, v + y, 0);
             }
         }
-        // {from column, to column, width, first row, rows}: top, bottom, then the four sides.
-        int[][] moves = {{4, 4, 3, 0, 4}, {8, 7, 3, 0, 4}, {0, 0, 4, 4, 12}, {4, 4, 3, 4, 12},
-                {8, 7, 4, 4, 12}, {13, 11, 3, 4, 12}};
-        for (int[] move : moves) {
+        for (int[] move : SkinLayout.slimMoves()) {
             for (int y = move[3]; y < move[3] + move[4]; y++) {
                 for (int x = 0; x < move[2]; x++) {
                     image.setPixelRGBA(u + move[1] + x, v + y, wide[y][move[0] + x]);

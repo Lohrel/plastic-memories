@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.Comparator;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -26,6 +27,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /plasticnpc spawn "Name"            places an NPC where you stand, at home there
  * /plasticnpc home                    makes where you stand the nearest NPC's home
  * /plasticnpc relationship player N   sets how the nearest NPC feels about a player, -100 to 100
+ * /plasticnpc parts                   how many drawn parts the world keeps (ADR 018)
+ * /plasticnpc parts clear             removes every drawn part no NPC wears
  * </pre>
  */
 @EventBusSubscriber(modid = PlasticMemories.MOD_ID)
@@ -50,6 +53,10 @@ public final class NpcCommands {
                                         StringArgumentType.getString(context, "name")))))
                 .then(Commands.literal("home")
                         .executes(context -> home(context.getSource())))
+                .then(Commands.literal("parts")
+                        .executes(context -> parts(context.getSource(), false))
+                        .then(Commands.literal("clear")
+                                .executes(context -> parts(context.getSource(), true))))
                 .then(Commands.literal("relationship")
                         .then(Commands.argument("player", EntityArgument.player())
                                 .then(Commands.argument("value", IntegerArgumentType.integer(-100, 100))
@@ -73,6 +80,20 @@ public final class NpcCommands {
         level.addFreshEntity(npc);
         source.sendSuccess(() -> Component.literal("Placed " + name + ". Talk to them with /plasticmemories \"" + name + "\"."), true);
         return 1;
+    }
+
+    private static int parts(CommandSourceStack source, boolean clear) {
+        NpcPartsSavedData saved = NpcPartsSavedData.get(source.getServer().overworld());
+        if (clear) {
+            int removed = saved.store().removeUnworn();
+            saved.changed();
+            source.sendSuccess(() -> Component.literal("Removed " + removed + " drawn part"
+                    + (removed == 1 ? "" : "s") + " no NPC wears; " + saved.store().size() + " kept."), true);
+            return removed;
+        }
+        source.sendSuccess(() -> Component.literal("This world keeps " + saved.store().size()
+                + " drawn parts. /plasticnpc parts clear removes those no NPC wears."), false);
+        return saved.store().size();
     }
 
     private static int home(CommandSourceStack source) throws CommandSyntaxException {

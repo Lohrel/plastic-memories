@@ -6,6 +6,11 @@ import dev.lohrel.plasticmemories.network.NpcAppearanceSnapshotPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcDangerClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcDangerPayload;
+import dev.lohrel.plasticmemories.network.NpcPartClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.NpcPartDataPayload;
+import dev.lohrel.plasticmemories.network.NpcPartRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcPartUploadPayload;
+import dev.lohrel.plasticmemories.network.NpcPartUploadResultPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileSnapshotPayload;
@@ -17,6 +22,7 @@ import dev.lohrel.plasticmemories.network.SkillClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.server.NpcAppearanceServerPayloadHandler;
+import dev.lohrel.plasticmemories.server.NpcPartServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.NpcProfileServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.NpcStateServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.SkillServerPayloadHandler;
@@ -27,7 +33,8 @@ public final class PlasticMemoriesNetwork {
     // Bump whenever a payload or enum changes. Clients and servers with different versions refuse to connect.
     // 7: COOK went from fetching food to cooking it, GIVE_FOOD took over the fetching, and skill
     // results gained three new codes. An older client reading these would act on the wrong skill.
-    private static final String PROTOCOL_VERSION = "10";
+    // 11: drawn parts (ADR 018): part upload and fetch, two result codes, longer part names.
+    private static final String PROTOCOL_VERSION = "11";
 
     private PlasticMemoriesNetwork() {
     }
@@ -78,5 +85,21 @@ public final class PlasticMemoriesNetwork {
                 NpcAppearanceSnapshotPayload.TYPE,
                 NpcAppearanceSnapshotPayload.STREAM_CODEC,
                 NpcAppearanceClientPayloadHandler::handle);
+        registrar.playToServer(
+                NpcPartUploadPayload.TYPE,
+                NpcPartUploadPayload.STREAM_CODEC,
+                NpcPartServerPayloadHandler::handleUpload);
+        registrar.playToClient(
+                NpcPartUploadResultPayload.TYPE,
+                NpcPartUploadResultPayload.STREAM_CODEC,
+                NpcPartClientPayloadHandler::handleUploadResult);
+        registrar.playToServer(
+                NpcPartRequestPayload.TYPE,
+                NpcPartRequestPayload.STREAM_CODEC,
+                NpcPartServerPayloadHandler::handleRequest);
+        registrar.playToClient(
+                NpcPartDataPayload.TYPE,
+                NpcPartDataPayload.STREAM_CODEC,
+                NpcPartClientPayloadHandler::handleData);
     }
 }

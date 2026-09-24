@@ -10,5 +10,9 @@ public enum NpcProfileResultCode {
     RATE_LIMITED,
     REPLAYED,
     /** The world's profile data is from a newer mod version; see NpcProfilesSavedData. */
-    STORAGE_READ_ONLY
+    STORAGE_READ_ONLY,
+    /** A drawn part would pass the uploader's or the world's limit (ADR 018). */
+    PART_LIMIT,
+    /** A look uses a drawn part the world does not have (ADR 018). */
+    MISSING_PART
 }

@@ -12,6 +12,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientChatEvent;
+import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 
@@ -95,6 +96,7 @@ public final class PlasticMemoriesClient {
     @SubscribeEvent
     static void clearConversationOnDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         dev.lohrel.plasticmemories.network.NpcDangerInbox.clear();
+        DrawnParts.forgetAsked();
         ORCHESTRATOR.clearOnDisconnect();
     }
 }

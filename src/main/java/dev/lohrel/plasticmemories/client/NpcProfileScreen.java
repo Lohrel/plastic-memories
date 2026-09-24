@@ -219,6 +219,7 @@ public final class NpcProfileScreen extends Screen {
             case RATE_LIMITED -> "Wait before saving again.";
             case REPLAYED -> "Duplicate profile update rejected.";
             case STORAGE_READ_ONLY -> "Profiles are read-only: this world was saved by a newer Plastic Memories version.";
+            case PART_LIMIT, MISSING_PART -> "Unexpected answer for a character profile.";
         };
     }
 

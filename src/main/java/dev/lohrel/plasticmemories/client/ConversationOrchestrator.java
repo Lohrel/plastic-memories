@@ -33,6 +33,7 @@ import dev.lohrel.plasticmemories.network.DeveloperMode;
 import dev.lohrel.plasticmemories.network.DirectRequests;
 import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
+import dev.lohrel.plasticmemories.network.NpcPartUploadPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResponse;
 import dev.lohrel.plasticmemories.network.NpcProfileResultCode;
@@ -40,6 +41,9 @@ import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.PendingNpcRequests;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
+import dev.lohrel.plasticmemories.appearance.AppearancePresets;
+import dev.lohrel.plasticmemories.client.parts.DrawnParts;
+import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.FoodAvailability;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
@@ -721,7 +725,8 @@ public final class ConversationOrchestrator {
         response.whenComplete((answer, error) -> minecraft.execute(() -> {
             if (error != null || answer.result() != NpcProfileResultCode.SUCCESS) {
                 showLocal(Component.literal("[Plastic Memories] "
-                        + (error != null ? "The appearance request failed." : profileResultMessage(answer.result()))));
+                        + (error != null ? "The appearance request failed."
+                        : "Cannot open the appearance: " + appearanceResultMessage(answer.result()))));
                 return;
             }
             if (!(findEntity(minecraft, selected.npcId()) instanceof PlasticNpc npc)) {
@@ -729,24 +734,68 @@ public final class ConversationOrchestrator {
                 return;
             }
             minecraft.setScreen(new NpcAppearanceScreen(minecraft.screen, npc, answer.appearance(), answer.canEdit(),
+                    new AppearancePresets(configDirectory().resolve("appearance").resolve("presets.json")),
                     look -> saveAppearance(selected.npcId(), look)));
         }));
         return 1;
     }
 
-    /** Sends the look; the future says, for the editor's status line, how it went. */
+    /**
+     * Sends the look; the future says, for the editor's status line, how it went. Drawn parts the look
+     * uses go first, one at a time, so the server has them all when the look arrives (ADR 018).
+     */
     private CompletableFuture<String> saveAppearance(UUID npcId, NpcAppearance look) {
+        CompletableFuture<String> uploads = CompletableFuture.completedFuture(null);
+        for (String part : AppearanceParts.drawn(look)) {
+            uploads = uploads.thenCompose(failed -> failed != null
+                    ? CompletableFuture.completedFuture(failed) : uploadPart(npcId, part));
+        }
+        return uploads.thenCompose(failed -> failed != null
+                ? CompletableFuture.completedFuture(failed) : sendLook(npcId, look));
+    }
+
+    /** Null when the server has the part; otherwise what went wrong. A part not on this computer is left to the server. */
+    private CompletableFuture<String> uploadPart(UUID npcId, String part) {
+        var pixels = DrawnParts.local(part);
+        if (pixels.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        long requestId = nextRequestId.getAndIncrement();
+        CompletableFuture<String> outcome = new CompletableFuture<>();
+        PendingNpcRequests.PART_UPLOADS.expect(npcId, requestId).orTimeout(5, TimeUnit.SECONDS)
+                // On the game thread, as a timeout completes on another: the editor's status follows.
+                .whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> outcome.complete(
+                        error != null ? "Not saved: no answer from the server."
+                                : answer.result() == NpcProfileResultCode.SUCCESS ? null
+                                : "Not saved: " + appearanceResultMessage(answer.result()))));
+        PacketDistributor.sendToServer(new NpcPartUploadPayload(npcId, requestId, pixels.orElseThrow()));
+        return outcome;
+    }
+
+    private CompletableFuture<String> sendLook(UUID npcId, NpcAppearance look) {
         long requestId = nextRequestId.getAndIncrement();
         CompletableFuture<String> outcome = new CompletableFuture<>();
         PendingNpcRequests.APPEARANCES.expect(npcId, requestId).orTimeout(3, TimeUnit.SECONDS)
                 .whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> outcome.complete(
                         error != null ? "Not saved: no answer from the server."
                                 : answer.result() == NpcProfileResultCode.SUCCESS ? "Saved"
-                                : answer.result() == NpcProfileResultCode.STORAGE_READ_ONLY
-                                        ? "Not saved: this look was made by a newer Plastic Memories version."
-                                        : "Not saved: " + profileResultMessage(answer.result()))));
+                                : "Not saved: " + appearanceResultMessage(answer.result()))));
         PacketDistributor.sendToServer(new NpcAppearanceUpdatePayload(npcId, requestId, look));
         return outcome;
+    }
+
+    private static String appearanceResultMessage(NpcProfileResultCode result) {
+        return switch (result) {
+            case SUCCESS -> "saved.";
+            case INVALID_REQUEST, REPLAYED -> "the request was malformed.";
+            case INVALID_NPC -> "the NPC is no longer there.";
+            case OUT_OF_RANGE -> "the NPC is too far away.";
+            case PERMISSION_DENIED -> "only operators, the host, or whoever placed this NPC can change its look.";
+            case RATE_LIMITED -> "too fast, try again in a moment.";
+            case STORAGE_READ_ONLY -> "this look or the world's parts were made by a newer Plastic Memories version.";
+            case PART_LIMIT -> "you (or this world) have reached the limit of drawn parts.";
+            case MISSING_PART -> "a drawn part in this look is not on this computer or the server.";
+        };
     }
 
     private static Entity findEntity(Minecraft minecraft, UUID id) {
@@ -980,6 +1029,7 @@ public final class ConversationOrchestrator {
             case RATE_LIMITED -> "Wait before requesting the character profile again.";
             case REPLAYED -> "Duplicate character profile request rejected.";
             case STORAGE_READ_ONLY -> "Profiles are read-only: this world was saved by a newer Plastic Memories version.";
+            case PART_LIMIT, MISSING_PART -> "Unexpected answer for a character profile.";
         };
     }
 

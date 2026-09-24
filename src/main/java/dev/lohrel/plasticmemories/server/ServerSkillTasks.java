@@ -174,6 +174,7 @@ public final class ServerSkillTasks {
         NpcStateServerPayloadHandler.forgetPlayer(playerId);
         NpcProfileServerPayloadHandler.forgetPlayer(playerId);
         NpcAppearanceServerPayloadHandler.forgetPlayer(playerId);
+        NpcPartServerPayloadHandler.forgetPlayer(playerId);
     }
 
     @SubscribeEvent
@@ -186,5 +187,6 @@ public final class ServerSkillTasks {
         NpcStateServerPayloadHandler.reset();
         NpcProfileServerPayloadHandler.reset();
         NpcAppearanceServerPayloadHandler.reset();
+        NpcPartServerPayloadHandler.reset();
     }
 }
