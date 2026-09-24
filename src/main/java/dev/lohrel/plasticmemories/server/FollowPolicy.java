@@ -1,5 +1,7 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.skill.SkillReach;
+
 /**
  * How closely an NPC follows: near enough to feel like company, far enough not to shove the player
  * about, and a distance beyond which they have simply lost you.
@@ -14,8 +16,11 @@ final class FollowPolicy {
     private static final double TRAILING_SQUARED = 3.0 * 3.0;
     /** Past six blocks they have fallen behind, and run whatever the player is doing. */
     private static final double FALLEN_BEHIND_SQUARED = 6.0 * 6.0;
-    /** Further than this and following has failed: through a portal, teleported, or simply outrun. */
-    private static final double LOST_SQUARED = 48.0 * 48.0;
+    /**
+     * Further than this and following has failed: through a portal, teleported, or simply outrun. Well
+     * past where she can be called along from, so a follow asked from there is not lost at once.
+     */
+    private static final double LOST_SQUARED = (SkillReach.FOLLOW + 16) * (SkillReach.FOLLOW + 16);
 
     /** The pace a villager's own brain uses for an errand, near enough a player's walk. */
     static final double WALKING = 0.6;

@@ -21,7 +21,9 @@ public final class SkillOutcomes {
 
     private static String reason(SkillId skill, SkillResultCode result) {
         return switch (result) {
-            case NO_FOOD -> "there is no food, neither on you nor in any chest nearby";
+            case NO_FOOD -> skill == SkillId.EAT
+                    ? "you have nothing to eat, and the player is not holding out any food"
+                    : "there is no food, neither on you nor in any chest nearby";
             case NO_PATH -> "you cannot find a way to get there";
             case NPC_BUSY -> "you are already in the middle of something";
             case RATE_LIMITED -> "you are being asked for too much at once";

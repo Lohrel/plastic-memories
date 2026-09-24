@@ -1,19 +1,25 @@
 package dev.lohrel.plasticmemories.server;
 
+import static dev.lohrel.plasticmemories.server.GameTestWorld.column;
 import static dev.lohrel.plasticmemories.server.GameTestWorld.floor;
 import static dev.lohrel.plasticmemories.server.GameTestWorld.tree;
 import static dev.lohrel.plasticmemories.server.GameTestWorld.wallIn;
 
+import com.mojang.authlib.GameProfile;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.entity.NpcEntities;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
+import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -97,6 +103,46 @@ public final class ReachableTargetGameTests {
                 "expected NO_PATH, got " + start.failure()));
     }
 
+    /** "Cut that tree down": the one the player looks at comes first, though another is nearer her. */
+    @GameTest(template = "empty")
+    public static void choosesTheTreeThePlayerLooksAt(GameTestHelper helper) {
+        floor(helper);
+        BlockPos nearer = new BlockPos(23, 1, 20);
+        BlockPos pointedAt = new BlockPos(14, 1, 20);
+        tree(helper, nearer, 3);
+        tree(helper, pointedAt, 3);
+
+        chop(helper, player -> {
+            Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.south(2)));
+            player.moveTo(at.x, at.y, at.z);
+            player.lookAt(EntityAnchorArgument.Anchor.EYES, helper.absoluteVec(Vec3.atCenterOf(pointedAt.above())));
+        }, start -> {
+            helper.assertTrue(start.started(), "chopping did not start: " + start.failure());
+            helper.assertTrue(((ChopTask) start.task()).foot().equals(helper.absolutePos(pointedAt)),
+                    "she chose the nearer tree, not the one looked at");
+        });
+    }
+
+    /** Looking at a log wall is not pointing at a tree: she picks a real one. */
+    @GameTest(template = "empty")
+    public static void aLookedAtWallIsNoTree(GameTestHelper helper) {
+        floor(helper);
+        BlockPos tree = new BlockPos(23, 1, 20);
+        BlockPos wall = new BlockPos(14, 1, 20);
+        tree(helper, tree, 3);
+        column(helper, wall, 3, Blocks.OAK_LOG);
+
+        chop(helper, player -> {
+            Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.south(2)));
+            player.moveTo(at.x, at.y, at.z);
+            player.lookAt(EntityAnchorArgument.Anchor.EYES, helper.absoluteVec(Vec3.atCenterOf(wall.above())));
+        }, start -> {
+            helper.assertTrue(start.started(), "chopping did not start: " + start.failure());
+            helper.assertTrue(((ChopTask) start.task()).foot().equals(helper.absolutePos(tree)),
+                    "she went for the wall");
+        });
+    }
+
     @GameTest(template = "empty")
     public static void saysSoWhenThereIsNoTree(GameTestHelper helper) {
         floor(helper);
@@ -107,11 +153,18 @@ public final class ReachableTargetGameTests {
 
     /** Asks her to chop once she has landed (the pathfinder plans nothing in mid-air), then checks. */
     static void chop(GameTestHelper helper, Consumer<TaskStartResult> check) {
+        // Looking at the sky: at no tree in particular.
+        chop(helper, player -> player.setXRot(-90), check);
+    }
+
+    static void chop(GameTestHelper helper, Consumer<ServerPlayer> placePlayer, Consumer<TaskStartResult> check) {
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
-        // A fake player: never joins, so other mods' join handlers (MCA's, in development) stay out of it.
-        ServerPlayer player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        // A fake player of its own (tests run side by side); it never joins, so other mods' join
+        // handlers (MCA's, in development) stay out of it.
+        ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "chop-test"));
+        placePlayer.accept(player);
         helper.runAfterDelay(LANDING_TICKS, () -> {
-            check.accept(ChopTask.start(player, new PlasticNpcHandle(npc), 1L));
+            check.accept(ChopTask.start(player, new PlasticNpcHandle(npc), 1L, GameTestWorld.SEARCH_RANGE));
             helper.succeed();
         });
     }

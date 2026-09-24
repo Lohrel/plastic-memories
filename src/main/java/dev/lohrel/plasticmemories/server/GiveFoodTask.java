@@ -2,19 +2,14 @@ package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
-import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ItemParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -37,8 +32,6 @@ final class GiveFoodTask implements NpcTask {
     private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
     private static final double MOVEMENT_SPEED = 0.65;
     private static final int MEAL_TICKS = 20 * 8;
-    /** Crumbs and a chewing sound every so often; every tick would sound like a machine. */
-    private static final int BITE_INTERVAL_TICKS = 5;
 
     enum Purpose {
         /** Hand the player food. */
@@ -58,9 +51,8 @@ final class GiveFoodTask implements NpcTask {
     private final NpcNavigator navigator;
     private final Purpose purpose;
     private final NpcSeat seat;
-    /** What is being eaten, for the crumbs; only taken from the NPC when the meal is finished. */
-    private ItemStack meal = ItemStack.EMPTY;
-    private long mealUntil = -1;
+    /** The food is only taken from the NPC when the meal is finished. */
+    private final NpcMeal meal;
     private BlockPos openedContainerPosition;
     // These two pick the failure code when every container is used up: NO_FOOD beats NO_PATH beats NO_CONTAINER.
     private boolean reachedContainer;
@@ -86,6 +78,7 @@ final class GiveFoodTask implements NpcTask {
         this.containerProgress = containerProgress;
         this.purpose = purpose;
         this.seat = new NpcSeat(npc.entity());
+        this.meal = new NpcMeal(npc, originLevel);
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, Purpose purpose) {
@@ -149,7 +142,7 @@ final class GiveFoodTask implements NpcTask {
             finish(SkillResultCode.NO_PATH);
             return true;
         }
-        if (mealUntil >= 0) {
+        if (meal.eating()) {
             eat(gameTime);
         } else if (containerProgress == null
                 || containerProgress.phase() == ContainerSearchProgress.Phase.CARRYING) {
@@ -172,7 +165,7 @@ final class GiveFoodTask implements NpcTask {
     @Override
     public void abortQuietly() {
         if (!finished) {
-            endMeal();
+            meal.end();
             seat.stand();
             closeContainer();
             navigator.stop();
@@ -311,17 +304,8 @@ final class GiveFoodTask implements NpcTask {
             finish(SkillResultCode.NO_FOOD);
             return;
         }
-        meal = npc.inventory().getItem(slot).copyWithCount(1);
         seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
-        mealUntil = gameTime + MEAL_TICKS;
-        npc.holdItem(meal);
-        npc.gesture(NpcGesture.EAT);
-    }
-
-    private void endMeal() {
-        if (mealUntil >= 0) {
-            npc.endGesture();
-        }
+        meal.begin(npc.inventory().getItem(slot), gameTime, MEAL_TICKS);
     }
 
     private int firstMealSlot() {
@@ -336,16 +320,7 @@ final class GiveFoodTask implements NpcTask {
     /** The food is only used up once it is eaten: interrupted half way, she still has it. */
     private void eat(long gameTime) {
         navigator.waitAt(player, gameTime);
-        if (gameTime % BITE_INTERVAL_TICKS == 0) {
-            originLevel.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, meal),
-                    npc.entity().getX(), npc.entity().getEyeY() - 0.15, npc.entity().getZ(),
-                    3, 0.1, 0.05, 0.1, 0.05);
-        }
-        if (gameTime % (BITE_INTERVAL_TICKS * 2) == 0) {
-            originLevel.playSound(null, npc.entity().blockPosition(), SoundEvents.GENERIC_EAT,
-                    SoundSource.NEUTRAL, 0.5f, 0.9f + originLevel.random.nextFloat() * 0.2f);
-        }
-        if (gameTime < mealUntil) {
+        if (!meal.chew(gameTime)) {
             return;
         }
         if (FoodTransfer.takeOne(npc.inventory(), FoodTransfer.MEAL).isEmpty()) {
@@ -353,8 +328,7 @@ final class GiveFoodTask implements NpcTask {
             finish(SkillResultCode.NO_FOOD);
             return;
         }
-        originLevel.playSound(null, npc.entity().blockPosition(), SoundEvents.PLAYER_BURP,
-                SoundSource.NEUTRAL, 0.5f, 1.0f);
+        meal.burp();
         finish(SkillResultCode.SUCCESS);
     }
 
@@ -403,7 +377,7 @@ final class GiveFoodTask implements NpcTask {
     }
 
     private void finish(SkillResultCode result) {
-        endMeal();
+        meal.end();
         seat.stand();
         closeContainer();
         navigator.stop();

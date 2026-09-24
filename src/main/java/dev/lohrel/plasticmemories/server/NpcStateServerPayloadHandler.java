@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.npc.FoodAvailability;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.npc.NpcSnapshot;
 import dev.lohrel.plasticmemories.npc.NpcState;
+import dev.lohrel.plasticmemories.skill.SkillReach;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,7 +38,8 @@ public final class NpcStateServerPayloadHandler {
         Optional<NpcHandle> npc = ServerNpcs.usable(entity);
         boolean eligible = npc.isPresent()
                 && !player.isSpectator()
-                && player.distanceToSqr(entity) <= ServerNpcs.INTERACTION_RANGE_SQUARED
+                // As far as any request reaches: a follow asked from afar is decided on who she is.
+                && player.distanceToSqr(entity) <= SkillReach.LONGEST * SkillReach.LONGEST
                 && npc.orElseThrow().canAssignSkill(player);
         boolean busy = npc.isPresent() && (ServerSkillTasks.isBusy(payload.npcId())
                 || !npc.orElseThrow().availableForSkill());

@@ -10,17 +10,15 @@ import java.util.UUID;
  */
 public final class SkillRequestGate {
     private final long cooldownTicks;
-    private final double maximumDistanceSquared;
     private final Map<UUID, Long> playerCooldowns = new HashMap<>();
     private final Map<UUID, Long> npcCooldowns = new HashMap<>();
     private final Map<UUID, Long> latestRequestIds = new HashMap<>();
 
-    public SkillRequestGate(long cooldownTicks, double maximumDistance) {
-        if (cooldownTicks < 0 || maximumDistance <= 0) {
+    public SkillRequestGate(long cooldownTicks) {
+        if (cooldownTicks < 0) {
             throw new IllegalArgumentException("Invalid gate bounds");
         }
         this.cooldownTicks = cooldownTicks;
-        this.maximumDistanceSquared = maximumDistance * maximumDistance;
     }
 
     public SkillRequestDecision evaluate(
@@ -38,7 +36,8 @@ public final class SkillRequestGate {
         if (!context.validNpc()) {
             return SkillRequestDecision.INVALID_NPC;
         }
-        if (!Double.isFinite(context.distanceSquared()) || context.distanceSquared() > maximumDistanceSquared) {
+        if (!Double.isFinite(context.distanceSquared()) || !(context.reach() > 0) || !Double.isFinite(context.reach())
+                || context.distanceSquared() > context.reach() * context.reach()) {
             return SkillRequestDecision.OUT_OF_RANGE;
         }
         if (!context.interrupting()

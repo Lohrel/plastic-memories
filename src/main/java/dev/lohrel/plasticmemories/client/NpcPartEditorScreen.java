@@ -35,6 +35,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Draws one layer of an NPC's look (ADR 018) on the unfolded 64x64 skin layout, with the NPC beside it
@@ -45,6 +47,7 @@ import org.lwjgl.glfw.GLFW;
  * Save under it.
  */
 public final class NpcPartEditorScreen extends Screen {
+    private static final Logger LOGGER = LoggerFactory.getLogger(NpcPartEditorScreen.class);
     private static final int[] PALETTE = {
             0xFF000000, 0xFF7F7F7F, 0xFFC0C0C0, 0xFFFFFFFF, 0xFFECC8AA, 0xFFCDA078, 0xFFA06E4B, 0xFF64412D,
             0xFF5F3C23, 0xFFE1BE6E, 0xFF96371E, 0xFFB4465A, 0xFF466E96, 0xFF3C8C46, 0xFF6E508C, 0xFFE6C832};
@@ -125,7 +128,8 @@ public final class NpcPartEditorScreen extends Screen {
 
     /**
      * @param start the pixels to begin from, or null for a blank canvas
-     * @param startName the player's own part this drawing began as, if any: saving under it needs no confirmation
+     * @param startName the player's own part this drawing began as, if any: saving under it needs no
+     *                  confirmation, and saving under another name renames it
      * @param onSaved told the saved part's name in a look
      */
     public NpcPartEditorScreen(Screen parent, PlasticNpc npc, NpcPreview preview, NpcAppearance look, String layer,
@@ -260,11 +264,19 @@ public final class NpcPartEditorScreen extends Screen {
         if (typed != null) {
             nameBox.setValue(typed);
         }
-        int previewHalf = (previewWidth - 2) / 2;
-        addRenderableWidget(Button.builder(Component.literal("Save"), pressed -> save())
-                .bounds(previewX, saveY, previewHalf, buttonHeight).build());
+        // Under a new name, one of the player's own parts is renamed by Save, or copied by Save copy.
+        int saveWidth = (previewWidth - 4) / 3;
+        Button saveButton = addRenderableWidget(Button.builder(saveLabel(nameBox.getValue()), pressed -> save(true))
+                .bounds(previewX, saveY, saveWidth, buttonHeight).build());
+        Button copyButton = addRenderableWidget(Button.builder(Component.literal("Save copy"), pressed -> save(false))
+                .bounds(previewX + saveWidth + 2, saveY, saveWidth, buttonHeight).build());
+        copyButton.active = renames(nameBox.getValue());
+        nameBox.setResponder(typedName -> {
+            saveButton.setMessage(saveLabel(typedName));
+            copyButton.active = renames(typedName);
+        });
         addRenderableWidget(Button.builder(Component.literal("Cancel"), pressed -> onClose())
-                .bounds(previewX + previewHalf + 2, saveY, previewHalf, buttonHeight).build());
+                .bounds(previewX + 2 * (saveWidth + 2), saveY, previewWidth - 2 * (saveWidth + 2), buttonHeight).build());
 
         if (canvasImage == null) {
             canvasImage = new DynamicTexture(new NativeImage(64, 64, true));
@@ -779,7 +791,21 @@ public final class NpcPartEditorScreen extends Screen {
         writingHex = false;
     }
 
-    private void save() {
+    /**
+     * Whether the typed name is a new name for one of the player's own parts, which Save renames. Only
+     * a file named as the editor names them can be renamed: a hand-dropped "hat (1).png" is copied.
+     */
+    private boolean renames(String typedName) {
+        return startName != null && LocalParts.savedName(startName) && LocalParts.validName(typedName)
+                && !typedName.strip().equalsIgnoreCase(startName);
+    }
+
+    private Component saveLabel(String typedName) {
+        return Component.literal(renames(typedName) ? "Rename" : "Save");
+    }
+
+    /** @param rename whether a new name replaces the old file, rather than adding a copy beside it */
+    private void save(boolean rename) {
         String name = nameBox.getValue().strip();
         if (!LocalParts.validName(name)) {
             status = Component.literal("Name it first: letters, digits, spaces, - or _.");
@@ -794,11 +820,23 @@ public final class NpcPartEditorScreen extends Screen {
         }
         try {
             String id = LocalParts.save(layer, name, canvas.toRgba());
+            if (rename && renames(name)) {
+                removeOld();
+            }
             changed = false;
             onSaved.accept(id);
             minecraft.setScreen(parent);
         } catch (IOException | IllegalArgumentException failure) {
             status = Component.literal("Could not save: " + failure.getMessage());
+        }
+    }
+
+    /** The drawing is saved under its new name by now: failing to remove the old file loses nothing. */
+    private void removeOld() {
+        try {
+            LocalParts.delete(layer, startName);
+        } catch (IOException | IllegalArgumentException failure) {
+            LOGGER.warn("Plastic Memories: renamed a part, but could not remove the old file: {}", failure.getMessage());
         }
     }
 

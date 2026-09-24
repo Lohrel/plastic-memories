@@ -45,6 +45,9 @@ public final class NpcAppearanceScreen extends Screen {
     private Component status;
     /** Set when a choice changes other controls (sex sets the chest); they are rebuilt on the next tick. */
     private boolean refreshControls;
+    /** A save is on its way: its parts go first, so pressing again would only race it (and be refused). */
+    private boolean saving;
+    private Button saveButton;
 
     public NpcAppearanceScreen(Screen parent, PlasticNpc npc, NpcAppearance look, boolean canEdit,
                                AppearancePresets presets, Function<NpcAppearance, CompletableFuture<String>> save) {
@@ -126,14 +129,25 @@ public final class NpcAppearanceScreen extends Screen {
                             }
                         })))
                 .bounds(column + quarter + 2, y, quarter, 20).build());
-        Button saveButton = Button.builder(Component.literal("Save"), button -> {
-            status = Component.literal("Saving…");
-            save.apply(look).thenAccept(outcome -> status = Component.literal(outcome));
-        }).bounds(column + 2 * (quarter + 2), y, quarter, 20).build();
-        saveButton.active = canEdit;
+        saveButton = Button.builder(Component.literal("Save"), button -> save())
+                .bounds(column + 2 * (quarter + 2), y, quarter, 20).build();
+        saveButton.active = canEdit && !saving;
         addRenderableWidget(saveButton);
         addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
                 .bounds(column + 3 * (quarter + 2), y, w - 3 * (quarter + 2), 20).build());
+    }
+
+    private void save() {
+        saving = true;
+        saveButton.active = false;
+        status = Component.literal("Saving…");
+        // Answered on the game thread (ConversationOrchestrator). The field, not a local: the screen
+        // may have been rebuilt meanwhile, with a new button.
+        save.apply(look).whenComplete((outcome, failure) -> {
+            saving = false;
+            saveButton.active = canEdit;
+            status = Component.literal(failure == null ? outcome : "Not saved: something went wrong, try again.");
+        });
     }
 
     /** Every setting is shown; only a player who may change the look can use it. */

@@ -245,6 +245,12 @@ public final class ConversationOrchestrator {
         snapshot.thenCombine(profile, ProviderContext::new)
                 .thenCompose(context -> decide(context, message).thenApply(
                         decision -> new DecidedTurn(context, decision, Optional.empty())))
+                .thenApply(turn -> {
+                    if (DeveloperMode.enabled()) {
+                        tellPlayer(describeDecision(turn.decision()));
+                    }
+                    return turn;
+                })
                 // The server answers first (ADR 014): the skill is asked for now, and the reply waits
                 // for what the server did with it, so she never says she is doing something she is
                 // not. The wait is a tick or two; she is already walking while she finds the words.
@@ -391,6 +397,26 @@ public final class ConversationOrchestrator {
             tellPlayer("The decision model could not be loaded; using the built-in rules.");
             return rules;
         }
+    }
+
+    /**
+     * For developer messages: what was read and whether she goes along with it, so a turn with no
+     * skill says why (not asked, not built yet, or not willing).
+     */
+    private static String describeDecision(DecisionResult decision) {
+        SkillId skill = decision.intent().choice();
+        if (skill == SkillId.NONE) {
+            return "Read: " + read(decision.intent()) + ".";
+        }
+        String answer = !SkillId.implemented().contains(skill) ? "not built yet, so she says so"
+                : switch (decision.compliance().choice()) {
+                    case OBEY -> "she agrees";
+                    case REFUSE -> "she refuses";
+                    case DELAY -> "she puts it off";
+                    case IGNORE -> "she ignores it";
+                };
+        return String.format("Read: %s; %s (%.0f%% likely).", read(decision.intent()), answer,
+                100 * decision.compliance().probabilityOf(decision.compliance().choice()));
     }
 
     /**

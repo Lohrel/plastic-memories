@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.network.NpcProfileSnapshotPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
+import dev.lohrel.plasticmemories.skill.SkillReach;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,9 +31,11 @@ public final class NpcProfileServerPayloadHandler {
             respond(player, payload.npcId(), payload.requestId(), admission, NpcProfile.empty(), false);
             return;
         }
-        Optional<NpcHandle> npc = resolveNearbyNpc(player, payload.npcId());
+        // Read as far as any request reaches: her words for a far "follow me" still come from her card.
+        Optional<NpcHandle> npc = resolveNearbyNpc(player, payload.npcId(), SkillReach.LONGEST);
         if (npc.isEmpty()) {
-            respond(player, payload.npcId(), payload.requestId(), invalidNpcResult(player, payload.npcId()), NpcProfile.empty(), false);
+            respond(player, payload.npcId(), payload.requestId(),
+                    invalidNpcResult(player, payload.npcId(), SkillReach.LONGEST), NpcProfile.empty(), false);
             return;
         }
         NpcProfile profile = NpcProfilesSavedData.get(player.serverLevel()).getProfile(payload.npcId());
@@ -48,9 +51,10 @@ public final class NpcProfileServerPayloadHandler {
             respond(player, payload.npcId(), payload.requestId(), admission, NpcProfile.empty(), false);
             return;
         }
-        Optional<NpcHandle> npc = resolveNearbyNpc(player, payload.npcId());
+        Optional<NpcHandle> npc = resolveNearbyNpc(player, payload.npcId(), ServerNpcs.INTERACTION_RANGE);
         if (npc.isEmpty()) {
-            respond(player, payload.npcId(), payload.requestId(), invalidNpcResult(player, payload.npcId()), NpcProfile.empty(), false);
+            respond(player, payload.npcId(), payload.requestId(),
+                    invalidNpcResult(player, payload.npcId(), ServerNpcs.INTERACTION_RANGE), NpcProfile.empty(), false);
             return;
         }
         NpcProfilesSavedData data = NpcProfilesSavedData.get(player.serverLevel());
@@ -86,17 +90,17 @@ public final class NpcProfileServerPayloadHandler {
         };
     }
 
-    private static Optional<NpcHandle> resolveNearbyNpc(ServerPlayer player, UUID npcId) {
+    private static Optional<NpcHandle> resolveNearbyNpc(ServerPlayer player, UUID npcId, double range) {
         Entity entity = player.serverLevel().getEntity(npcId);
-        if (entity == null || player.distanceToSqr(entity) > ServerNpcs.INTERACTION_RANGE_SQUARED) {
+        if (entity == null || player.distanceToSqr(entity) > range * range) {
             return Optional.empty();
         }
         return ServerNpcs.usable(entity);
     }
 
-    private static NpcProfileResultCode invalidNpcResult(ServerPlayer player, UUID npcId) {
+    private static NpcProfileResultCode invalidNpcResult(ServerPlayer player, UUID npcId, double range) {
         Entity entity = player.serverLevel().getEntity(npcId);
-        return entity != null && player.distanceToSqr(entity) > ServerNpcs.INTERACTION_RANGE_SQUARED
+        return entity != null && player.distanceToSqr(entity) > range * range
                 ? NpcProfileResultCode.OUT_OF_RANGE
                 : NpcProfileResultCode.INVALID_NPC;
     }

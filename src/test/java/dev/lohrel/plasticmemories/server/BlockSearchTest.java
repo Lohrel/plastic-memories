@@ -5,8 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 
 final class BlockSearchTest {
@@ -66,5 +69,47 @@ final class BlockSearchTest {
     @Test
     void askingForNoneFindsNone() {
         assertEquals(List.of(), BlockSearch.nearest(ORIGIN, 8, 1, 1, position -> true, 0));
+    }
+
+    /**
+     * Wide searches go chunk by chunk, nearest chunk first; what a column yields may lie elsewhere (a
+     * tree's foot, below where it was seen), comes back nearest first, and is kept apart as usual.
+     */
+    @Test
+    void chunksYieldTheirColumnsNearestFirst() {
+        Map<Long, BlockPos> found = Map.of(
+                BlockPos.asLong(40, 0, 0), new BlockPos(40, 20, 0),
+                BlockPos.asLong(0, 0, -3), new BlockPos(0, 90, -3),
+                BlockPos.asLong(1, 0, -3), new BlockPos(1, 90, -3));
+
+        List<BlockPos> kept = BlockSearch.nearestByChunk(ORIGIN, 128, 3, 10,
+                (chunkX, chunkZ) -> (x, z) -> Optional.ofNullable(found.get(BlockPos.asLong(x, 0, z))));
+
+        assertEquals(List.of(new BlockPos(0, 90, -3), new BlockPos(40, 20, 0)), kept);
+    }
+
+    /** A chunk that is not there (not loaded, not running) is skipped, not loaded. */
+    @Test
+    void missingChunksAreSkipped() {
+        List<BlockPos> kept = BlockSearch.nearestByChunk(ORIGIN, 64, 1, 10,
+                (chunkX, chunkZ) -> chunkX == 2 && chunkZ == 0 ? null
+                        : (x, z) -> x == 40 && z == 5 || x == 60 && z == 5 ? Optional.of(new BlockPos(x, 64, z))
+                        : Optional.empty());
+
+        assertEquals(List.of(new BlockPos(60, 64, 5)), kept);
+    }
+
+    /** Once enough are found, chunks that can only hold farther ones are not read at all. */
+    @Test
+    void stopsOnceNothingNearerCanTurnUp() {
+        Set<Long> read = new HashSet<>();
+        List<BlockPos> kept = BlockSearch.nearestByChunk(ORIGIN, 128, 1, 1, (chunkX, chunkZ) -> {
+            read.add(ChunkPos.asLong(chunkX, chunkZ));
+            return (x, z) -> x == 1 && z == 1 ? Optional.of(new BlockPos(x, 64, z)) : Optional.empty();
+        });
+
+        assertEquals(List.of(new BlockPos(1, 64, 1)), kept);
+        assertEquals(Set.of(ChunkPos.asLong(0, 0), ChunkPos.asLong(-1, 0), ChunkPos.asLong(0, -1),
+                ChunkPos.asLong(-1, -1)), read, "read chunks beyond the first tree's distance");
     }
 }

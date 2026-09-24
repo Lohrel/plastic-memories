@@ -10,4 +10,9 @@ final class TaskDistancePolicy {
     static boolean withinTaskRange(double distanceSquared) {
         return distanceSquared <= MAXIMUM_DISTANCE_SQUARED;
     }
+
+    /** For a task that takes her farther away than that, such as fetching wood. */
+    static boolean within(double distanceSquared, double range) {
+        return distanceSquared <= range * range;
+    }
 }

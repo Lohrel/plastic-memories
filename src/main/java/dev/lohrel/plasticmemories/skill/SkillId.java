@@ -94,9 +94,10 @@ public enum SkillId {
             "have dinner with me", "join me for dinner"), 0.2, -20,
             "sit down and eat a meal together with the player"),
 
-    // Recognised but not built yet (ADR 014): offered to the model with their group, so a request for
-    // one is read for what it is and answered in character as not yet possible, never mistaken for
-    // another skill. No triggers: the rules engine never picks them. Appended: sent by ordinal.
+    // Added with the catalogue (ADR 014), appended because results are sent by ordinal. Those not built
+    // yet are offered to the model with their group, so a request for one is read for what it is and
+    // answered in character as not yet possible, never mistaken for another skill. No triggers: only
+    // the model picks them. EAT has been built since.
     EAT(Set.of(), 0.1, -100, "eat something herself"),
     FETCH_ITEM(Set.of(), 0.3, 0, "bring the player a particular item from a chest or storage"),
     STORE_ITEM(Set.of(), 0.3, 0, "put items away in a chest"),
@@ -168,7 +169,7 @@ public enum SkillId {
     public static List<SkillId> implemented() {
         return List.of(COOK, GIVE_FOOD, CHOP, FISH, FOLLOW, WAIT, STOP, FACE_PLAYER,
                 WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD, BATH,
-                LOOK_THERE, WATCH_SKY, PET_ANIMAL, SHOW_ME, SHARE_MEAL);
+                LOOK_THERE, WATCH_SKY, PET_ANIMAL, SHOW_ME, SHARE_MEAL, EAT);
     }
 
     /**

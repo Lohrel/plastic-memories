@@ -23,7 +23,7 @@ These are multi-stage tasks: walk somewhere, do something for a while, come back
 | --- | --- | --- | --- | --- | --- |
 | `COOK` | cook raw food at a furnace and bring the cooked meal to the player | cook, roast, grill, prepare a meal | 0.7 | raw food, fuel and a furnace in reach | **implemented** |
 | `GIVE_FOOD` | give the player food, fetching it from a nearby chest if they carry none | bring food, something to eat, hand me food | 0.4 | food in reach or a nearby container | **implemented** |
-| `CHOP` | cut down trees, gather wood or logs | wood, log, timber, chop, axe, firewood | 0.6 | a tree nearby whose logs the player could break | **implemented** |
+| `CHOP` | cut down trees, gather wood or logs | wood, log, timber, chop, axe, firewood | 0.6 | a tree within 128 blocks of her whose logs the player could break: the one the player looks at (trunk or crown) first, else the nearest she can walk to (block by block within 16 blocks, beyond that trees standing in the open, at most 32 blocks up or down); fells it whole and brings the wood back | **implemented** |
 | `HARVEST` | farm: harvest crops, wheat, or replant a field | harvest, crop, wheat, farm, field | 0.6 | a hoe, a farm nearby | planned |
 | `FISH` | catch fish at a river or lake | fish, fishing, river, lake, rod | 0.5 | open water nearby | **implemented** |
 | `HUNT` | hunt animals for meat | hunt, meat, boar, deer, game | 0.8 | a weapon | planned |
@@ -35,9 +35,9 @@ Cheap, immediate, and the ones players use most. No pathing beyond following, no
 
 | Skill | Criteria text | Trigger words | Effort | Needs | Status |
 | --- | --- | --- | --- | --- | --- |
-| `FOLLOW` | come along with the player, follow them | follow, come, with me, lead | 0.2 | nothing; keeps the player's pace (sneak, walk, sprint) and runs past six blocks behind; ends when the player asks for anything else | **implemented** |
-| `WAIT` | go and wait in a spot, here or over there, and stay until told otherwise | wait, stay, here | 0.1 | nothing; goes to the block the player is looking at (or stays put when the player looks at the NPC or the sky) and waits there, watching the player, until asked for anything else or 20 minutes pass | **implemented** |
-| `STOP` | stop whatever you are doing right now | stop it, stop following, never mind | 0.0 | nothing; ends this player's task where the NPC stands | **implemented** |
+| `FOLLOW` | come along with the player, follow them | follow, come, with me, lead | 0.2 | nothing; can be asked from up to 64 blocks away; keeps the player's pace (sneak, walk, sprint) and runs past six blocks behind; lost past 80 blocks; ends when the player asks for anything else | **implemented** |
+| `WAIT` | go and wait in a spot, here or over there, and stay until told otherwise | wait, stay, here | 0.1 | nothing; goes to the block the player is looking at (or stays put when the player looks at the NPC or the sky) and waits there, watching the player, until asked for anything else or 20 minutes pass; can be asked from up to 64 blocks away | **implemented** |
+| `STOP` | stop whatever you are doing right now | stop it, stop following, never mind | 0.0 | nothing; ends this player's task where the NPC stands; can be asked from up to 64 blocks away | **implemented** |
 | `FACE_PLAYER` | turn to face the player, pay attention | look, face, listen, attention | 0.0 | nothing; an idle NPC comes to a block away and watches the player for 10 s, a busy one only turns | **implemented** |
 | `BATH` | take a bath in nearby water, bathe, wash | bath, bathe, wash | 0.3 | shallow water (one block deep, floor below, air above) within 16 blocks; sits in it for 60 s | **implemented** |
 | `LOOK_THERE` | look at what the player is pointing at | look at that, look over there, check that out | 0.0 | nothing; an idle NPC stops and looks for 6 s, a busy one only turns its head; the dialogue is told what is under the crosshair | **implemented** |
@@ -66,6 +66,7 @@ Two extra gates apply here:
 | `SHOW_MOOD` | say plainly how they feel right now | how are you, mood, feeling | 0.0 | none | **implemented** |
 | `PET_ANIMAL` | pet or stroke an animal, a dog, a cat | pet the, pet my, stroke the | 0.1 | an animal within 16 blocks: the one the player looks at, else their own pet, else the nearest; 6 s, hearts, the animal holds still | **implemented** |
 | `SHARE_MEAL` | sit down and eat a meal together with the player | eat together, eat with me, share a meal | 0.2 | plain food (no effects) carried or in a nearby container the player may open; sits by the player and eats one item over 8 s; the item is only used up if the meal is finished | **implemented** |
+| `EAT` | eat something herself | (model only) | 0.1 | plain food held out in the player's main hand (walks over to take it), else her own; eats one over 4 s, only used up if the meal is finished (and not at all from a creative player's hand); never searches containers | **implemented** |
 
 `PUNCH_PLAYER` is the one with teeth, so it is deliberately narrow: it can only ever target the player who asked for it, it applies knockback rather than damage, and it obeys the server's own combat rules. It cannot be pointed at anyone else.
 
@@ -75,6 +76,13 @@ Two extra gates apply here:
 | --- | --- | --- | --- | --- | --- |
 | `GIVE_ITEM` | give the player something they are carrying | give, hand me, pass, share | 0.3 | the item, and space in the player's inventory | planned |
 | `TRADE` | buy or sell goods, barter, do business | trade, buy, sell, barter, deal | 0.3 | a profession that trades | planned |
+
+## Reach
+
+A skill is asked of an NPC from within 32 blocks. `FOLLOW` reaches 64, since "follow me" is called to
+someone left behind, and so do `STOP` and `WAIT`, so whatever is started from afar can be ended from as
+far (`SkillReach`). How far a task then takes her is the task's own: `CHOP` goes up to 128 blocks for a
+tree, planning its paths that far only while it runs (`FarWalking`).
 
 ## Not skills
 
@@ -89,4 +97,4 @@ Deliberately absent, because the model must never produce them:
 
 `CHOP` and `HARVEST` first: they exercise the same shape as `COOK` (go somewhere, work, come back) and give the decision engine real requests to classify. `FOLLOW` and `WAIT` next, as they are cheap and used constantly. The social group after that, as one batch, since they share an implementation.
 
-`STOP`, `BATH`, `LOOK_THERE`, `SHOW_ME`, `WATCH_SKY`, `PET_ANIMAL` and `SHARE_MEAL` have seed phrasings from v9 of the skill model on, but no real play lines yet, so expect them to be recognised less reliably than the older skills until playtests add some. `/plasticmemories do <skill>` runs any skill directly for testing.
+`STOP`, `BATH`, `LOOK_THERE`, `SHOW_ME`, `WATCH_SKY`, `PET_ANIMAL`, `SHARE_MEAL` and `EAT` have seed phrasings from v9 of the skill model on, but no real play lines yet, so expect them to be recognised less reliably than the older skills until playtests add some. `/plasticmemories do <skill>` runs any skill directly for testing.

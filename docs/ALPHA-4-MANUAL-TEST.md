@@ -142,7 +142,8 @@ Expected: the first request starts; the second is rejected as busy or rate-limit
 
 ### Out of range
 
-Select the NPC while nearby, walk more than 32 blocks away, then run the command.
+Select the NPC while nearby, walk more than 32 blocks away, then run the command. (Follow, wait and stop
+reach 64 blocks; use one of the others here.)
 
 Expected: the server rejects the request as too far away. No inventory changes.
 

@@ -85,6 +85,23 @@ public final class LocalParts {
         return DrawnParts.remember(rgba);
     }
 
+    /**
+     * Removes the part's file, as when it is renamed; looks wearing it keep it (they name it by its
+     * pixels). Only a name as saved: "hat " is not "hat", and must never delete it.
+     */
+    public static void delete(String layer, String name) throws IOException {
+        requireLayer(layer);
+        if (!savedName(name)) {
+            throw new IllegalArgumentException("Not a part name: " + name);
+        }
+        Files.deleteIfExists(folder(layer).resolve(name + ".png"));
+    }
+
+    /** A name exactly as save() writes it: valid, and nothing to strip. */
+    public static boolean savedName(String name) {
+        return validName(name) && name.equals(name.strip());
+    }
+
     public static boolean validName(String name) {
         return name != null && NAME.matcher(name.strip()).matches();
     }

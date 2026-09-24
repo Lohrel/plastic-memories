@@ -94,10 +94,10 @@ final class HybridDecisionEngineTest {
     @Test
     void builtSkillsMustBeRunnable() {
         Skills skills = new Skills();
-        new HybridDecisionEngine(answers(Map.of("WORK", 0.9)), answers(Map.of("FOOD", 0.9)), skills)
-                .decide(new DecisionRequest(FRIEND, "anything", List.of(SkillId.GIVE_FOOD))).join();
+        new HybridDecisionEngine(answers(Map.of("COMPANY", 0.9)), answers(Map.of("RESTING", 0.9)), skills)
+                .decide(new DecisionRequest(FRIEND, "anything", List.of(SkillId.SIT))).join();
 
-        assertEquals(List.of(SkillId.GIVE_FOOD, SkillId.EAT), skills.offered);
+        assertEquals(List.of(SkillId.SIT, SkillId.SLEEP), skills.offered);
     }
 
     /** A stage that fails must not cost the player an answer: the skill model decides alone. */

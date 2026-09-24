@@ -68,7 +68,11 @@ thread. Private dialogue stays on the client. Pathfinding never digs or builds t
    256 logs, joined to wood that is not its own (below its foot, beyond 8 blocks, at ground level
    beyond its trunk, or standing on the ground away from it: a building), or if any of its blocks is
    off limits to the asking player. In dense same-species groves this leaves more trees standing
-   than FallingTree would fell; safe over sorry.*
+   than FallingTree would fell; safe over sorry.* *She looks for a tree up to 128 blocks around her
+   (the one the player looks at first; block by block within 16 blocks, beyond that trees standing in
+   the open, chunk by chunk and only in chunks already running), with a longer path reach for that
+   task alone. FOLLOW, WAIT and STOP can be asked from 64 blocks, other skills from 32. EAT: she eats
+   what the player holds out, else her own food, never from a chest.*
 2. Task phases on the server, and her speaking up when a running task fails.
 3. The player-like inventory and its screen; then real tools and durability.
 4. The home and area item, shared homes, chests only at home.

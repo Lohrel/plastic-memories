@@ -13,6 +13,8 @@ final class GameTestWorld {
     static final int SIZE = 40;
     /** Where the NPC stands: the middle, so her 16-block search stays inside the test's own floor. */
     static final BlockPos NPC = new BlockPos(20, 1, 20);
+    /** How far she looks for things in a test: within its own floor, never into the next test's. */
+    static final int SEARCH_RANGE = 16;
 
     private GameTestWorld() {
     }

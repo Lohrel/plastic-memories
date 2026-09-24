@@ -4,12 +4,14 @@ import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import dev.lohrel.plasticmemories.skill.SkillReach;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,7 +32,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * and wood that does not stand alone as one tree (TreeShape) is never felled.
  */
 final class ChopTask implements NpcTask {
-    private static final int MAX_DURATION_TICKS = 20 * 150;
+    /** Time to walk to a tree 128 blocks off, fell it and walk back. */
+    private static final int MAX_DURATION_TICKS = 20 * 300;
+    /** She may go as far as she looks for a tree, from a player within earshot. */
+    private static final double TASK_RANGE = NearbyTreeLocator.RANGE + SkillReach.USUAL;
     /** Chopping takes two seconds, and a third of a second more per log: a birch is quick, a giant slow. */
     private static final int BASE_CHOP_TICKS = 40;
     private static final int CHOP_TICKS_PER_LOG = 6;
@@ -58,6 +63,8 @@ final class ChopTask implements NpcTask {
     /** When the tree comes down; zero until she is at it. */
     private long fellsAt;
     private boolean delivering;
+    /** Whether she has the long reach a far tree needs (FarWalking); taken on the first tick. */
+    private boolean walkingFar;
     private boolean finished;
 
     private ChopTask(ServerPlayer player, NpcHandle npc, long requestId, TreeShape.Tree tree) {
@@ -71,14 +78,30 @@ final class ChopTask implements NpcTask {
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
+        return start(player, npc, requestId, NearbyTreeLocator.RANGE);
+    }
+
+    /** @param range how far she looks for a tree; less in game tests, to keep neighbouring tests' trees out */
+    static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, int range) {
         ServerLevel level = player.serverLevel();
-        // Only what can be felled whole is a candidate: a giant or a tree built into a cabin stays standing.
-        Map<BlockPos, TreeShape.Tree> trees = NearbyTreeLocator.trees(level, npc.entity()).stream()
-                .flatMap(foot -> TreeShape.of(level, foot).stream())
-                .collect(Collectors.toMap(TreeShape.Tree::foot, Function.identity(), (one, other) -> one,
-                        LinkedHashMap::new));
-        return ReachableTargets.startAtReachable(npc.entity(), List.copyOf(trees.keySet()), CUTTING,
-                foot -> new ChopTask(player, npc, requestId, trees.get(foot)));
+        // Only while the candidates are checked: the task takes it again once it runs, after any task
+        // it replaces has let go of it.
+        FarWalking.begin(npc.entity(), TASK_RANGE);
+        try {
+            // The tree the player is looking at first ("cut that one down"), then the nearest.
+            Stream<BlockPos> feet = Stream.concat(
+                    NearbyTreeLocator.lookedAt(level, player, npc.entity(), range).stream(),
+                    NearbyTreeLocator.trees(level, npc.entity(), range).stream());
+            // Only what can be felled whole is a candidate: a giant or a tree built into a cabin stays standing.
+            Map<BlockPos, TreeShape.Tree> trees = feet
+                    .flatMap(foot -> TreeShape.of(level, foot).stream())
+                    .collect(Collectors.toMap(TreeShape.Tree::foot, Function.identity(), (one, other) -> one,
+                            LinkedHashMap::new));
+            return ReachableTargets.startAtReachable(npc.entity(), List.copyOf(trees.keySet()), CUTTING,
+                    foot -> new ChopTask(player, npc, requestId, trees.get(foot)));
+        } finally {
+            FarWalking.end(npc.entity());
+        }
     }
 
     /** The foot of the tree she chose. */
@@ -94,6 +117,10 @@ final class ChopTask implements NpcTask {
         if (!isStillValid()) {
             finish(SkillResultCode.INTERRUPTED);
             return true;
+        }
+        if (!walkingFar) {
+            walkingFar = true;
+            FarWalking.begin(npc.entity(), TASK_RANGE);
         }
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
@@ -186,7 +213,7 @@ final class ChopTask implements NpcTask {
                 && npc.entity().isAlive()
                 && !npc.entity().isRemoved()
                 && TaskLevelPolicy.remainsInOrigin(originLevel, player.serverLevel(), npc.entity().level())
-                && TaskDistancePolicy.withinTaskRange(npc.entity().distanceToSqr(player));
+                && TaskDistancePolicy.within(npc.entity().distanceToSqr(player), TASK_RANGE);
     }
 
     @Override
@@ -206,12 +233,14 @@ final class ChopTask implements NpcTask {
     public void abortQuietly() {
         if (!finished) {
             navigator.stop();
+            FarWalking.end(npc.entity());
             finished = true;
         }
     }
 
     private void finish(SkillResultCode result) {
         navigator.stop();
+        FarWalking.end(npc.entity());
         finished = true;
         PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, SkillId.CHOP, result));
     }

@@ -55,7 +55,7 @@ final class ReachableTargets {
                 .orElse(TaskStartResult.failed(SkillResultCode.NO_PATH));
     }
 
-    /** The first of the candidates (nearest first) that passes, trying at most {@code maxChecks}. */
+    /** The first of the candidates, in the order given, that passes, trying at most {@code maxChecks}. */
     static <T> Optional<T> first(List<T> byDistance, int maxChecks, Predicate<T> reachable) {
         return byDistance.stream().limit(maxChecks).filter(reachable).findFirst();
     }

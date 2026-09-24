@@ -17,10 +17,14 @@ final class FollowPolicyTest {
         assertFalse(FollowPolicy.shouldCatchUp(square(1.5), true), "close enough now, stop");
     }
 
+    /**
+     * Lost only well past where she can be called from (64): a follow asked from 62 blocks away, the
+     * player still walking off, is not lost a moment later.
+     */
     @Test
     void farEnoughAwayCountsAsLost() {
-        assertFalse(FollowPolicy.lost(square(40.0)));
-        assertTrue(FollowPolicy.lost(square(60.0)));
+        assertFalse(FollowPolicy.lost(square(70.0)));
+        assertTrue(FollowPolicy.lost(square(81.0)));
     }
 
     @Test

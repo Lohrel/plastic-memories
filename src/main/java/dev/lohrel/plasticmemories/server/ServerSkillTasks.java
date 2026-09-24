@@ -118,6 +118,7 @@ public final class ServerSkillTasks {
             case COOK -> CookTask.start(player, npc, requestId);
             case GIVE_FOOD -> GiveFoodTask.start(player, npc, requestId, GiveFoodTask.Purpose.DELIVER);
             case SHARE_MEAL -> GiveFoodTask.start(player, npc, requestId, GiveFoodTask.Purpose.SHARE);
+            case EAT -> EatTask.start(player, npc, requestId);
             case LOOK_THERE -> TaskStartResult.started(LookTask.start(player, npc, requestId));
             case PET_ANIMAL -> PetTask.start(player, npc, requestId);
             case SHOW_ME -> Place.parse(detail.isEmpty() ? Place.SQUARE.name() : detail)

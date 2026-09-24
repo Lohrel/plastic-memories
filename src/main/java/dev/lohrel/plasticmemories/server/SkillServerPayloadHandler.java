@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.Place;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import dev.lohrel.plasticmemories.skill.SkillReach;
 import dev.lohrel.plasticmemories.skill.SkillRequestContext;
 import dev.lohrel.plasticmemories.skill.SkillRequestDecision;
 import dev.lohrel.plasticmemories.skill.SkillRequestGate;
@@ -18,7 +19,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Server side of a skill request: validates everything, then starts the task. */
 public final class SkillServerPayloadHandler {
-    private static final SkillRequestGate REQUEST_GATE = new SkillRequestGate(40, ServerNpcs.INTERACTION_RANGE);
+    private static final SkillRequestGate REQUEST_GATE = new SkillRequestGate(40);
     // Flood guard only: the gate above does replay and cooldown checks with its own result codes.
     private static final PlayerRequestLimiter FLOOD_GUARD = new PlayerRequestLimiter(1);
 
@@ -75,7 +76,8 @@ public final class SkillServerPayloadHandler {
                 entity == null ? Double.POSITIVE_INFINITY : player.distanceToSqr(entity),
                 // Keeping someone company is not being busy: any request from them ends it and takes over.
                 skill.allowedWhileBusy() || ServerSkillTasks.yieldsFor(payload.npcId(), player.getUUID()),
-                skill == SkillId.STOP);
+                skill == SkillId.STOP,
+                SkillReach.of(skill));
         SkillRequestDecision decision = REQUEST_GATE.evaluate(
                 player.getUUID(),
                 payload.npcId(),

@@ -175,8 +175,28 @@ public final class TreeFellingGameTests {
         crown(helper, TREE.offset(2, 5, 0));
 
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), GameTestWorld.NPC);
-        helper.assertTrue(NearbyTreeLocator.trees(helper.getLevel(), npc).equals(List.of(helper.absolutePos(TREE))),
+        helper.assertTrue(NearbyTreeLocator.trees(helper.getLevel(), npc, GameTestWorld.SEARCH_RANGE)
+                        .equals(List.of(helper.absolutePos(TREE))),
                 "a branch was taken for the foot of a tree");
+        helper.succeed();
+    }
+
+    /**
+     * Beyond the few blocks around her that are searched block by block, trees are found from the
+     * surface: one 18 blocks off on a rise far above her is found, and its foot, not its top.
+     */
+    @GameTest(template = "empty")
+    public static void aFarTreeOnHighGroundIsFound(GameTestHelper helper) {
+        floor(helper);
+        BlockPos pillar = new BlockPos(38, 1, 20);
+        column(helper, pillar, 8, Blocks.STONE);
+        BlockPos foot = pillar.above(8);
+        tree(helper, foot, 4);
+
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), GameTestWorld.NPC);
+        // 18: past the near box, still short of the next test's floor.
+        helper.assertTrue(NearbyTreeLocator.trees(helper.getLevel(), npc, 18).contains(helper.absolutePos(foot)),
+                "the far tree was not found, or not by its foot");
         helper.succeed();
     }
 

@@ -8,6 +8,7 @@ import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.PartPixels;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 final class NpcPartServerPayloadHandlerTest {
@@ -36,5 +37,21 @@ final class NpcPartServerPayloadHandlerTest {
         assertEquals(Optional.of(missing), NpcAppearanceServerPayloadHandler.firstMissing(look, Set.of(stored)::contains));
         assertTrue(NpcAppearanceServerPayloadHandler.firstMissing(NpcAppearance.DEFAULT.withSkin("tan"), id -> false)
                 .isEmpty());
+    }
+
+    /**
+     * A look's parts are uploaded one after another, each as soon as the last is answered: on a
+     * single-player world that is well within one tick, so all four must get in. A fifth waits.
+     */
+    @Test
+    void allOfALooksPartsMayArriveInOneTick() {
+        NpcPartServerPayloadHandler.reset();
+        UUID player = UUID.randomUUID();
+        for (long id = 1; id <= 4; id++) {
+            assertEquals(NpcProfileResultCode.SUCCESS, NpcPartServerPayloadHandler.admitUpload(player, id, 100));
+        }
+        assertEquals(NpcProfileResultCode.RATE_LIMITED, NpcPartServerPayloadHandler.admitUpload(player, 5, 100));
+        assertEquals(NpcProfileResultCode.SUCCESS, NpcPartServerPayloadHandler.admitUpload(player, 6, 101));
+        assertEquals(NpcProfileResultCode.REPLAYED, NpcPartServerPayloadHandler.admitUpload(player, 6, 102));
     }
 }

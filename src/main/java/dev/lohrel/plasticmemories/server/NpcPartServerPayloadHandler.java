@@ -17,8 +17,13 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * player who asks for it by name. The pixels are only ever bytes here, never decoded as an image.
  */
 public final class NpcPartServerPayloadHandler {
-    /** One upload per tick: a look has at most four parts, and each waits for the one before. */
-    static final PlayerRequestLimiter UPLOADS = new PlayerRequestLimiter(1);
+    /** Refuses a replayed upload; the pace is FetchBudget's, below. */
+    static final PlayerRequestLimiter UPLOAD_IDS = new PlayerRequestLimiter(0);
+    /**
+     * A look's parts (four at most) go one after another, each as soon as the last is answered, which
+     * on a single-player world is well within one tick: all of them get in, a flood does not.
+     */
+    static final FetchBudget UPLOADS = new FetchBudget(4);
     /** A few fetches per tick per player (clients send one per tick); 16 KB each. */
     static final FetchBudget FETCHES = new FetchBudget(4);
 
@@ -33,12 +38,8 @@ public final class NpcPartServerPayloadHandler {
             respond(player, payload, NpcProfileResultCode.INVALID_REQUEST, "");
             return;
         }
-        NpcProfileResultCode admission = switch (UPLOADS.admit(player.getUUID(), payload.requestId(),
-                player.serverLevel().getGameTime())) {
-            case ACCEPTED -> NpcProfileResultCode.SUCCESS;
-            case REPLAYED -> NpcProfileResultCode.REPLAYED;
-            case RATE_LIMITED -> NpcProfileResultCode.RATE_LIMITED;
-        };
+        NpcProfileResultCode admission = admitUpload(player.getUUID(), payload.requestId(),
+                player.serverLevel().getGameTime());
         if (admission != NpcProfileResultCode.SUCCESS) {
             respond(player, payload, admission, "");
             return;
@@ -65,6 +66,13 @@ public final class NpcPartServerPayloadHandler {
         respond(player, payload, codeFor(stored.result()), stored.id());
     }
 
+    static NpcProfileResultCode admitUpload(UUID playerId, long requestId, long gameTick) {
+        if (UPLOAD_IDS.admit(playerId, requestId, gameTick) == PlayerRequestLimiter.Admission.REPLAYED) {
+            return NpcProfileResultCode.REPLAYED;
+        }
+        return UPLOADS.allow(playerId, gameTick) ? NpcProfileResultCode.SUCCESS : NpcProfileResultCode.RATE_LIMITED;
+    }
+
     public static void handleRequest(NpcPartRequestPayload payload, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)
                 || !PartPixels.isDrawnId(payload.id())
@@ -85,11 +93,13 @@ public final class NpcPartServerPayloadHandler {
     }
 
     static void forgetPlayer(UUID playerId) {
+        UPLOAD_IDS.forget(playerId);
         UPLOADS.forget(playerId);
         FETCHES.forget(playerId);
     }
 
     static void reset() {
+        UPLOAD_IDS.clear();
         UPLOADS.clear();
         FETCHES.clear();
     }

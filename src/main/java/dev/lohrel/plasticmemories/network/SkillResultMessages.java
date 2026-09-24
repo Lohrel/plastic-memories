@@ -11,7 +11,9 @@ final class SkillResultMessages {
         return "[Plastic Memories] " + switch (result) {
             case STARTED -> started(skill);
             case SUCCESS -> success(skill);
-            case NO_FOOD -> "No food: neither the NPC nor any container nearby has any.";
+            case NO_FOOD -> skill == SkillId.EAT
+                    ? "No food: the NPC has none, and you are not holding any out."
+                    : "No food: neither the NPC nor any container nearby has any.";
             case NO_PATH -> "The NPC could not get there.";
             case NPC_BUSY -> "The NPC is busy.";
             case RATE_LIMITED -> "Wait before asking for another task.";
@@ -51,6 +53,7 @@ final class SkillResultMessages {
             case PET_ANIMAL -> "The NPC goes over to the animal.";
             case SHOW_ME -> "The NPC leads the way.";
             case SHARE_MEAL -> "The NPC goes to get something to eat.";
+            case EAT -> "The NPC has a bite to eat.";
             case HUG, KISS, WAVE, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD, FACE_PLAYER -> "The NPC turns to you.";
             case CHOP -> "The NPC goes to cut wood.";
             case FISH -> "The NPC goes to fish.";
@@ -71,7 +74,7 @@ final class SkillResultMessages {
             case WATCH_SKY -> "The NPC gets up again.";
             case PET_ANIMAL -> "The NPC gives the animal a last pat.";
             case SHOW_ME -> "Here it is.";
-            case SHARE_MEAL -> "The NPC finishes eating.";
+            case SHARE_MEAL, EAT -> "The NPC finishes eating.";
             case FACE_PLAYER -> "The NPC is paying attention.";
             case WAVE -> "The NPC waves at you.";
             case HUG -> "The NPC hugs you.";

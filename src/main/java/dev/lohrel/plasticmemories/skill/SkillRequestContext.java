@@ -6,6 +6,7 @@ package dev.lohrel.plasticmemories.skill;
  *                     company). Answered while the NPC is busy or on its own cooldown.
  * @param urgent       "stop": answered even inside the player's own cooldown, because a stop
  *                     that is refused is a trap.
+ * @param reach        how far away, in blocks, the player may be for this request (SkillReach)
  */
 public record SkillRequestContext(
         boolean supportedNpc,
@@ -13,5 +14,6 @@ public record SkillRequestContext(
         boolean busy,
         double distanceSquared,
         boolean interrupting,
-        boolean urgent) {
+        boolean urgent,
+        double reach) {
 }
