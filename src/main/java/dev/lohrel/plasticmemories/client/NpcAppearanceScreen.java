@@ -106,22 +106,34 @@ public final class NpcAppearanceScreen extends Screen {
         control(new Slider(column + w / 2 + 2, y, w / 2 - 2, "Size", look.chestSize(), NpcAppearance.MIN_CHEST,
                 NpcAppearance.MAX_CHEST, value -> change(with(look, Field.CHEST_SIZE, value))));
         y += 30;
-        int third = (w - 4) / 3;
+        int quarter = (w - 6) / 4;
         addRenderableWidget(Button.builder(Component.literal("Presets"), button -> minecraft.setScreen(
                         new NpcPresetsScreen(this, presets, look, chosen -> {
                             if (canEdit) {
                                 change(chosen);
                             }
                         })))
-                .bounds(column, y, third, 20).build());
+                .bounds(column, y, quarter, 20).build());
+        // Importing saves parts and a preset on this computer; the look reaches the NPC only on Save.
+        addRenderableWidget(Button.builder(Component.literal("Import"), button -> minecraft.setScreen(
+                        new NpcSkinImportScreen(this, npc, preview, look, presets, imported -> {
+                            ownPartsStale = true;
+                            if (canEdit) {
+                                change(imported);
+                            } else {
+                                status = Component.literal("Imported as parts and a preset; only someone who may "
+                                        + "dress this NPC can put them on it.");
+                            }
+                        })))
+                .bounds(column + quarter + 2, y, quarter, 20).build());
         Button saveButton = Button.builder(Component.literal("Save"), button -> {
             status = Component.literal("Saving…");
             save.apply(look).thenAccept(outcome -> status = Component.literal(outcome));
-        }).bounds(column + third + 2, y, third, 20).build();
+        }).bounds(column + 2 * (quarter + 2), y, quarter, 20).build();
         saveButton.active = canEdit;
         addRenderableWidget(saveButton);
         addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
-                .bounds(column + 2 * (third + 2), y, w - 2 * (third + 2), 20).build());
+                .bounds(column + 3 * (quarter + 2), y, w - 3 * (quarter + 2), 20).build());
     }
 
     /** Every setting is shown; only a player who may change the look can use it. */

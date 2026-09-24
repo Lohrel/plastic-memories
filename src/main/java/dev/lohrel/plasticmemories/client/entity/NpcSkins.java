@@ -83,9 +83,7 @@ public final class NpcSkins {
                 }
             }
             if (slimArms) {
-                for (int[] area : SkinLayout.armAreas()) {
-                    narrowArm(stacked, area[0], area[1]);
-                }
+                SkinLayout.narrowArms(view(stacked));
             }
         } catch (IOException failure) {
             stacked.close();
@@ -165,9 +163,7 @@ public final class NpcSkins {
             }
         }
         if (slimArms) {
-            for (int[] area : SkinLayout.armAreas()) {
-                narrowArm(stacked, area[0], area[1]);
-            }
+            SkinLayout.narrowArms(view(stacked));
         }
         return stacked;
     }
@@ -204,28 +200,6 @@ public final class NpcSkins {
         List<String> longer = new ArrayList<>(list);
         longer.add(extra);
         return longer;
-    }
-
-    /**
-     * Re-lays one arm box from the wide layout (4 wide) to the slim one (3 wide): the front, back, top
-     * and bottom each keep three of their four columns, dropping the one beside the box's "left" side
-     * face, and move to where the slim model reads them. The sides, 4 deep either way, only move.
-     */
-    static void narrowArm(NativeImage image, int u, int v) {
-        int[][] wide = new int[16][16];
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                wide[y][x] = image.getPixelRGBA(u + x, v + y);
-                image.setPixelRGBA(u + x, v + y, 0);
-            }
-        }
-        for (int[] move : SkinLayout.slimMoves()) {
-            for (int y = move[3]; y < move[3] + move[4]; y++) {
-                for (int x = 0; x < move[2]; x++) {
-                    image.setPixelRGBA(u + move[1] + x, v + y, wide[y][move[0] + x]);
-                }
-            }
-        }
     }
 
     /** After a resource reload: parts may have changed or appeared, so every look is built again. */

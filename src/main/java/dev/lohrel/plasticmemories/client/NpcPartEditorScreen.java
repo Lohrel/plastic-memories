@@ -388,15 +388,18 @@ public final class NpcPartEditorScreen extends Screen {
     private void drawCanvas(GuiGraphics graphics, int mouseX, int mouseY) {
         int size = 64 * zoom;
         graphics.fill(canvasX - 1, canvasY - 1, canvasX + size + 1, canvasY + size + 1, 0xFF101010);
-        // A checkerboard under the faces shows what is clear; the corners the game never reads stay dark.
-        for (SkinLayout.Face face : SkinLayout.FACES) {
-            for (int ty = face.y(); ty < face.y() + face.height(); ty++) {
-                for (int tx = face.x(); tx < face.x() + face.width(); tx++) {
-                    int shade = ((tx >> 1) + (ty >> 1)) % 2 == 0 ? 0xFF9A9A9A : 0xFF7E7E7E;
-                    fillTexel(graphics, tx, ty, shade);
+        // A checkerboard under the faces shows what is clear; the corners the game never reads stay
+        // dark. Batched: thousands of small fills, one draw instead of one each.
+        graphics.drawManaged(() -> {
+            for (SkinLayout.Face face : SkinLayout.FACES) {
+                for (int ty = face.y(); ty < face.y() + face.height(); ty++) {
+                    for (int tx = face.x(); tx < face.x() + face.width(); tx++) {
+                        int shade = ((tx >> 1) + (ty >> 1)) % 2 == 0 ? 0xFF9A9A9A : 0xFF7E7E7E;
+                        fillTexel(graphics, tx, ty, shade);
+                    }
                 }
             }
-        }
+        });
         RenderSystem.enableBlend();
         graphics.setColor(1.0f, 1.0f, 1.0f, 0.35f);
         graphics.blit(onionTexture, canvasX, canvasY, size, size, 0, 0, 64, 64, 64, 64);

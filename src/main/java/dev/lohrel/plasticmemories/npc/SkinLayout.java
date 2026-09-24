@@ -71,8 +71,8 @@ public final class SkinLayout {
             };
         }
 
-        /** A flat block with only a front: the chest's own area, not a box of the model. */
-        boolean flat() {
+        /** A flat block with only a front: one of our own areas (chest, expressions), not a box of the model. */
+        public boolean flat() {
             return d == 0;
         }
 
@@ -119,7 +119,7 @@ public final class SkinLayout {
     }
 
     /**
-     * How the game narrows an arm box to the slim layout (NpcSkins.narrowArm), relative to the box's
+     * How the game narrows an arm box to the slim layout (narrowArms), relative to the box's
      * corner: {from column, to column, width, first row, rows} for the top, bottom, then the four sides.
      * Each 4-wide face keeps three columns; the 4-deep sides only move.
      */
@@ -137,6 +137,56 @@ public final class SkinLayout {
     /** A copy of ARM_AREAS. */
     public static int[][] armAreas() {
         return deepCopy(ARM_AREAS);
+    }
+
+    /** Re-lays every arm from the wide layout to the slim one (see SLIM_MOVES). */
+    public static void narrowArms(Picture picture) {
+        for (int[] area : ARM_AREAS) {
+            int[][] wide = readArea(picture, area);
+            for (int[] move : SLIM_MOVES) {
+                for (int y = move[3]; y < move[3] + move[4]; y++) {
+                    for (int x = 0; x < move[2]; x++) {
+                        picture.set(area[0] + move[1] + x, area[1] + y, wide[y][move[0] + x]);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Re-lays every arm from the slim layout to the wide one, the reverse of {@link #narrowArms}: each
+     * face narrowed there gets back its dropped column as a copy of its neighbour.
+     */
+    public static void widenArms(Picture picture) {
+        for (int[] area : ARM_AREAS) {
+            int[][] slim = readArea(picture, area);
+            for (int[] move : SLIM_MOVES) {
+                for (int y = move[3]; y < move[3] + move[4]; y++) {
+                    for (int x = 0; x < move[2]; x++) {
+                        picture.set(area[0] + move[0] + x, area[1] + y, slim[y][move[1] + x]);
+                    }
+                    if (move[2] == 3) {
+                        // Faces starting on a multiple of four lost their last column; the back its first.
+                        boolean lostLast = move[0] % 4 == 0;
+                        int dropped = lostLast ? move[0] + 3 : move[0] - 1;
+                        int neighbour = lostLast ? move[0] + 2 : move[0];
+                        picture.set(area[0] + dropped, area[1] + y, picture.get(area[0] + neighbour, area[1] + y));
+                    }
+                }
+            }
+        }
+    }
+
+    /** An arm's 16x16 area, cleared after reading so a re-lay leaves nothing stale behind. */
+    private static int[][] readArea(Picture picture, int[] area) {
+        int[][] pixels = new int[16][16];
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                pixels[y][x] = picture.get(area[0] + x, area[1] + y);
+                picture.set(area[0] + x, area[1] + y, 0);
+            }
+        }
+        return pixels;
     }
 
     private static int[][] deepCopy(int[][] table) {
@@ -189,7 +239,7 @@ public final class SkinLayout {
 
     /**
      * Whether a slim-armed NPC never shows this pixel: each arm face narrower than its wide self loses
-     * one column when the game narrows the arms (the column next to the box's left side, see NpcSkins).
+     * one column when the game narrows the arms (the column next to the box's left side, see narrowArms).
      */
     public static boolean unusedWhenSlim(int x, int y) {
         Face face = faceAt(x, y).orElse(null);
