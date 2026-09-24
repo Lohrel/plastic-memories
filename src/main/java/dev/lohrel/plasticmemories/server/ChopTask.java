@@ -4,9 +4,12 @@ import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,30 +18,32 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.common.CommonHooks;
-import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Server-side CHOP skill: cut down a nearby tree and bring the wood back.
+ * Server-side CHOP skill: fell a nearby tree and bring the wood back.
  *
- * <p>This is the first skill that changes the world, so the rule is that the NPC may only break
- * what the player who asked could break themselves: every log is re-checked for permission, and the
- * break is announced as that player's, so anything guarding the land gets its say. A log with no
- * leaves over it is not a tree and is left alone, which is what keeps houses standing.
+ * <p>She chops at the foot of the tree for a while, longer for a bigger tree, and then the whole tree
+ * comes down at once (TreeFelling), as with the FallingTree mod: no climbing, nothing left floating.
+ * She only breaks what the player who asked could break themselves: every log is checked on their
+ * authority (BreakPermission). What keeps houses standing: a log with no leaves over it is not a tree,
+ * and wood that does not stand alone as one tree (TreeShape) is never felled.
  */
 final class ChopTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 150;
-    /** A second and a half a log: long enough to watch, short enough not to be a chore. */
-    private static final int TICKS_PER_LOG = 30;
+    /** Chopping takes two seconds, and a third of a second more per log: a birch is quick, a giant slow. */
+    private static final int BASE_CHOP_TICKS = 40;
+    private static final int CHOP_TICKS_PER_LOG = 6;
+    /** However big the tree, no longer than this to bring it down. */
+    private static final int MAX_CHOP_TICKS = 20 * 12;
     /** Shown in the NPC's hand while it chops; it is never given or dropped. */
     private static final ItemStack AXE = new ItemStack(Items.IRON_AXE);
     private static final double MOVEMENT_SPEED = 0.65;
-    /** A player's reach, from the eyes: from the foot of a six-log tree, the top log too. */
+    /** A player's reach, from the eyes, to the foot of the tree. */
     private static final double REACH_SQUARED = 4.5 * 4.5;
     private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
+    /** Within an arm's swing of the trunk and seeing it: nobody chops a tree through a wall. */
+    private static final ReachableTargets.Arrival CUTTING = ReachableTargets.Arrival.inSight(3);
 
     private final ServerPlayer player;
     private final NpcHandle npc;
@@ -46,37 +51,39 @@ final class ChopTask implements NpcTask {
     private final long requestId;
     private final long deadline;
     private final NpcNavigator navigator;
-    private final List<BlockPos> logs;
-    private final List<Item> cut = new ArrayList<>();
-    private int logIndex;
+    private final TreeShape.Tree tree;
+    private List<Item> cut = List.of();
     /** Set when a log was there but off limits, so "no tree" is never said about a refusal. */
     private boolean refused;
-    private long felledAt;
+    /** When the tree comes down; zero until she is at it. */
+    private long fellsAt;
     private boolean delivering;
     private boolean finished;
 
-    private ChopTask(ServerPlayer player, NpcHandle npc, long requestId, List<BlockPos> logs) {
+    private ChopTask(ServerPlayer player, NpcHandle npc, long requestId, TreeShape.Tree tree) {
         this.player = player;
         this.npc = npc;
         this.originLevel = player.serverLevel();
         this.requestId = requestId;
         this.deadline = originLevel.getGameTime() + MAX_DURATION_TICKS;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
-        this.logs = logs;
+        this.tree = tree;
     }
-
-    /** Within an arm's swing of the trunk and seeing it: nobody chops a tree through a wall. */
-    private static final ReachableTargets.Arrival CUTTING = ReachableTargets.Arrival.inSight(3);
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
         ServerLevel level = player.serverLevel();
-        return ReachableTargets.startAtReachable(npc.entity(), NearbyTreeLocator.trees(level, npc.entity()),
-                CUTTING, bottom -> new ChopTask(player, npc, requestId, NearbyTreeLocator.trunk(level, bottom)));
+        // Only what can be felled whole is a candidate: a giant or a tree built into a cabin stays standing.
+        Map<BlockPos, TreeShape.Tree> trees = NearbyTreeLocator.trees(level, npc.entity()).stream()
+                .flatMap(foot -> TreeShape.of(level, foot).stream())
+                .collect(Collectors.toMap(TreeShape.Tree::foot, Function.identity(), (one, other) -> one,
+                        LinkedHashMap::new));
+        return ReachableTargets.startAtReachable(npc.entity(), List.copyOf(trees.keySet()), CUTTING,
+                foot -> new ChopTask(player, npc, requestId, trees.get(foot)));
     }
 
-    /** The first log to cut: the bottom of the tree she chose. */
-    BlockPos firstLog() {
-        return logs.get(0);
+    /** The foot of the tree she chose. */
+    BlockPos foot() {
+        return tree.foot();
     }
 
     @Override
@@ -90,8 +97,8 @@ final class ChopTask implements NpcTask {
         }
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
-            // Still holding the wood when time ran out: saying "delivered" would be a lie.
-            finish(cut.isEmpty() ? SkillResultCode.NO_PATH : SkillResultCode.INTERRUPTED);
+            // Never got to the tree: no way there. Otherwise she was stopped, holding the wood or not.
+            finish(fellsAt == 0 && cut.isEmpty() ? SkillResultCode.NO_PATH : SkillResultCode.INTERRUPTED);
             return true;
         }
         if (delivering) {
@@ -103,75 +110,34 @@ final class ChopTask implements NpcTask {
     }
 
     private void tickChopping(long gameTime) {
-        if (logIndex >= logs.size()) {
-            startDelivering(gameTime);
-            return;
-        }
-        BlockPos log = logs.get(logIndex);
-        BlockState state = originLevel.getBlockState(log);
         npc.holdItem(AXE);
-        if (!state.is(net.minecraft.tags.BlockTags.LOGS)) {
-            // Someone else got there first, or it burned down.
-            nextLog(gameTime);
+        BlockPos foot = tree.foot();
+        if (!tree.wood().test(originLevel.getBlockState(foot))) {
+            // Someone else felled it first.
+            finish(SkillResultCode.NO_TARGET);
             return;
         }
-        if (npc.entity().getEyePosition().distanceToSqr(log.getCenter()) > REACH_SQUARED) {
-            navigator.walkTo(log, gameTime);
+        if (npc.entity().getEyePosition().distanceToSqr(foot.getCenter()) > REACH_SQUARED) {
+            // Not there yet, or pushed away mid-chop: the tree comes down only with her at it.
+            navigator.walkTo(foot, gameTime);
             if (navigator.cannotReach() || navigator.stuck(gameTime)) {
-                // The rest of the trunk is out of reach; bring back what is already cut.
-                startDelivering(gameTime);
+                finish(SkillResultCode.NO_PATH);
             }
             return;
         }
-        navigator.waitAt(log, gameTime);
+        navigator.waitAt(foot, gameTime);
         NpcGestures.working(npc.entity(), gameTime);
-        if (felledAt == 0) {
-            felledAt = gameTime + TICKS_PER_LOG;
+        if (fellsAt == 0) {
+            fellsAt = gameTime + Math.min(MAX_CHOP_TICKS, BASE_CHOP_TICKS + CHOP_TICKS_PER_LOG * tree.logs().size());
             return;
         }
-        if (gameTime < felledAt) {
+        if (gameTime < fellsAt) {
             return;
         }
-        fell(log, state);
-        nextLog(gameTime);
-    }
-
-    /** Breaks one log, on the asking player's authority and never beyond it. */
-    private void fell(BlockPos log, BlockState state) {
-        if (!originLevel.mayInteract(player, log)) {
-            refused = true;
-            return;
-        }
-        // The game's own check, not a fresh event: this is what pre-cancels for adventure mode,
-        // game-master blocks and anything else the player themselves could not break.
-        BlockEvent.BreakEvent event = CommonHooks.fireBlockBreak(
-                originLevel, player.gameMode.getGameModeForPlayer(), player, log, state);
-        if (event.isCanceled()) {
-            refused = true;
-            return;
-        }
-        List<ItemStack> drops = Block.getDrops(state, originLevel, log, originLevel.getBlockEntity(log));
-        if (!originLevel.removeBlock(log, false)) {
-            // Nothing credited for a block still standing.
-            return;
-        }
-        originLevel.levelEvent(2001, log, Block.getId(state));
-        for (ItemStack drop : drops) {
-            int inserted = FoodTransfer.insertInto(npc.inventory(), drop);
-            if (inserted > 0) {
-                cut.add(drop.getItem());
-            }
-            if (inserted < drop.getCount()) {
-                // No room left: what will not fit falls where it was cut, as it would for anyone.
-                Block.popResource(originLevel, log, drop.copyWithCount(drop.getCount() - inserted));
-            }
-        }
-    }
-
-    private void nextLog(long gameTime) {
-        logIndex++;
-        felledAt = 0;
-        navigator.resetProgress(gameTime);
+        TreeFelling.Felled felled = TreeFelling.fell(originLevel, player, tree, npc.inventory());
+        cut = felled.cut();
+        refused = felled.refused();
+        startDelivering(gameTime);
     }
 
     private void startDelivering(long gameTime) {
@@ -198,11 +164,14 @@ final class ChopTask implements NpcTask {
     private void deliver() {
         navigator.stop();
         int handed = 0;
-        for (Item wood : List.copyOf(cut)) {
-            FoodTransfer.Result moved = FoodTransfer.move(
-                    npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, 64,
-                    stack -> stack.is(wood));
-            handed += moved.quantity();
+        for (Item wood : cut.stream().distinct().toList()) {
+            // Each move empties one stack: again, until nothing more of it moves.
+            int moved;
+            do {
+                moved = FoodTransfer.move(npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, 64,
+                        stack -> stack.is(wood)).quantity();
+                handed += moved;
+            } while (moved > 0);
         }
         player.containerMenu.broadcastChanges();
         finish(handed > 0 ? SkillResultCode.SUCCESS : SkillResultCode.INVENTORY_FULL);

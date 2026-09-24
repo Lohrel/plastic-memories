@@ -63,6 +63,12 @@ thread. Private dialogue stays on the client. Pathfinding never digs or builds t
    can reach; arrival rules per task (next to a chest, in reach and sight of a block, following at a
    distance). Drops only for a block actually removed. *Built for trees, bath water and fishing water
    (ReachableTargets, BlockSearch), with game tests; per-task arrival rules and chests/furnaces next.*
+   *Chopping fells whole trees (TreeShape, TreeFelling), FallingTree-style; compatible with the
+   FallingTree mod (FallingTreeCompat). Whole or not at all: a tree is left standing if it is over
+   256 logs, joined to wood that is not its own (below its foot, beyond 8 blocks, at ground level
+   beyond its trunk, or standing on the ground away from it: a building), or if any of its blocks is
+   off limits to the asking player. In dense same-species groves this leaves more trees standing
+   than FallingTree would fell; safe over sorry.*
 2. Task phases on the server, and her speaking up when a running task fails.
 3. The player-like inventory and its screen; then real tools and durability.
 4. The home and area item, shared homes, chests only at home.

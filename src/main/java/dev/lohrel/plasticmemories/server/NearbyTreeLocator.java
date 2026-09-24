@@ -1,6 +1,5 @@
 package dev.lohrel.plasticmemories.server;
 
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -20,8 +19,8 @@ final class NearbyTreeLocator {
     static final int VERTICAL_RANGE = 6;
     /** Apart enough that the four trunk blocks of a big tree count as one tree, not four tries. */
     private static final int TREE_SPACING = 3;
-    /** One tree's worth. Enough to be useful, few enough that nobody watches for five minutes. */
-    static final int MAX_LOGS = 6;
+    /** How tall a trunk may be before leaves must show: a jungle giant's, with room to spare. */
+    private static final int MAX_TRUNK = 32;
     /** How far above the topmost log to look for leaves before believing it is a tree. */
     private static final int CANOPY_REACH = 3;
 
@@ -34,28 +33,20 @@ final class NearbyTreeLocator {
                 position -> isTreeBottom(level, position), ReachableTargets.MAX_CHECKS);
     }
 
-    /** The bottom of a trunk, so she walks to the foot of the tree, with leaves above it. */
+    /**
+     * The foot of a trunk, standing on the ground with leaves above it. A branch hanging over air is
+     * part of a tree, not the foot of another.
+     */
     private static boolean isTreeBottom(ServerLevel level, BlockPos position) {
         return level.getBlockState(position).is(BlockTags.LOGS)
-                && !level.getBlockState(position.below()).is(BlockTags.LOGS)
+                && TreeShape.standsOnGround(level, position)
                 && hasCanopy(level, position);
-    }
-
-    /** The logs of the tree standing on this bottom, bottom first. */
-    static List<BlockPos> trunk(ServerLevel level, BlockPos bottom) {
-        List<BlockPos> logs = new ArrayList<>();
-        BlockPos position = bottom;
-        while (logs.size() < MAX_LOGS && level.getBlockState(position).is(BlockTags.LOGS)) {
-            logs.add(position.immutable());
-            position = position.above();
-        }
-        return List.copyOf(logs);
     }
 
     /** Leaves above the trunk: what tells a tree from a log cabin. */
     private static boolean hasCanopy(ServerLevel level, BlockPos bottom) {
         BlockPos position = bottom;
-        for (int height = 0; height < MAX_LOGS + CANOPY_REACH; height++) {
+        for (int height = 0; height < MAX_TRUNK + CANOPY_REACH; height++) {
             position = position.above();
             if (level.getBlockState(position).is(BlockTags.LEAVES)) {
                 return true;
