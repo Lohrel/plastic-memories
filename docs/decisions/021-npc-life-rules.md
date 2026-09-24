@@ -1,0 +1,77 @@
+# ADR 021: NPCs live by players' rules: inventory, tools, a home, and an urn
+
+- Status: Accepted (rules); built in steps, see Order
+- Date: 2026-09-24
+- Builds on: [ADR 014](014-outcome-first-cascade.md) (the server answers first), [ADR 015](015-own-npc-entity.md) (our own NPC)
+
+## Context
+
+Research into Mineflayer (a library for player-like bots) and our own playtests point the same way:
+an NPC is believable when she works with what she has, where she lives, and the world pushes back.
+Today her tools are conjured for show, she opens any chest the asking player could, and her death is
+final. These are the rules from now on.
+
+## Decision
+
+### She has what a player has
+
+- A player's inventory: hotbar, main inventory, armour and off hand. It persists with her, versioned.
+- Work uses only what she carries. Chopping needs an axe in her inventory, mining a pickaxe, defending
+  a weapon; tools take normal durability damage and can break. No tool is ever conjured for a task.
+- She gets drops the way a player does, and what does not fit falls to the ground.
+- An inventory screen, like a player's, lets people give her things and take them back. Who may open
+  it follows ADR 017's editors (operators, the host, her owner) and players associated with her home.
+
+### A home, marked in the world
+
+- An item marks a home and named areas within it: Kitchen, Storage, Bedroom, Bathroom. Positions come
+  from the player's clicks in the world, validated by the server; never from the language model.
+- NPCs are assigned to a home explicitly; several may share one. Players are associated with a home
+  explicitly too. Home access is separate from any land-claim mod, and never overrides one.
+- **She opens chests only inside her assigned home**, when normal access and protection allow it.
+  Outside it she will not, even when asked. **With no home she opens no chest at all**; she works from
+  her own inventory. Area names guide her choices (food from the kitchen), they grant nothing.
+- Every transfer rechecks location, permission, contents and room just before it happens. NPCs sharing
+  a home never duplicate items or promise stock another has taken.
+
+### Danger
+
+- She may seek shelter and defend on her own. Attacks are reactive, against hostile mobs only, and only
+  for a threat to herself, another NPC of her home, or a player associated with it. Strangers do not
+  trigger it; nothing is attacked on sight; never players, other NPCs, pets or neutral animals.
+- Cooldowns, time limits and a maximum pursuit distance. An emergency may interrupt work; the
+  interrupted task still reports what happened and keeps account of its items.
+- Needs and personality (ADR 016) may later decide whether she fights, warns, retreats or hides, never
+  past the rules above.
+
+### Death: the urn
+
+- When she dies, her items drop as a player's do, and an **Urn** is left where she fell, holding who
+  she is: name, look, relationships, home, memories kept on the server.
+- Using a **Totem of Undying** on the urn consumes it and brings her back. The urn can be picked up and
+  carried; it keeps her. Its data is versioned like hers.
+
+### Unchanged boundaries
+
+The decision model and the language model choose only registered skills. They never give coordinates,
+commands, targets or inventory changes; the server chooses targets and makes every change on its own
+thread. Private dialogue stays on the client. Pathfinding never digs or builds to reach a goal.
+
+## Order
+
+1. Reachable targets: try a few candidates (trees, chests, furnaces, water) and pick one the pathfinder
+   can reach; arrival rules per task (next to a chest, in reach and sight of a block, following at a
+   distance). Drops only for a block actually removed. *Built for trees, bath water and fishing water
+   (ReachableTargets, BlockSearch), with game tests; per-task arrival rules and chests/furnaces next.*
+2. Task phases on the server, and her speaking up when a running task fails.
+3. The player-like inventory and its screen; then real tools and durability.
+4. The home and area item, shared homes, chests only at home.
+5. Shelter and defence; the urn and revival come with it, before any fighting ships.
+
+## Consequences
+
+- Until step 4 ships, the chest rule has nothing to point at; it lands together with the home item, so
+  food tasks keep working until then.
+- Until step 3 ships, tasks keep their show-only tools; real tools replace them in the same release as
+  the inventory screen, so nobody is left unable to chop.
+- Save data grows: a bigger inventory, homes, urns. Each is versioned with a frozen fixture.

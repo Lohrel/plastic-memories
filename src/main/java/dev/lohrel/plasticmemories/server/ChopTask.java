@@ -36,7 +36,8 @@ final class ChopTask implements NpcTask {
     /** Shown in the NPC's hand while it chops; it is never given or dropped. */
     private static final ItemStack AXE = new ItemStack(Items.IRON_AXE);
     private static final double MOVEMENT_SPEED = 0.65;
-    private static final double REACH_SQUARED = 3.5 * 3.5;
+    /** A player's reach, from the eyes: from the foot of a six-log tree, the top log too. */
+    private static final double REACH_SQUARED = 4.5 * 4.5;
     private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
 
     private final ServerPlayer player;
@@ -64,12 +65,18 @@ final class ChopTask implements NpcTask {
         this.logs = logs;
     }
 
+    /** Within an arm's swing of the trunk and seeing it: nobody chops a tree through a wall. */
+    private static final ReachableTargets.Arrival CUTTING = ReachableTargets.Arrival.inSight(3);
+
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
-        List<BlockPos> logs = NearbyTreeLocator.findTree(player.serverLevel(), npc.entity());
-        if (logs.isEmpty()) {
-            return TaskStartResult.failed(SkillResultCode.NO_TARGET);
-        }
-        return TaskStartResult.started(new ChopTask(player, npc, requestId, logs));
+        ServerLevel level = player.serverLevel();
+        return ReachableTargets.startAtReachable(npc.entity(), NearbyTreeLocator.trees(level, npc.entity()),
+                CUTTING, bottom -> new ChopTask(player, npc, requestId, NearbyTreeLocator.trunk(level, bottom)));
+    }
+
+    /** The first log to cut: the bottom of the tree she chose. */
+    BlockPos firstLog() {
+        return logs.get(0);
     }
 
     @Override
@@ -108,7 +115,7 @@ final class ChopTask implements NpcTask {
             nextLog(gameTime);
             return;
         }
-        if (npc.entity().distanceToSqr(log.getCenter()) > REACH_SQUARED) {
+        if (npc.entity().getEyePosition().distanceToSqr(log.getCenter()) > REACH_SQUARED) {
             navigator.walkTo(log, gameTime);
             if (navigator.cannotReach() || navigator.stuck(gameTime)) {
                 // The rest of the trunk is out of reach; bring back what is already cut.
@@ -144,8 +151,11 @@ final class ChopTask implements NpcTask {
             return;
         }
         List<ItemStack> drops = Block.getDrops(state, originLevel, log, originLevel.getBlockEntity(log));
+        if (!originLevel.removeBlock(log, false)) {
+            // Nothing credited for a block still standing.
+            return;
+        }
         originLevel.levelEvent(2001, log, Block.getId(state));
-        originLevel.removeBlock(log, false);
         for (ItemStack drop : drops) {
             int inserted = FoodTransfer.insertInto(npc.inventory(), drop);
             if (inserted > 0) {

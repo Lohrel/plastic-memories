@@ -12,6 +12,7 @@ import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -106,7 +107,15 @@ final class NpcNavigator {
         }
         pathTarget = block;
         pathPlannedAt = gameTime;
-        pathFailed = !mob.getNavigation().moveTo(position.x, position.y, position.z, speed);
+        if (mob.level().getBlockState(block).isSolid()) {
+            // A log or a chest: planned as given, not lifted to the top of its column (see pathTo).
+            Path path = ReachableTargets.pathTo(mob, block, CLOSE_ENOUGH);
+            pathFailed = path == null || !mob.getNavigation().moveTo(path, speed);
+        } else {
+            // Anything else as the game plans it, which also brings a target in mid-air (a jumping
+            // player) down to the ground.
+            pathFailed = !mob.getNavigation().moveTo(position.x, position.y, position.z, speed);
+        }
     }
 
     /**

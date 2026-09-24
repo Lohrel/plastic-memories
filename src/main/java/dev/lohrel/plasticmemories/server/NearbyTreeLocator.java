@@ -18,6 +18,8 @@ import net.minecraft.world.entity.Mob;
 final class NearbyTreeLocator {
     static final int HORIZONTAL_RANGE = 16;
     static final int VERTICAL_RANGE = 6;
+    /** Apart enough that the four trunk blocks of a big tree count as one tree, not four tries. */
+    private static final int TREE_SPACING = 3;
     /** One tree's worth. Enough to be useful, few enough that nobody watches for five minutes. */
     static final int MAX_LOGS = 6;
     /** How far above the topmost log to look for leaves before believing it is a tree. */
@@ -26,36 +28,21 @@ final class NearbyTreeLocator {
     private NearbyTreeLocator() {
     }
 
-    /** The logs of the nearest tree, bottom first, or empty when there is no tree in reach. */
-    static List<BlockPos> findTree(ServerLevel level, Mob npc) {
-        BlockPos centre = npc.blockPosition();
-        BlockPos nearest = null;
-        double nearestDistance = Double.MAX_VALUE;
-
-        for (int dx = -HORIZONTAL_RANGE; dx <= HORIZONTAL_RANGE; dx++) {
-            for (int dz = -HORIZONTAL_RANGE; dz <= HORIZONTAL_RANGE; dz++) {
-                for (int dy = -VERTICAL_RANGE; dy <= VERTICAL_RANGE; dy++) {
-                    BlockPos position = centre.offset(dx, dy, dz);
-                    if (level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4) == null
-                            || !level.getBlockState(position).is(BlockTags.LOGS)) {
-                        continue;
-                    }
-                    // Only the bottom of a trunk, so the NPC walks to the foot of the tree.
-                    if (level.getBlockState(position.below()).is(BlockTags.LOGS) || !hasCanopy(level, position)) {
-                        continue;
-                    }
-                    double distance = npc.distanceToSqr(position.getCenter());
-                    if (distance < nearestDistance) {
-                        nearestDistance = distance;
-                        nearest = position.immutable();
-                    }
-                }
-            }
-        }
-        return nearest == null ? List.of() : trunk(level, nearest);
+    /** The bottoms of the nearest few trees, nearest first; she tries them in turn (ReachableTargets). */
+    static List<BlockPos> trees(ServerLevel level, Mob npc) {
+        return BlockSearch.nearestLoaded(level, npc.blockPosition(), HORIZONTAL_RANGE, VERTICAL_RANGE, TREE_SPACING,
+                position -> isTreeBottom(level, position), ReachableTargets.MAX_CHECKS);
     }
 
-    private static List<BlockPos> trunk(ServerLevel level, BlockPos bottom) {
+    /** The bottom of a trunk, so she walks to the foot of the tree, with leaves above it. */
+    private static boolean isTreeBottom(ServerLevel level, BlockPos position) {
+        return level.getBlockState(position).is(BlockTags.LOGS)
+                && !level.getBlockState(position.below()).is(BlockTags.LOGS)
+                && hasCanopy(level, position);
+    }
+
+    /** The logs of the tree standing on this bottom, bottom first. */
+    static List<BlockPos> trunk(ServerLevel level, BlockPos bottom) {
         List<BlockPos> logs = new ArrayList<>();
         BlockPos position = bottom;
         while (logs.size() < MAX_LOGS && level.getBlockState(position).is(BlockTags.LOGS)) {

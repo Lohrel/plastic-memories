@@ -41,6 +41,8 @@ final class FishTask implements NpcTask {
     private static final int CAST_TICKS = 20 * 20;
     private static final int CASTS = 2;
     private static final double MOVEMENT_SPEED = 0.6;
+    /** She fishes from the shore: within a few blocks of the water is arriving (SHORE_REACH_SQUARED on the way). */
+    private static final ReachableTargets.Arrival ON_THE_SHORE = ReachableTargets.Arrival.within(3);
     private static final double SHORE_REACH_SQUARED = 3.5 * 3.5;
     private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
     private static final int SEARCH_RANGE = 12;
@@ -70,36 +72,19 @@ final class FishTask implements NpcTask {
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
-        BlockPos water = openWaterNear(player.serverLevel(), npc.entity().blockPosition());
-        if (water == null) {
-            return TaskStartResult.failed(SkillResultCode.NO_TARGET);
-        }
-        return TaskStartResult.started(new FishTask(player, npc, requestId, water));
+        ServerLevel level = player.serverLevel();
+        List<BlockPos> water = BlockSearch.nearestLoaded(level, npc.entity().blockPosition(), SEARCH_RANGE,
+                SEARCH_HEIGHT, NearbyBathLocator.POOL_SPACING, position -> isOpenWater(level, position),
+                ReachableTargets.MAX_CHECKS);
+        return ReachableTargets.startAtReachable(npc.entity(), water, ON_THE_SHORE,
+                spot -> new FishTask(player, npc, requestId, spot));
     }
 
     /** Water with sky above it: a puddle in a cellar is not a fishing spot. */
-    private static BlockPos openWaterNear(ServerLevel level, BlockPos centre) {
-        BlockPos nearest = null;
-        double nearestDistance = Double.MAX_VALUE;
-        for (int dx = -SEARCH_RANGE; dx <= SEARCH_RANGE; dx++) {
-            for (int dz = -SEARCH_RANGE; dz <= SEARCH_RANGE; dz++) {
-                for (int dy = -SEARCH_HEIGHT; dy <= SEARCH_HEIGHT; dy++) {
-                    BlockPos position = centre.offset(dx, dy, dz);
-                    if (level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4) == null
-                            || !level.getBlockState(position).is(Blocks.WATER)
-                            || !level.getBlockState(position.above()).isAir()
-                            || !level.canSeeSky(position.above())) {
-                        continue;
-                    }
-                    double distance = centre.distSqr(position);
-                    if (distance < nearestDistance) {
-                        nearestDistance = distance;
-                        nearest = position.immutable();
-                    }
-                }
-            }
-        }
-        return nearest;
+    private static boolean isOpenWater(ServerLevel level, BlockPos position) {
+        return level.getBlockState(position).is(Blocks.WATER)
+                && level.getBlockState(position.above()).isAir()
+                && level.canSeeSky(position.above());
     }
 
     @Override

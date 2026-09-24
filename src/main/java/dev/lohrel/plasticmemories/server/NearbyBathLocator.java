@@ -1,6 +1,6 @@
 package dev.lohrel.plasticmemories.server;
 
-import java.util.Optional;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -16,27 +16,16 @@ import net.minecraft.world.level.material.FluidState;
 final class NearbyBathLocator {
     static final int HORIZONTAL_RADIUS = 16;
     private static final int VERTICAL_RADIUS = 4;
+    /** Apart enough that one pool is one try, not four. */
+    static final int POOL_SPACING = 4;
 
     private NearbyBathLocator() {
     }
 
-    static Optional<BlockPos> nearest(ServerLevel level, BlockPos origin) {
-        BlockPos best = null;
-        double bestDistance = Double.MAX_VALUE;
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dy = -VERTICAL_RADIUS; dy <= VERTICAL_RADIUS; dy++) {
-            for (int dx = -HORIZONTAL_RADIUS; dx <= HORIZONTAL_RADIUS; dx++) {
-                for (int dz = -HORIZONTAL_RADIUS; dz <= HORIZONTAL_RADIUS; dz++) {
-                    cursor.setWithOffset(origin, dx, dy, dz);
-                    double distance = origin.distSqr(cursor);
-                    if (distance < bestDistance && isBath(level, cursor)) {
-                        best = cursor.immutable();
-                        bestDistance = distance;
-                    }
-                }
-            }
-        }
-        return Optional.ofNullable(best);
+    /** The nearest few spots to bathe in, nearest first; she tries them in turn (ReachableTargets). */
+    static List<BlockPos> candidates(ServerLevel level, BlockPos origin) {
+        return BlockSearch.nearestLoaded(level, origin, HORIZONTAL_RADIUS, VERTICAL_RADIUS, POOL_SPACING,
+                position -> isBath(level, position), ReachableTargets.MAX_CHECKS);
     }
 
     static boolean isBath(ServerLevel level, BlockPos water) {

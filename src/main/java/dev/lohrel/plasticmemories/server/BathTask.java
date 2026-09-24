@@ -4,7 +4,6 @@ import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
-import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -60,12 +59,13 @@ final class BathTask implements NpcTask {
         this.seat = new NpcSeat(npc.entity());
     }
 
+    /** Beside the water is enough: over a fountain's rim she climbs in from two blocks away. */
+    private static final ReachableTargets.Arrival STEPPING_IN = ReachableTargets.Arrival.within(2);
+
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
-        Optional<BlockPos> water = NearbyBathLocator.nearest(player.serverLevel(), npc.entity().blockPosition());
-        if (water.isEmpty()) {
-            return TaskStartResult.failed(SkillResultCode.NO_TARGET);
-        }
-        return TaskStartResult.started(new BathTask(player, npc, water.orElseThrow(), requestId));
+        return ReachableTargets.startAtReachable(npc.entity(),
+                NearbyBathLocator.candidates(player.serverLevel(), npc.entity().blockPosition()),
+                STEPPING_IN, water -> new BathTask(player, npc, water, requestId));
     }
 
     @Override
