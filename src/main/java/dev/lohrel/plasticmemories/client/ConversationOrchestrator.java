@@ -140,11 +140,12 @@ public final class ConversationOrchestrator {
         List<NpcCandidate> candidates = minecraft.level
                 .getEntities(minecraft.player, minecraft.player.getBoundingBox().inflate(TARGET_RANGE))
                 .stream()
-                .filter(this::isMcaEntity)
+                .filter(entity -> NpcTargetResolver.talkable(
+                        BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()))
                 .map(entity -> new NpcCandidate(
                         entity.getUUID(),
                         entity.getName().getString(),
-                        "mca",
+                        namespaceOf(entity),
                         minecraft.player.distanceToSqr(entity)))
                 .toList();
 
@@ -852,8 +853,8 @@ public final class ConversationOrchestrator {
         PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name(), detail));
     }
 
-    private boolean isMcaEntity(Entity entity) {
-        return "mca".equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace());
+    private static String namespaceOf(Entity entity) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace();
     }
 
     static void showLocal(Component message) {

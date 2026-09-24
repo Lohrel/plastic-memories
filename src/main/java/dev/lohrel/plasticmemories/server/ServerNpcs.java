@@ -1,6 +1,8 @@
 package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.adapter.mca.McaNpcResolver;
+import dev.lohrel.plasticmemories.entity.PlasticNpc;
+import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import java.util.Optional;
 import net.minecraft.world.entity.AgeableMob;
@@ -17,7 +19,15 @@ final class ServerNpcs {
 
     /** Whether some adapter recognizes this entity, whatever its state. */
     static boolean isSupported(Entity entity) {
-        return McaNpcResolver.resolve(entity).isPresent();
+        return resolve(entity).isPresent();
+    }
+
+    /** Our own NPC first (ADR 015); MCA's villagers while they are still supported. */
+    private static Optional<NpcHandle> resolve(Entity entity) {
+        if (entity instanceof PlasticNpc npc) {
+            return Optional.of(new PlasticNpcHandle(npc));
+        }
+        return McaNpcResolver.resolve(entity);
     }
 
     /** A supported NPC that is alive and adult; empty otherwise. Distance is not checked. */
@@ -25,7 +35,7 @@ final class ServerNpcs {
         if (entity == null) {
             return Optional.empty();
         }
-        return McaNpcResolver.resolve(entity).filter(handle -> handle.entity().isAlive()
+        return resolve(entity).filter(handle -> handle.entity().isAlive()
                 && !handle.entity().isRemoved()
                 && (!(handle.entity() instanceof AgeableMob ageable) || !ageable.isBaby()));
     }

@@ -10,6 +10,8 @@ import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -24,6 +26,10 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>Tasks tick after the brain does, so a target set here wins over whatever the villager decided
  * for itself this tick.
+ *
+ * <p>Our own NPC (ADR 015) has no brain to argue with: it walks by its navigation directly, and the
+ * questions below ("is it threatened", "can it not get there") are answered from the world instead
+ * of from memories it does not have.
  */
 final class NpcNavigator {
     /**
@@ -41,6 +47,13 @@ final class NpcNavigator {
     private final MovementProgress progress = new MovementProgress(NO_PROGRESS_TICKS);
     /** When the current target was set; older complaints belong to a target already given up on. */
     private long targetSetAt = Long.MIN_VALUE;
+    /** For an NPC without a brain: whether the last path asked for could not be found. */
+    private boolean pathFailed;
+    /** For an NPC without a brain: where the current path leads, and when it was planned. */
+    private BlockPos pathTarget;
+    private long pathPlannedAt = Long.MIN_VALUE;
+    /** Half a second between plans: a full pathfind every tick after a walking player is wasteful. */
+    private static final int REPLAN_TICKS = 10;
 
     NpcNavigator(Mob mob, double speed) {
         this.mob = mob;
@@ -71,12 +84,29 @@ final class NpcNavigator {
                 brain.setMemory(MemoryModuleType.LOOK_TARGET, target);
             }
         } else {
-            // Not every NPC is brain-driven; anything else still walks the old way.
-            Vec3 position = target.currentPosition();
-            mob.getNavigation().moveTo(position.x, position.y, position.z, speed);
+            planPath(target.currentPosition(), gameTime);
         }
         Vec3 position = mob.position();
         progress.record(position.x, position.y, position.z, gameTime);
+    }
+
+    /**
+     * For an NPC without a brain, which walks by its navigation directly. The pathfinder refuses to
+     * plan while the NPC is off the ground, mid-jump or stepping down, and would drop the path it has
+     * too, so planning waits until it lands; that refusal is not "cannot get there".
+     */
+    private void planPath(Vec3 position, long gameTime) {
+        if (!mob.onGround() && !mob.isInLiquid()) {
+            return;
+        }
+        BlockPos block = BlockPos.containing(position);
+        boolean sameTarget = block.equals(pathTarget) && !mob.getNavigation().isDone();
+        if (sameTarget && gameTime - pathPlannedAt < REPLAN_TICKS) {
+            return;
+        }
+        pathTarget = block;
+        pathPlannedAt = gameTime;
+        pathFailed = !mob.getNavigation().moveTo(position.x, position.y, position.z, speed);
     }
 
     /**
@@ -109,6 +139,9 @@ final class NpcNavigator {
         }
         if (brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)) {
             brain.setMemory(MemoryModuleType.LOOK_TARGET, focus);
+        } else {
+            Vec3 looking = focus.currentPosition();
+            mob.getLookControl().setLookAt(looking.x, looking.y, looking.z);
         }
         mob.getNavigation().stop();
     }
@@ -132,8 +165,18 @@ final class NpcNavigator {
      */
     boolean threatened() {
         Brain<?> brain = mob.getBrain();
-        return within(brain.getMemory(MemoryModuleType.NEAREST_HOSTILE).orElse(null))
-                || within(brain.getMemory(MemoryModuleType.HURT_BY).map(damage -> damage.getEntity()).orElse(null));
+        if (brain.checkMemory(MemoryModuleType.NEAREST_HOSTILE, MemoryStatus.REGISTERED)
+                && brain.checkMemory(MemoryModuleType.HURT_BY, MemoryStatus.REGISTERED)) {
+            return within(brain.getMemory(MemoryModuleType.NEAREST_HOSTILE).orElse(null))
+                    || within(brain.getMemory(MemoryModuleType.HURT_BY).map(damage -> damage.getEntity()).orElse(null));
+        }
+        // No senses of its own to ask: look for a monster that has its eye on this NPC, or whoever
+        // hurt it last. A player's shove is play, not danger.
+        if (!(mob.getLastHurtByMob() instanceof Player) && within(mob.getLastHurtByMob())) {
+            return true;
+        }
+        return !mob.level().getEntitiesOfClass(Monster.class, mob.getBoundingBox().inflate(DANGER_RANGE),
+                monster -> monster.isAlive() && monster.getTarget() == mob).isEmpty();
     }
 
     private boolean within(net.minecraft.world.entity.Entity threat) {
@@ -147,7 +190,11 @@ final class NpcNavigator {
      * its path, which is sooner and more certain than watching the NPC fail to arrive.
      */
     boolean cannotReach() {
-        return mob.getBrain().getMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE)
+        Brain<?> brain = mob.getBrain();
+        if (!brain.checkMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryStatus.REGISTERED)) {
+            return pathFailed;
+        }
+        return brain.getMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE)
                 .map(since -> since >= targetSetAt)
                 .orElse(false);
     }
@@ -170,6 +217,8 @@ final class NpcNavigator {
     void resetProgress(long gameTime) {
         progress.reset(gameTime);
         targetSetAt = gameTime;
+        pathFailed = false;
+        pathTarget = null;
         forgetComplaint(mob.getBrain());
     }
 

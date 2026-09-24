@@ -29,7 +29,15 @@ sourceSets.main.resources {
 }
 
 repositories {
-    // Add here additional repositories if required by some of the dependencies below.
+    // GeckoLib (ADR 015): models and animation for our own NPC entity.
+    maven {
+        name = 'GeckoLib'
+        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+        content {
+            includeGroupByRegex('software\\.bernie.*')
+            includeGroup('com.eliotlash.mclib')
+        }
+    }
 }
 
 base {
@@ -221,6 +229,16 @@ dependencies {
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
+    // Nested in our jar, so players still install one file. Declared as a range so a newer GeckoLib
+    // another mod brings along wins instead of clashing (NeoForge picks the highest in range).
+    implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+    jarJar("software.bernie.geckolib:geckolib-neoforge-${minecraft_version}") {
+        version {
+            strictly "[${geckolib_version},5)"
+            prefer geckolib_version
+        }
+    }
+
     compileOnly files(mcaDependencyFile)
     localRuntime files(mcaDependencyFile)
     // Unit tests boot the mod, which requires MCA.
@@ -243,6 +261,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_name               : mod_name,
             mod_license            : mod_license,
             mod_version            : mod_version,
+            geckolib_version       : geckolib_version,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

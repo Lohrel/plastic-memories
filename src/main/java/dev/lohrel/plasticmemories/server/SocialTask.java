@@ -1,9 +1,11 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -162,6 +164,7 @@ final class SocialTask implements NpcTask {
         performing = true;
         performUntil = gameTime + gesture.ticks();
         navigator.stop();
+        animationFor(skill).ifPresent(npc::gesture);
         if (gesture.settles()) {
             seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
         }
@@ -240,9 +243,26 @@ final class SocialTask implements NpcTask {
         }
     }
 
+    /** Only a held gesture is stopped; a wave is left to finish on its own. */
+    private void endHeldGesture() {
+        if (animationFor(skill).map(NpcGesture::held).orElse(false)) {
+            npc.endGesture();
+        }
+    }
+
+    /** For NPCs that have animations (ours); MCA's villagers ignore it and keep their arm swings. */
+    private static Optional<NpcGesture> animationFor(SkillId skill) {
+        return switch (skill) {
+            case HUG, KISS -> Optional.of(NpcGesture.HUG);
+            case WAVE -> Optional.of(NpcGesture.WAVE);
+            default -> Optional.empty();
+        };
+    }
+
     @Override
     public void abortQuietly() {
         if (!finished) {
+            endHeldGesture();
             seat.stand();
             navigator.stop();
             finished = true;
@@ -250,6 +270,7 @@ final class SocialTask implements NpcTask {
     }
 
     private void finish(SkillResultCode result) {
+        endHeldGesture();
         seat.stand();
         navigator.stop();
         finished = true;

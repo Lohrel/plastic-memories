@@ -31,3 +31,11 @@ type="required"
 versionRange="[7.7.36-beta.3,7.7.36-beta.4)"
 ordering="AFTER"
 side="BOTH"
+
+[[dependencies.plastic_memories]]
+modId="geckolib"
+type="required"
+versionRange="[${geckolib_version},5)"
+ordering="NONE"
+side="BOTH"
+

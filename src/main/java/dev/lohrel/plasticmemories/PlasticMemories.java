@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories;
 
+import dev.lohrel.plasticmemories.entity.NpcEntities;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 
@@ -10,5 +11,6 @@ public final class PlasticMemories {
 
     public PlasticMemories(IEventBus modBus) {
         modBus.addListener(PlasticMemoriesNetwork::registerPayloads);
+        NpcEntities.register(modBus);
     }
 }

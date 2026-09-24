@@ -3,6 +3,7 @@ package dev.lohrel.plasticmemories.server;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.Place;
 import dev.lohrel.plasticmemories.skill.SkillId;
@@ -23,6 +24,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 @EventBusSubscriber(modid = PlasticMemories.MOD_ID)
 public final class ServerSkillTasks {
     private static final Map<UUID, NpcTask> ACTIVE_TASKS = new HashMap<>();
+
+    static {
+        NpcActivity.answeredBy(ServerSkillTasks::isBusy);
+    }
 
     private ServerSkillTasks() {
     }

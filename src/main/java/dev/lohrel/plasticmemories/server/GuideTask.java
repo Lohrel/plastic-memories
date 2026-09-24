@@ -49,7 +49,7 @@ final class GuideTask implements NpcTask {
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, Place place, long requestId) {
-        Optional<BlockPos> destination = PlaceLocator.find(player.serverLevel(), npc.entity(), place);
+        Optional<BlockPos> destination = PlaceLocator.find(player.serverLevel(), npc, place);
         if (destination.isEmpty()) {
             return TaskStartResult.failed(SkillResultCode.NO_TARGET);
         }

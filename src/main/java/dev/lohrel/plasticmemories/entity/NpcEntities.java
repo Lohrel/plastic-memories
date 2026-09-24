@@ -1,0 +1,52 @@
+package dev.lohrel.plasticmemories.entity;
+
+import dev.lohrel.plasticmemories.PlasticMemories;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/** Registers our NPC, its attributes and its spawn egg. */
+public final class NpcEntities {
+    private static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
+            DeferredRegister.create(Registries.ENTITY_TYPE, PlasticMemories.MOD_ID);
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, PlasticMemories.MOD_ID);
+
+    /** Player-sized, so a player's skin, doors and paths all fit it. */
+    public static final DeferredHolder<EntityType<?>, EntityType<PlasticNpc>> NPC = ENTITY_TYPES.register("npc",
+            () -> EntityType.Builder.<PlasticNpc>of(PlasticNpc::new, MobCategory.MISC)
+                    .sized(0.6f, 1.8f)
+                    .eyeHeight(1.62f)
+                    .clientTrackingRange(10)
+                    .build(PlasticMemories.MOD_ID + ":npc"));
+
+    public static final DeferredHolder<Item, DeferredSpawnEggItem> NPC_SPAWN_EGG = ITEMS.register("npc_spawn_egg",
+            () -> new DeferredSpawnEggItem(NPC, 0x6a8caf, 0xe8d3a8, new Item.Properties()));
+
+    private NpcEntities() {
+    }
+
+    public static void register(IEventBus modBus) {
+        ENTITY_TYPES.register(modBus);
+        ITEMS.register(modBus);
+        modBus.addListener(NpcEntities::attributes);
+        modBus.addListener(NpcEntities::creativeTab);
+    }
+
+    private static void attributes(EntityAttributeCreationEvent event) {
+        event.put(NPC.get(), PlasticNpc.attributes().build());
+    }
+
+    private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            event.accept(NPC_SPAWN_EGG.get());
+        }
+    }
+}

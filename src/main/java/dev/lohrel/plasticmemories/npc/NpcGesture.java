@@ -1,0 +1,18 @@
+package dev.lohrel.plasticmemories.npc;
+
+/** The one-off animations a skill can ask an NPC for. Whether and how they play is up to the NPC. */
+public enum NpcGesture {
+    WAVE(false),
+    /** Held until the task that asked for it ends, as a hug or a kiss is. */
+    HUG(true);
+
+    private final boolean held;
+
+    NpcGesture(boolean held) {
+        this.held = held;
+    }
+
+    public boolean held() {
+        return held;
+    }
+}

@@ -1,0 +1,20 @@
+package dev.lohrel.plasticmemories.client.entity;
+
+import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.entity.NpcEntities;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+
+/** Client-only: tells the game how to draw our NPC. */
+@EventBusSubscriber(modid = PlasticMemories.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public final class NpcRendering {
+    private NpcRendering() {
+    }
+
+    @SubscribeEvent
+    static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(NpcEntities.NPC.get(), NpcRenderer::new);
+    }
+}

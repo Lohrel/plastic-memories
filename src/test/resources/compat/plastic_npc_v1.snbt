@@ -1,0 +1,1 @@
+{version: 1, Relationships: {"00000000-0000-0000-0000-000000000001": 42, "future-player-key": "kept as it was"}, Home: [I; 10, 64, -20], HomeDimension: "minecraft:overworld", Inventory: [{Slot: 3b, id: "minecraft:bread", count: 2}], FutureField: "written by a newer build"}

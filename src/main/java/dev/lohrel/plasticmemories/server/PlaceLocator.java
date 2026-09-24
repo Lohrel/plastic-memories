@@ -1,15 +1,12 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.Place;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
@@ -28,21 +25,15 @@ final class PlaceLocator {
     private PlaceLocator() {
     }
 
-    static Optional<BlockPos> find(ServerLevel level, Mob npc, Place place) {
+    static Optional<BlockPos> find(ServerLevel level, NpcHandle npc, Place place) {
+        BlockPos from = npc.entity().blockPosition();
         if (place == Place.HOME) {
-            // Their own bed, as their brain remembers it: "your house" is theirs, not the nearest.
-            // Not every NPC's brain keeps one, and asking one that does not is an exception.
-            if (!npc.getBrain().checkMemory(MemoryModuleType.HOME, MemoryStatus.REGISTERED)) {
-                return Optional.empty();
-            }
-            return npc.getBrain().getMemory(MemoryModuleType.HOME)
-                    .filter(home -> home.dimension() == level.dimension())
-                    .map(GlobalPos::pos)
-                    .filter(home -> home.closerThan(npc.blockPosition(), RADIUS));
+            // Their own home: "your house" is theirs, not the nearest bed.
+            return npc.home().filter(home -> home.closerThan(from, RADIUS));
         }
         List<ResourceKey<PoiType>> kinds = kindsOf(place);
         return level.getPoiManager().findClosest(
-                type -> kinds.stream().anyMatch(type::is), npc.blockPosition(), RADIUS, PoiManager.Occupancy.ANY);
+                type -> kinds.stream().anyMatch(type::is), from, RADIUS, PoiManager.Occupancy.ANY);
     }
 
     private static List<ResourceKey<PoiType>> kindsOf(Place place) {

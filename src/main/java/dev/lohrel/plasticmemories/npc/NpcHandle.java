@@ -1,11 +1,13 @@
 package dev.lohrel.plasticmemories.npc;
 
+import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Mob;
 
-/** What the mod needs from an NPC, independent of which mod provides it. MCA is the only implementation today. */
+/** What the mod needs from an NPC, independent of which mod provides it: MCA's villagers, or our own NPC. */
 public interface NpcHandle {
     UUID id();
 
@@ -21,4 +23,17 @@ public interface NpcHandle {
 
     /** How this NPC is doing, from this player's point of view, in our own terms. */
     NpcState stateFor(ServerPlayer player);
+
+    /** Where this NPC lives, in its current dimension, if it has a home at all. */
+    default Optional<BlockPos> home() {
+        return Optional.empty();
+    }
+
+    /** Plays an animation, for NPCs that have them; MCA's villagers do not, and ignore it. */
+    default void gesture(NpcGesture gesture) {
+    }
+
+    /** Ends a held animation, such as a hug. */
+    default void endGesture() {
+    }
 }

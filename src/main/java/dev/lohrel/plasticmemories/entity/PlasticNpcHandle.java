@@ -1,0 +1,77 @@
+package dev.lohrel.plasticmemories.entity;
+
+import dev.lohrel.plasticmemories.npc.NpcDisposition;
+import dev.lohrel.plasticmemories.npc.NpcGesture;
+import dev.lohrel.plasticmemories.npc.NpcHandle;
+import dev.lohrel.plasticmemories.npc.NpcMood;
+import dev.lohrel.plasticmemories.npc.NpcState;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.Mob;
+
+/**
+ * Our own NPC as the rest of the mod sees it. Mood, energy and needs are not modelled yet (ADR 016,
+ * to come), so they read as a content, rested NPC; the relationship is real and per player.
+ */
+public final class PlasticNpcHandle implements NpcHandle {
+    /** What an NPC with no needs modelled yet reports: rested, but not endlessly. */
+    private static final int ENERGY = 80;
+
+    private final PlasticNpc npc;
+
+    public PlasticNpcHandle(PlasticNpc npc) {
+        this.npc = npc;
+    }
+
+    @Override
+    public UUID id() {
+        return npc.getUUID();
+    }
+
+    @Override
+    public Mob entity() {
+        return npc;
+    }
+
+    @Override
+    public Container inventory() {
+        return npc.inventory();
+    }
+
+    /** Anyone not disliked may ask; affection has its own floors on each skill. */
+    @Override
+    public boolean canAssignSkill(ServerPlayer player) {
+        return npc.relationships().with(player.getUUID()) >= 0;
+    }
+
+    /** Our NPC has no job of its own that a request could interrupt. */
+    @Override
+    public boolean availableForSkill() {
+        return true;
+    }
+
+    @Override
+    public NpcState stateFor(ServerPlayer player) {
+        boolean night = !npc.level().isDay();
+        return new NpcState("villager", npc.relationships().with(player.getUUID()), NpcMood.CONTENT,
+                ENERGY, Optional.empty(), NpcDisposition.NEUTRAL, night);
+    }
+
+    @Override
+    public Optional<BlockPos> home() {
+        return Optional.ofNullable(npc.home());
+    }
+
+    @Override
+    public void gesture(NpcGesture gesture) {
+        npc.gesture(gesture);
+    }
+
+    @Override
+    public void endGesture() {
+        npc.endGesture();
+    }
+}
