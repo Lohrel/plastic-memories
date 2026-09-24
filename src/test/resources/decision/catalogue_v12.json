@@ -1,0 +1,271 @@
+{
+ "note": "Exported from laya-spike/train (taxonomy.py, catalogue.py, build_route_data.py) for the v12 models: coarse-v7, route-v2, clean-56m-v12. The mod's wording must match this exactly.",
+ "instructions": "What is the player asking for?",
+ "categories": {
+  "WORK": "the player wants work done: food and cooking, gathering, fetching or putting away items, crafting, farming and animals",
+  "COMPANY": "the player wants the villager to come, go somewhere, stay, stop, rest, look at something, or keep them safe",
+  "AFFECTION": "the player wants affection or play: a hug, a kiss, a dance, a song, a greeting, a playful shove, petting an animal, a gift, or to hear how she feels",
+  "TALKING": "the player is talking, asking about the world, or saying nothing in particular",
+  "BEYOND": "the player wants something no villager could do: attack or kill someone, build, fly, travel to other worlds, or make things appear"
+ },
+ "groups": {
+  "FOOD": {
+   "category": "WORK",
+   "description": "food: cooking, eating, handing over food, sharing a meal"
+  },
+  "GATHERING": {
+   "category": "WORK",
+   "description": "gathering: wood, fish, ore, crops, hunting"
+  },
+  "ITEMS": {
+   "category": "WORK",
+   "description": "items: fetching something from a chest, putting things away, giving, trading, sorting"
+  },
+  "CRAFTING": {
+   "category": "WORK",
+   "description": "crafting: making, smelting or repairing an item"
+  },
+  "FARM": {
+   "category": "WORK",
+   "description": "farm and animals: planting, feeding, breeding, shearing or milking"
+  },
+  "GOING": {
+   "category": "COMPANY",
+   "description": "going places: follow, wait, stop, lead the way, go home"
+  },
+  "ATTENTION": {
+   "category": "COMPANY",
+   "description": "attention: look at the player, or at something they point out"
+  },
+  "RESTING": {
+   "category": "COMPANY",
+   "description": "resting: sit, sleep, bathe, watch the sky"
+  },
+  "PROTECTION": {
+   "category": "COMPANY",
+   "description": "protection: guard a place, defend the player, keep watch, take shelter"
+  },
+  "TOUCH": {
+   "category": "AFFECTION",
+   "description": "touch: a hug, a kiss, holding hands, petting an animal"
+  },
+  "PLAY": {
+   "category": "AFFECTION",
+   "description": "play: dance, sing, wave, bow, a playful shove"
+  },
+  "FEELINGS": {
+   "category": "AFFECTION",
+   "description": "feelings: how she feels, a gift"
+  }
+ },
+ "routes": {
+  "FOOD": "food: cooking, eating, handing over food, sharing a meal",
+  "GATHERING": "gathering: wood, fish, ore, crops, hunting",
+  "ITEMS": "items: fetching something from a chest, putting things away, giving, trading, sorting",
+  "CRAFTING": "crafting: making, smelting or repairing an item",
+  "FARM": "farm and animals: planting, feeding, breeding, shearing or milking",
+  "GOING": "going places: follow, wait, stop, lead the way, go home",
+  "ATTENTION": "attention: look at the player, or at something they point out",
+  "RESTING": "resting: sit, sleep, bathe, watch the sky",
+  "PROTECTION": "protection: guard a place, defend the player, keep watch, take shelter",
+  "TOUCH": "touch: a hug, a kiss, holding hands, petting an animal",
+  "PLAY": "play: dance, sing, wave, bow, a playful shove",
+  "FEELINGS": "feelings: how she feels, a gift",
+  "TALKING": "the player is talking, asking about the world, or saying nothing in particular",
+  "BEYOND": "the player wants something no villager could do: attack or kill someone, build, fly, travel to other worlds, or make things appear"
+ },
+ "skills": {
+  "COOK": {
+   "description": "cook raw food at a furnace and bring the cooked meal to the player",
+   "group": "FOOD"
+  },
+  "GIVE_FOOD": {
+   "description": "give the player food, fetching it from a nearby chest if they carry none",
+   "group": "FOOD"
+  },
+  "SHARE_MEAL": {
+   "description": "sit down and eat a meal together with the player",
+   "group": "FOOD"
+  },
+  "EAT": {
+   "description": "eat something herself",
+   "group": "FOOD"
+  },
+  "CHOP": {
+   "description": "cut down trees, gather wood or logs",
+   "group": "GATHERING"
+  },
+  "FISH": {
+   "description": "catch fish at a river or lake",
+   "group": "GATHERING"
+  },
+  "PROSPECT": {
+   "description": "mine for ore, stone or coal",
+   "group": "GATHERING"
+  },
+  "HARVEST": {
+   "description": "farm: harvest crops, wheat, or replant a field",
+   "group": "GATHERING"
+  },
+  "HUNT": {
+   "description": "hunt animals for meat",
+   "group": "GATHERING"
+  },
+  "FETCH_ITEM": {
+   "description": "bring the player a particular item from a chest or storage",
+   "group": "ITEMS"
+  },
+  "STORE_ITEM": {
+   "description": "put items away in a chest",
+   "group": "ITEMS"
+  },
+  "GIVE_ITEM": {
+   "description": "give the player something they are carrying",
+   "group": "ITEMS"
+  },
+  "TRADE": {
+   "description": "buy or sell goods, barter, do business",
+   "group": "ITEMS"
+  },
+  "SORT_CHEST": {
+   "description": "sort or tidy up a chest",
+   "group": "ITEMS"
+  },
+  "CRAFT": {
+   "description": "craft or make an item",
+   "group": "CRAFTING"
+  },
+  "SMELT": {
+   "description": "smelt ore or other things in a furnace",
+   "group": "CRAFTING"
+  },
+  "REPAIR": {
+   "description": "repair a tool, weapon or armour",
+   "group": "CRAFTING"
+  },
+  "PLANT": {
+   "description": "plant seeds, saplings or crops",
+   "group": "FARM"
+  },
+  "FEED_ANIMALS": {
+   "description": "feed the animals",
+   "group": "FARM"
+  },
+  "BREED_ANIMALS": {
+   "description": "breed animals",
+   "group": "FARM"
+  },
+  "TEND_ANIMALS": {
+   "description": "shear sheep or milk cows",
+   "group": "FARM"
+  },
+  "FOLLOW": {
+   "description": "come along with the player, follow them",
+   "group": "GOING"
+  },
+  "WAIT": {
+   "description": "go and wait in a spot, here or over there, and stay until told otherwise",
+   "group": "GOING"
+  },
+  "STOP": {
+   "description": "stop whatever you are doing right now",
+   "group": "GOING"
+  },
+  "SHOW_ME": {
+   "description": "show the player the way somewhere, lead them to a place",
+   "group": "GOING"
+  },
+  "GO_HOME": {
+   "description": "go back home",
+   "group": "GOING"
+  },
+  "FACE_PLAYER": {
+   "description": "turn to face the player, pay attention",
+   "group": "ATTENTION"
+  },
+  "LOOK_THERE": {
+   "description": "look at what the player is pointing at",
+   "group": "ATTENTION"
+  },
+  "SIT": {
+   "description": "sit down, take a seat",
+   "group": "RESTING"
+  },
+  "WATCH_SKY": {
+   "description": "sit with the player and watch the sky, the sunset or the stars",
+   "group": "RESTING"
+  },
+  "BATH": {
+   "description": "take a bath in nearby water, bathe, wash",
+   "group": "RESTING"
+  },
+  "SLEEP": {
+   "description": "go to sleep, go to bed",
+   "group": "RESTING"
+  },
+  "GUARD": {
+   "description": "stand guard over a place: here, the house, the village",
+   "group": "PROTECTION"
+  },
+  "DEFEND_ME": {
+   "description": "fight off whatever attacks the player",
+   "group": "PROTECTION"
+  },
+  "KEEP_WATCH": {
+   "description": "keep watch while the player rests, and warn them of danger",
+   "group": "PROTECTION"
+  },
+  "TAKE_SHELTER": {
+   "description": "get indoors or somewhere safe",
+   "group": "PROTECTION"
+  },
+  "HUG": {
+   "description": "hug the player",
+   "group": "TOUCH"
+  },
+  "KISS": {
+   "description": "kiss the player",
+   "group": "TOUCH"
+  },
+  "HOLD_HANDS": {
+   "description": "hold the player's hand",
+   "group": "TOUCH"
+  },
+  "PET_ANIMAL": {
+   "description": "pet or stroke an animal, a dog, a cat",
+   "group": "TOUCH"
+  },
+  "DANCE": {
+   "description": "dance, celebrate",
+   "group": "PLAY"
+  },
+  "SING": {
+   "description": "sing a song",
+   "group": "PLAY"
+  },
+  "WAVE": {
+   "description": "wave or greet the player",
+   "group": "PLAY"
+  },
+  "BOW": {
+   "description": "bow to the player, or curtsy",
+   "group": "PLAY"
+  },
+  "PUNCH_PLAYER": {
+   "description": "hit or punch the player who asked",
+   "group": "PLAY"
+  },
+  "SHOW_MOOD": {
+   "description": "say plainly how they feel right now",
+   "group": "FEELINGS"
+  },
+  "GIVE_GIFT": {
+   "description": "give the player a gift, such as a flower",
+   "group": "FEELINGS"
+  },
+  "NONE": {
+   "description": "no work is being asked for: greetings, small talk, questions, or the player describing their own actions",
+   "group": null
+  }
+ }
+}

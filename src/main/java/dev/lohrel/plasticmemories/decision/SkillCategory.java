@@ -6,23 +6,25 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The kind of thing a player is asking for, decided before which skill it is.
+ * The first stage of the decision cascade (ADR 014): what kind of thing a player is asking for.
+ * TALKING means nothing is asked for; BEYOND, something no villager could do.
  *
- * <p>Choosing among fifteen skills at once is what made the NPC walk off to fetch food when asked
- * to wait: the skill that steals the answer is usually from a different part of life altogether.
- * Deciding the kind first, then the skill within it, measured eight points better on real chat
- * lines, mostly by never offering the thief in the first place.
+ * <p>Choosing among every skill at once is what made the NPC walk off to fetch food when asked to
+ * wait: the skill that steals the answer is usually from a different part of life altogether.
  *
- * <p>The wording is the model's input and must match what it was trained with, exactly as the
- * skill descriptions must.
+ * <p>The wording is the model's input and must match what it was trained with, word for word
+ * (CatalogueContractTest checks it against the training catalogue).
  */
 public enum SkillCategory {
-    LABOUR("the player wants work done: food, cooking, eating together, wood, fishing, fetching things"),
-    PRESENCE("the player wants the villager to come, go somewhere, stay, stop, sit, bathe, "
-            + "or look at something or at them"),
-    SOCIAL("the player wants affection or play: a hug, a kiss, a dance, a greeting, a shove, petting an animal"),
-    /** Conversation, questions, and everything that is not asking for anything. */
-    TALKING("the player is talking, asking about the world, or saying nothing in particular");
+    WORK("the player wants work done: food and cooking, gathering, fetching or putting "
+            + "away items, crafting, farming and animals"),
+    COMPANY("the player wants the villager to come, go somewhere, stay, stop, rest, look at "
+            + "something, or keep them safe"),
+    AFFECTION("the player wants affection or play: a hug, a kiss, a dance, a song, a greeting, "
+            + "a playful shove, petting an animal, a gift, or to hear how she feels"),
+    TALKING("the player is talking, asking about the world, or saying nothing in particular"),
+    BEYOND("the player wants something no villager could do: attack or kill someone, build, "
+            + "fly, travel to other worlds, or make things appear");
 
     private final String description;
 
@@ -34,7 +36,7 @@ public enum SkillCategory {
         return description;
     }
 
-    /** The options as the model reads them, in the order it was trained to expect. */
+    /** The options as the model reads them. */
     public static Map<String, String> criteria() {
         Map<String, String> criteria = new LinkedHashMap<>();
         for (SkillCategory category : values()) {
@@ -43,19 +45,14 @@ public enum SkillCategory {
         return criteria;
     }
 
-    public static SkillCategory of(SkillId skill) {
-        return switch (skill) {
-            // A shared meal is company, but it is asked for in the words of food, and that is what the
-            // first stage reads.
-            case COOK, GIVE_FOOD, CHOP, FISH, HARVEST, HUNT, PROSPECT, GIVE_ITEM, TRADE, GUARD, SHARE_MEAL -> LABOUR;
-            case FOLLOW, WAIT, STOP, FACE_PLAYER, SIT, GO_HOME, BATH, LOOK_THERE, WATCH_SKY, SHOW_ME -> PRESENCE;
-            case WAVE, HUG, KISS, DANCE, PUNCH_PLAYER, SHOW_MOOD, PET_ANIMAL -> SOCIAL;
-            case NONE -> TALKING;
-        };
+    /** Whether a skill is of this kind; NONE is TALKING's, and nothing is BEYOND's. */
+    public boolean holds(SkillId skill) {
+        SkillGroup group = SkillGroup.of(skill);
+        return group == null ? this == TALKING && skill == SkillId.NONE : group.category() == this;
     }
 
     /** The skills of this kind, out of the ones the NPC could actually be asked for. */
     public List<SkillId> narrow(List<SkillId> available) {
-        return available.stream().filter(skill -> of(skill) == this).toList();
+        return available.stream().filter(this::holds).toList();
     }
 }

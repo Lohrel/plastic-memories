@@ -8,31 +8,31 @@ import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The first stage narrows the second one's options, so a skill in the wrong kind is unreachable. */
+/** The first stage narrows what comes after it, so a skill in the wrong kind is unreachable. */
 final class SkillCategoryTest {
     @Test
-    void everySkillBelongsSomewhere() {
+    void everySkillBelongsToExactlyOneKind() {
         for (SkillId skill : SkillId.values()) {
-            assertEquals(skill == SkillId.NONE, SkillCategory.of(skill) == SkillCategory.TALKING,
-                    skill + " is in the wrong kind");
+            long kinds = List.of(SkillCategory.values()).stream().filter(kind -> kind.holds(skill)).count();
+            assertEquals(1, kinds, skill + " belongs to " + kinds + " kinds");
         }
+        assertTrue(SkillCategory.TALKING.holds(SkillId.NONE));
     }
 
     /** The confusions that motivated this: the thief lives in another category. */
     @Test
     void theSkillsThatStealAnswersAreKeptApart() {
-        assertEquals(SkillCategory.PRESENCE, SkillCategory.of(SkillId.WAIT));
-        assertEquals(SkillCategory.LABOUR, SkillCategory.of(SkillId.GIVE_FOOD));
-        assertEquals(SkillCategory.PRESENCE, SkillCategory.of(SkillId.SIT));
-        assertEquals(SkillCategory.SOCIAL, SkillCategory.of(SkillId.DANCE));
+        assertTrue(SkillCategory.COMPANY.holds(SkillId.WAIT));
+        assertTrue(SkillCategory.WORK.holds(SkillId.GIVE_FOOD));
+        assertTrue(SkillCategory.COMPANY.holds(SkillId.SIT));
+        assertTrue(SkillCategory.AFFECTION.holds(SkillId.DANCE));
     }
 
     @Test
     void narrowingKeepsOnlyWhatTheNpcCouldDo() {
-        List<SkillId> narrowed = SkillCategory.PRESENCE.narrow(SkillId.implemented());
+        List<SkillId> narrowed = SkillCategory.COMPANY.narrow(SkillId.implemented());
 
         assertTrue(narrowed.contains(SkillId.FOLLOW));
-        assertTrue(narrowed.contains(SkillId.WAIT));
         assertTrue(narrowed.contains(SkillId.STOP), "stopping is about where the NPC is, not work");
         assertTrue(narrowed.contains(SkillId.BATH));
         assertFalse(narrowed.contains(SkillId.COOK));
@@ -40,11 +40,7 @@ final class SkillCategoryTest {
     }
 
     @Test
-    void theOptionsAreTheOnesTheModelWasTrainedOn() {
-        var criteria = SkillCategory.criteria();
-
-        assertEquals(4, criteria.size());
-        assertEquals(List.of("LABOUR", "PRESENCE", "SOCIAL", "TALKING"), List.copyOf(criteria.keySet()));
-        assertTrue(criteria.get("TALKING").startsWith("the player is talking"));
+    void beyondHoldsNoSkill() {
+        assertEquals(List.of(), SkillCategory.BEYOND.narrow(List.of(SkillId.values())));
     }
 }

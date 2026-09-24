@@ -1,40 +1,31 @@
 package dev.lohrel.plasticmemories.decision;
 
-import ai.onnxruntime.OnnxTensor;
-import ai.onnxruntime.OrtEnvironment;
-import ai.onnxruntime.OrtSession;
 import dev.lohrel.plasticmemories.skill.SkillId;
-import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Decides what kind of thing was asked for, then hands the question to the skill engine with only
- * that kind's skills on the table.
+ * that kind's skills on the table. Used when the router is not installed; with it, the full cascade
+ * (HybridDecisionEngine) runs instead.
  *
- * <p>Two small models beat one bigger list: measured on real chat lines, this reads 0.93 against
- * 0.85 for offering every skill at once, and the gain is in both directions — it acts on more real
- * requests and interrupts far fewer conversations. It costs about 44 MB and 20 ms, and shares the
- * tokenizer with the skill model, which is the expensive part.
+ * <p>It costs about 44 MB and 20 ms, and shares the tokenizer with the skill model, which is the
+ * expensive part.
  */
-public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable {
+public final class CoarseDecisionEngine implements DecisionEngine {
     /**
-     * The exported first stage is narrower than the skill model: four options, less text. The head
-     * is the question and the four descriptions, which need about 115 tokens whole.
+     * The exported first stage (coarse-v7) is narrower than the skill model: five options, less
+     * text. The head is the question and the five descriptions.
      */
-    static final int SEQUENCE_LENGTH = 224;
-    static final int HEAD_LENGTH = 128;
-    static final int OPTION_SLOTS = 4;
-    /** The question the model was trained with, the same one the skill model answers. */
-    private static final String INSTRUCTIONS = "What is the player asking for?";
+    static final int SEQUENCE_LENGTH = 256;
+    static final int HEAD_LENGTH = 176;
+    static final int OPTION_SLOTS = 5;
 
-    private final OrtEnvironment environment;
-    private final OrtSession session;
-    private final DecisionTokenizer tokenizer;
+    private final OptionScorer gate;
     private final DecisionEngine skills;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "plastic-memories-categories");
@@ -42,21 +33,9 @@ public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable
         return thread;
     });
 
-    private CoarseDecisionEngine(OrtEnvironment environment, OrtSession session,
-                                 DecisionTokenizer tokenizer, DecisionEngine skills) {
-        this.environment = environment;
-        this.session = session;
-        this.tokenizer = tokenizer;
+    CoarseDecisionEngine(OptionScorer gate, DecisionEngine skills) {
+        this.gate = gate;
         this.skills = skills;
-    }
-
-    static CoarseDecisionEngine open(Path model, DecisionTokenizer tokenizer, DecisionEngine skills)
-            throws Exception {
-        OrtEnvironment environment = OrtEnvironment.getEnvironment();
-        OrtSession.SessionOptions options = new OrtSession.SessionOptions();
-        options.setIntraOpNumThreads(Math.min(4, Math.max(1, Runtime.getRuntime().availableProcessors() / 4)));
-        return new CoarseDecisionEngine(environment, environment.createSession(model.toString(), options),
-                tokenizer, skills);
     }
 
     @Override
@@ -77,7 +56,9 @@ public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable
 
     private SkillCategory readOrNull(String message) {
         try {
-            return read(message);
+            Map<String, Double> probabilities = gate.probabilities(message, SkillCategory.criteria());
+            return SkillCategory.valueOf(probabilities.entrySet().stream().max(Map.Entry.comparingByValue())
+                    .orElseThrow().getKey());
         } catch (Exception | LinkageError failure) {
             return null;
         }
@@ -85,67 +66,30 @@ public final class CoarseDecisionEngine implements DecisionEngine, AutoCloseable
 
     private CompletableFuture<DecisionResult> narrowAndDecide(DecisionRequest request, SkillCategory category) {
         List<SkillId> narrowed = category.narrow(request.availableSkills());
-        if (category == SkillCategory.TALKING || narrowed.isEmpty()) {
-            // Nothing was asked for, so nothing is offered: the skill engine still answers, and
-            // with no skills on the table it can only say so.
+        if (category == SkillCategory.TALKING || category == SkillCategory.BEYOND || narrowed.isEmpty()) {
+            // Nothing was asked for, or nothing she could do, so nothing is offered: the skill
+            // engine still answers, and with no skills on the table it can only say so.
             return skills.decide(new DecisionRequest(request.state(), request.playerMessage(), List.of()));
         }
         return skills.decide(new DecisionRequest(request.state(), request.playerMessage(), narrowed));
     }
 
-    private SkillCategory read(String message) throws Exception {
-        Map<String, String> criteria = SkillCategory.criteria();
-        DecisionSequence sequence = DecisionSequenceBuilder.build(
-                tokenizer, message, INSTRUCTIONS, criteria, SEQUENCE_LENGTH, HEAD_LENGTH);
-
-        long[][] ids = new long[1][SEQUENCE_LENGTH];
-        long[][] attention = new long[1][SEQUENCE_LENGTH];
-        long[][] markers = new long[1][OPTION_SLOTS];
-        boolean[][] markerMask = new boolean[1][OPTION_SLOTS];
-        Arrays.fill(ids[0], tokenizer.padToken());
-        for (int index = 0; index < sequence.ids().length; index++) {
-            ids[0][index] = sequence.ids()[index];
-            attention[0][index] = 1;
-        }
-        for (int index = 0; index < sequence.markers().length && index < OPTION_SLOTS; index++) {
-            markers[0][index] = sequence.markers()[index];
-            markerMask[0][index] = true;
-        }
-
-        try (OnnxTensor idsTensor = OnnxTensor.createTensor(environment, ids);
-             OnnxTensor attentionTensor = OnnxTensor.createTensor(environment, attention);
-             OnnxTensor markerTensor = OnnxTensor.createTensor(environment, markers);
-             OnnxTensor maskTensor = OnnxTensor.createTensor(environment, markerMask);
-             OrtSession.Result result = session.run(Map.of(
-                     "input_ids", idsTensor,
-                     "attention_mask", attentionTensor,
-                     "marker_pos", markerTensor,
-                     "marker_mask", maskTensor))) {
-            float[] logits = ((float[][]) result.get(0).getValue())[0];
-            SkillCategory[] categories = SkillCategory.values();
-            int best = 0;
-            for (int index = 1; index < categories.length; index++) {
-                if (logits[index] > logits[best]) {
-                    best = index;
-                }
-            }
-            return categories[best];
-        }
-    }
-
     @Override
     public void close() {
         worker.shutdownNow();
+        // A decision still running must finish before its session closes under it, in native code.
         try {
-            session.close();
-        } catch (Exception ignored) {
-            // Closing a session that already failed is not worth reporting.
+            worker.awaitTermination(2, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
-        if (skills instanceof AutoCloseable closeable) {
-            try {
-                closeable.close();
-            } catch (Exception ignored) {
-                // Same.
+        for (Object stage : new Object[] {gate, skills}) {
+            if (stage instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Exception ignored) {
+                    // Closing a stage that already failed is not worth reporting.
+                }
             }
         }
     }

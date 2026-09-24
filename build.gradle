@@ -202,10 +202,13 @@ def resolveMcaDependency = tasks.register('resolveMcaDependency') {
     }
 }
 
-// Let the decision-model integration test find a locally installed model.
+// Let the decision-model integration tests find a locally installed model, and the play set the
+// cascade is measured on (kept outside this repository: it is players' own chat).
 tasks.named('test', Test) {
     systemProperty 'plasticmemories.decisionModel',
             System.getProperty('plasticmemories.decisionModel', System.getenv('PLASTIC_MEMORIES_DECISION_MODEL') ?: '')
+    systemProperty 'plasticmemories.playSet',
+            System.getProperty('plasticmemories.playSet', System.getenv('PLASTIC_MEMORIES_PLAY_SET') ?: '')
 }
 
 dependencies {

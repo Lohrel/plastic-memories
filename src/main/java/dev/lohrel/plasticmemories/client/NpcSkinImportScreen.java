@@ -238,6 +238,8 @@ public final class NpcSkinImportScreen extends Screen {
         nameBox.setMaxLength(24);
         nameBox.setHint(Component.literal("Name").withStyle(style -> style.withColor(0x808080)));
         nameBox.setValue(typed);
+        // A changed name must be confirmed afresh before it replaces anything.
+        nameBox.setResponder(text -> confirmReplace = "");
         int previewHalf = (previewWidth - 2) / 2;
         addRenderableWidget(Button.builder(Component.literal("Save"), pressed -> save())
                 .bounds(previewX, saveY, previewHalf, buttonHeight).build());
@@ -289,6 +291,7 @@ public final class NpcSkinImportScreen extends Screen {
         slim = skin.slim();
         sorting = new LayerSorting(SkinFiles.forArms(raw, slim));
         confirmBack = false;
+        confirmReplace = "";
         skinName = SkinImport.validName(skin.name()) ? skin.name() : "";
         nameBox = null;
         status = Component.literal("A first guess: fix it with the wand, brush or selection, then Save.");
@@ -476,6 +479,8 @@ public final class NpcSkinImportScreen extends Screen {
             return false;
         }
         setFocused(null);
+        // Back asks again after anything else is done: the question was about leaving then.
+        confirmBack = false;
         switch (tool) {
             case WAND -> {
                 sorting.wand(at[0], at[1], target);
@@ -598,6 +603,7 @@ public final class NpcSkinImportScreen extends Screen {
 
     private void chooseTool(Tool chosen) {
         tool = chosen;
+        confirmBack = false;
         status = Component.literal(switch (chosen) {
             case BRUSH -> "Brush (B): paint pixels into the chosen layer. 1-4 pick the layer.";
             case WAND -> "Wand (W): one click moves a patch of one colour.";
@@ -660,8 +666,13 @@ public final class NpcSkinImportScreen extends Screen {
             Map<Layer, String> ids = new EnumMap<>(Layer.class);
             for (Layer each : Layer.values()) {
                 int[] pixels = sorting.layer(each);
-                ids.put(each, each != Layer.SKIN && SkinImport.empty(pixels) ? ""
-                        : LocalParts.save(each.folder, name + " " + each.folder, SkinImport.toRgba(pixels)));
+                if (each != Layer.SKIN && SkinImport.empty(pixels)) {
+                    // Replacing an import that had this layer: its old part would be left over.
+                    Files.deleteIfExists(LocalParts.folder(each.folder).resolve(name + " " + each.folder + ".png"));
+                    ids.put(each, "");
+                } else {
+                    ids.put(each, LocalParts.save(each.folder, name + " " + each.folder, SkinImport.toRgba(pixels)));
+                }
             }
             NpcAppearance imported = new NpcAppearance(look.height(), look.build(), ids.get(Layer.SKIN),
                     ids.get(Layer.EYES), ids.get(Layer.HAIR), ids.get(Layer.CLOTHES), slim, look.chest(),

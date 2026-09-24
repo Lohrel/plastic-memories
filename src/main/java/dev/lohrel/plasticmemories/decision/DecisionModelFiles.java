@@ -15,6 +15,8 @@ public final class DecisionModelFiles {
     public static final String NATIVE_DIRECTORY = "native";
     /** The first stage, which decides what kind of thing was asked for. Optional. */
     public static final String COARSE_FILE = "coarse.onnx";
+    /** The router, which picks the group of skills (ADR 014). Optional; used with the first stage. */
+    public static final String ROUTE_FILE = "route.onnx";
 
     private final Path directory;
 
@@ -32,6 +34,15 @@ public final class DecisionModelFiles {
 
     public Path coarse() {
         return directory.resolve(COARSE_FILE);
+    }
+
+    public Path route() {
+        return directory.resolve(ROUTE_FILE);
+    }
+
+    /** Whether the router is installed. With the first stage, the full cascade runs. */
+    public boolean hasRoute() {
+        return isReadable(route());
     }
 
     /** Whether the first stage is installed. Without it the skill model answers on its own. */

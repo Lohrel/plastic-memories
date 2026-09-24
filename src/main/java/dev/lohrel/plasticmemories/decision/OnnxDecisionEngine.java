@@ -13,6 +13,9 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Reads the player's message with the downloaded model (ADR 010) to work out which skill is being
@@ -23,8 +26,12 @@ import java.util.concurrent.Executors;
  */
 public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
     /** The exported model has fixed input shapes, so every input is padded to these. */
+    private static final Logger LOGGER = LoggerFactory.getLogger(OnnxDecisionEngine.class);
     private static final int SEQUENCE_LENGTH = DecisionSequenceBuilder.MAX_LENGTH;
     private static final int OPTION_SLOTS = 16;
+    /** The router was exported longer than the skill model: fourteen descriptions make a long head. */
+    private static final int ROUTE_LENGTH = 352;
+    private static final int ROUTE_HEAD_LENGTH = 272;
     /** The question the model was trained with. Changing it means retraining. */
     private static final String INSTRUCTIONS = "What is the player asking for?";
     /**
@@ -66,12 +73,51 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
             natives.apply();
         }
         DecisionTokenizer tokenizer = new HuggingFaceDecisionTokenizer(files.tokenizer());
-        OnnxDecisionEngine skills = open(files.model(), tokenizer, complianceEngine);
+        OnnxDecisionEngine skills;
+        try {
+            skills = open(files.model(), tokenizer, complianceEngine);
+        } catch (Exception | LinkageError failure) {
+            closeQuietly(tokenizer);
+            throw failure;
+        }
         if (!files.hasCoarse()) {
             return skills;
         }
-        // The two models share the tokenizer, which is most of the memory either of them costs.
-        return CoarseDecisionEngine.open(files.coarse(), tokenizer, skills);
+        // The models share the tokenizer, which is most of the memory any of them costs. A stage that
+        // will not open is left out, not the whole model: the skill model still answers.
+        OptionModel gate = openStage(files.coarse(), tokenizer, CoarseDecisionEngine.SEQUENCE_LENGTH,
+                CoarseDecisionEngine.HEAD_LENGTH, CoarseDecisionEngine.OPTION_SLOTS);
+        if (gate == null) {
+            return skills;
+        }
+        if (files.hasRoute()) {
+            OptionModel route = openStage(files.route(), tokenizer, ROUTE_LENGTH, ROUTE_HEAD_LENGTH, OPTION_SLOTS);
+            if (route != null) {
+                return new HybridDecisionEngine(gate, route, skills);
+            }
+        }
+        return new CoarseDecisionEngine(gate, skills);
+    }
+
+    /** A stage of the cascade, or null (logged once) if it will not open or is from another version. */
+    private static OptionModel openStage(Path model, DecisionTokenizer tokenizer, int length, int head, int slots) {
+        try {
+            return OptionModel.open(model, tokenizer, length, head, slots);
+        } catch (Exception | LinkageError failure) {
+            LOGGER.warn("Plastic Memories: {} left out of the decision cascade: {}", model.getFileName(),
+                    failure.getMessage());
+            return null;
+        }
+    }
+
+    private static void closeQuietly(DecisionTokenizer tokenizer) {
+        if (tokenizer instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception ignored) {
+                // Nothing more to do with a tokenizer that would not load a model beside it.
+            }
+        }
     }
 
     static OnnxDecisionEngine open(Path model, DecisionTokenizer tokenizer, DecisionEngine complianceEngine)
@@ -80,8 +126,15 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
         OrtSession.SessionOptions options = new OrtSession.SessionOptions();
         // Two threads is plenty for a 20 ms model and leaves the game its cores.
         options.setIntraOpNumThreads(Math.min(4, Math.max(1, Runtime.getRuntime().availableProcessors() / 4)));
-        return new OnnxDecisionEngine(environment, environment.createSession(model.toString(), options),
-                tokenizer, complianceEngine);
+        OrtSession session = environment.createSession(model.toString(), options);
+        try {
+            OptionModel.requireShape(session, "input_ids", SEQUENCE_LENGTH, model);
+            OptionModel.requireShape(session, "marker_pos", OPTION_SLOTS, model);
+        } catch (Exception wrongShape) {
+            session.close();
+            throw wrongShape;
+        }
+        return new OnnxDecisionEngine(environment, session, tokenizer, complianceEngine);
     }
 
     @Override
@@ -203,6 +256,12 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
     @Override
     public void close() {
         worker.shutdownNow();
+        // A decision still running must finish before its session closes under it, in native code.
+        try {
+            worker.awaitTermination(2, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
         try {
             session.close();
         } catch (Exception ignored) {

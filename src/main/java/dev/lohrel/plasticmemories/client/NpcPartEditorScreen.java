@@ -406,19 +406,22 @@ public final class NpcPartEditorScreen extends Screen {
         graphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
         graphics.blit(canvasTexture, canvasX, canvasY, size, size, 0, 0, 64, 64, 64, 64);
         RenderSystem.disableBlend();
-        if (look.slimArms()) {
-            for (int ty = 16; ty < 64; ty++) {
-                for (int tx = 32; tx < 64; tx++) {
-                    if (SkinLayout.unusedWhenSlim(tx, ty)) {
-                        fillTexel(graphics, tx, ty, 0xA0000000);
+        // Batched, like the checkerboard: a few hundred small draws become one.
+        graphics.drawManaged(() -> {
+            if (look.slimArms()) {
+                for (int ty = 16; ty < 64; ty++) {
+                    for (int tx = 32; tx < 64; tx++) {
+                        if (SkinLayout.unusedWhenSlim(tx, ty)) {
+                            fillTexel(graphics, tx, ty, 0xA0000000);
+                        }
                     }
                 }
             }
-        }
-        for (SkinLayout.Face face : SkinLayout.FACES) {
-            graphics.renderOutline(canvasX + face.x() * zoom, canvasY + face.y() * zoom, face.width() * zoom,
-                    face.height() * zoom, 0x50FFFFFF);
-        }
+            for (SkinLayout.Face face : SkinLayout.FACES) {
+                graphics.renderOutline(canvasX + face.x() * zoom, canvasY + face.y() * zoom, face.width() * zoom,
+                        face.height() * zoom, 0x50FFFFFF);
+            }
+        });
         int[] selection = canvas.selection();
         if (selection != null) {
             int x = canvasX + selection[0] * zoom;

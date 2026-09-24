@@ -50,9 +50,9 @@ public enum SkillId {
     FACE_PLAYER(Set.of("look at me", "face me", "pay attention", "listen to me"), 0.0, -80,
             "turn to face the player, pay attention"),
     GUARD(Set.of("keep watch", "stand guard", "guard the", "defend the", "watch over", "protect the"),
-            0.7, -100, "stand watch, defend the village, keep lookout"),
+            0.7, -100, "stand guard over a place: here, the house, the village"),
     GO_HOME(Set.of("go home", "go to bed", "head home", "get some sleep", "you should rest"),
-            0.2, -100, "go back home, go to bed, rest"),
+            0.2, -100, "go back home"),
 
     // Social: an animation, a sound and a line. The relationship gates are enforced, not implied.
     WAVE(Set.of("wave at me", "say hello", "greet me"), 0.0, -80, "wave or greet the player"),
@@ -92,7 +92,30 @@ public enum SkillId {
             "lead the way"), 0.3, -100, "show the player the way somewhere, lead them to a place"),
     SHARE_MEAL(Set.of("eat together", "eat with me", "share a meal", "have lunch with me",
             "have dinner with me", "join me for dinner"), 0.2, -20,
-            "sit down and eat a meal together with the player");
+            "sit down and eat a meal together with the player"),
+
+    // Recognised but not built yet (ADR 014): offered to the model with their group, so a request for
+    // one is read for what it is and answered in character as not yet possible, never mistaken for
+    // another skill. No triggers: the rules engine never picks them. Appended: sent by ordinal.
+    EAT(Set.of(), 0.1, -100, "eat something herself"),
+    FETCH_ITEM(Set.of(), 0.3, 0, "bring the player a particular item from a chest or storage"),
+    STORE_ITEM(Set.of(), 0.3, 0, "put items away in a chest"),
+    SORT_CHEST(Set.of(), 0.4, 0, "sort or tidy up a chest"),
+    CRAFT(Set.of(), 0.4, 0, "craft or make an item"),
+    SMELT(Set.of(), 0.4, 0, "smelt ore or other things in a furnace"),
+    REPAIR(Set.of(), 0.4, 0, "repair a tool, weapon or armour"),
+    PLANT(Set.of(), 0.5, 0, "plant seeds, saplings or crops"),
+    FEED_ANIMALS(Set.of(), 0.3, 0, "feed the animals"),
+    BREED_ANIMALS(Set.of(), 0.4, 0, "breed animals"),
+    TEND_ANIMALS(Set.of(), 0.4, 0, "shear sheep or milk cows"),
+    SLEEP(Set.of(), 0.1, -100, "go to sleep, go to bed"),
+    DEFEND_ME(Set.of(), 0.6, 0, "fight off whatever attacks the player"),
+    KEEP_WATCH(Set.of(), 0.5, 0, "keep watch while the player rests, and warn them of danger"),
+    TAKE_SHELTER(Set.of(), 0.2, -100, "get indoors or somewhere safe"),
+    HOLD_HANDS(Set.of(), 0.1, 40, "hold the player's hand"),
+    SING(Set.of(), 0.2, 0, "sing a song"),
+    BOW(Set.of(), 0.0, -80, "bow to the player, or curtsy"),
+    GIVE_GIFT(Set.of(), 0.3, 30, "give the player a gift, such as a flower");
 
     private final Set<String> triggers;
     private final double effort;

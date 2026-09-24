@@ -1,6 +1,6 @@
 # ADR 014: The world answers before the NPC speaks, and decisions narrow in stages
 
-- Status: Accepted (sections 1 and 2); Proposed (sections 3 and 4). Order revised by ADR 015.
+- Status: Accepted (sections 1 and 2; section 2 built, see "As shipped"); Proposed (sections 3 and 4). Order revised by ADR 015.
 - Date: 2026-09-23
 - Builds on: [ADR 010](010-decision-engine.md) (the decision engine), [ADR 011](011-conversation-pipeline.md) (events and dialogue), [ADR 003](003-server-authoritative-skills.md) (server-authoritative skills)
 
@@ -90,6 +90,17 @@ Each stage chooses among at most six options, including "none of these":
 - **Acceptance.** Errors multiply across stages: three stages at 0.95 make 0.86. The cascade ships
   only if it beats the two-stage pipeline (0.910 on the play set as of v9 + category v4), measured on
   the play set with the second player's lines added as their own column.
+
+**As shipped (2026-09-24, v12 models).** Measured on the play set (146 lines, both players), the
+straight three-stage cascade read 0.925 and a router straight to the group 0.918; each was best at a
+different step. The mod runs the two combined: the category model decides whether anything is asked
+for (talk, beyond her, or a category), then the router, which chooses among all twelve groups plus
+talk and beyond her, picks the group; if the router too reads talk or beyond her, nothing is done.
+The skill model then chooses among that group's skills (two groups' when the router is below 0.6).
+Python measured 0.938; the mod itself, with its rule that an unsure skill reading means nothing,
+reads 0.952 (talk 0.962, requests 0.938). The groups now hold all 47 catalogued skills, built or
+not (see taxonomy.py in the training project; CatalogueContractTest keeps the wording in step). Cost:
+three models of about 45 MB each and one shared tokenizer.
 
 ### 3. Skills take bounded arguments (proposed)
 

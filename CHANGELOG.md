@@ -7,6 +7,7 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 ### Added
 
 - A local decision model decides what an NPC does, in two stages (category, then skill), off the game thread; the language model only writes the words (ADR 010, ADR 014).
+- The full decision cascade (ADR 014) with the v12 models: a gate reads whether anything is asked for, a router picks the group of skills, the skill model picks the skill. On the play set of real chat lines it reads 0.952 (was 0.890). 19 more skills are recognised though not built yet (eat, fetch and store items, craft, smelt, repair, plant, animals, sleep, defend, keep watch, shelter, hold hands, sing, bow, a gift), so asking for one is understood and answered as not yet possible. Protocol 13.
 - 21 skills: cook, fetch food, share a meal, chop, fish, follow at the player's pace, wait where the player points, stop, face the player, look at what the player points at, show the way to a village place, sit, watch the sky, bathe, hug, kiss, dance, wave, a playful shove, pet an animal, say how she feels.
 - The NPC is told what it can see: what the player points at, the time of day and the weather.
 - The all-in-one jar (`bundledJar`) carries the decision model for Windows and Linux and unpacks it on first use, checked against SHA-256 checksums; an unfinished unpack is never loaded.

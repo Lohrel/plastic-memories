@@ -39,7 +39,9 @@ public final class DecisionDirection {
                                   String scene) {
         StringBuilder direction = new StringBuilder();
         SkillId skill = decision.intent().choice();
-        String task = skill == SkillId.NONE ? "" : skill.description();
+        // Descriptions speak of the NPC in the third person, as the models were trained; here she is
+        // spoken to.
+        String task = skill == SkillId.NONE ? "" : skill.description().replace("herself", "yourself");
 
         if (skill == SkillId.NONE) {
             direction.append("The player is making conversation, not asking you to do anything.");
