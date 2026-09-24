@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.client.parts.PartImages;
+import dev.lohrel.plasticmemories.npc.ChestArea;
 import dev.lohrel.plasticmemories.npc.PartPixels;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
@@ -105,8 +106,15 @@ public final class NpcSkins {
         }
     }
 
-    /** Paints a part over what is there, respecting its transparency. Parts are all 64x64. */
+    /**
+     * Paints a part over what is there, respecting its transparency. Parts are all 64x64. A part that
+     * leaves the chest area empty fills it from its own torso first (ChestArea).
+     */
     private static void stack(NativeImage under, NativeImage over) {
+        // Only a full-size part has a chest area; a resource pack's odd-sized image is stacked as is.
+        if (over.getWidth() == 64 && over.getHeight() == 64) {
+            ChestArea.fitIfEmpty(chestView(over));
+        }
         for (int y = 0; y < Math.min(64, over.getHeight()); y++) {
             for (int x = 0; x < Math.min(64, over.getWidth()); x++) {
                 int top = over.getPixelRGBA(x, y);
@@ -151,6 +159,20 @@ public final class NpcSkins {
             }
         }
         return stacked;
+    }
+
+    private static ChestArea.Pixels chestView(NativeImage image) {
+        return new ChestArea.Pixels() {
+            @Override
+            public int get(int x, int y) {
+                return image.getPixelRGBA(x, y);
+            }
+
+            @Override
+            public void set(int x, int y, int value) {
+                image.setPixelRGBA(x, y, value);
+            }
+        };
     }
 
     /** One part's pixels ("hair/bun_red", or a drawn part), to start a drawing from; null if unreadable. */

@@ -16,7 +16,8 @@ final class SkinLayoutTest {
         assertEquals("Left trouser, back", SkinLayout.faceAt(13, 60).orElseThrow().label());
         // The corners of the layout draw nothing.
         assertTrue(SkinLayout.faceAt(0, 0).isEmpty());
-        assertTrue(SkinLayout.faceAt(60, 20).isEmpty());
+        assertTrue(SkinLayout.faceAt(60, 4).isEmpty());
+        assertEquals("Chest right, front", SkinLayout.faceAt(60, 20).orElseThrow().label());
     }
 
     @Test
@@ -78,5 +79,12 @@ final class SkinLayoutTest {
                 }
             }
         }
+    }
+
+    /** The two halves of the chest mirror each other, as seen from the front. */
+    @Test
+    void theChestHalvesMirrorEachOther() {
+        assertArrayEquals(new int[] {63, 24}, SkinLayout.mirror(56, 16));
+        assertArrayEquals(new int[] {56, 47}, SkinLayout.mirror(63, 39));
     }
 }

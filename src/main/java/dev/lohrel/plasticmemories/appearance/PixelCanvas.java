@@ -1,22 +1,38 @@
 package dev.lohrel.plasticmemories.appearance;
 
+import dev.lohrel.plasticmemories.npc.ChestArea;
 import dev.lohrel.plasticmemories.npc.PartPixels;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * The picture being drawn in the part editor (ADR 018): 64x64 colours as 0xAARRGGBB, with undo and
- * redo by stroke. Only pixels on a face of the layout can be painted; the rest the game never reads.
+ * redo by stroke. Only pixels on a face of the layout can be painted (the rest the game never reads),
+ * and while a rectangle is selected, only pixels inside it.
  */
 public final class PixelCanvas {
     public static final int UNDO_DEPTH = 64;
     private static final int SIZE = SkinLayout.SIZE;
 
     private int[] pixels;
-    private final Deque<int[]> undo = new ArrayDeque<>();
-    private final Deque<int[]> redo = new ArrayDeque<>();
+    /**
+     * Which chest blocks (ChestArea) the player has painted. The others follow the torso: refilled
+     * after every change, and saved empty so the game keeps filling them from the torso.
+     */
+    private boolean[] chestPainted = new boolean[ChestArea.BLOCKS];
+    private final Deque<Snapshot> undo = new ArrayDeque<>();
+    private final Deque<Snapshot> redo = new ArrayDeque<>();
+
+    private record Snapshot(int[] pixels, boolean[] chestPainted) {
+    }
     private boolean mirror;
+    /** {x0, y0, x1, y1}, inclusive; while set, nothing outside it is painted. Null for none. */
+    private int[] selection;
+    /** Pixels already shaded in this stroke, so going over them again does not shade them twice. */
+    private final Set<Integer> touched = new HashSet<>();
 
     private PixelCanvas(int[] pixels) {
         this.pixels = pixels;
@@ -37,10 +53,17 @@ public final class PixelCanvas {
         return new PixelCanvas(pixels);
     }
 
+    /** The part as saved: chest blocks nobody painted are left empty, to keep following the torso. */
     public byte[] toRgba() {
+        int[] saved = pixels.clone();
+        for (int block = 0; block < ChestArea.BLOCKS; block++) {
+            if (!chestPainted[block]) {
+                ChestArea.clear(view(saved), block);
+            }
+        }
         byte[] rgba = new byte[PartPixels.BYTES];
-        for (int i = 0; i < pixels.length; i++) {
-            int colour = pixels[i];
+        for (int i = 0; i < saved.length; i++) {
+            int colour = saved[i];
             int at = i * 4;
             rgba[at] = (byte) (colour >> 16);
             rgba[at + 1] = (byte) (colour >> 8);
@@ -66,6 +89,78 @@ public final class PixelCanvas {
     /** Starts a stroke: everything painted until the next one is undone together. */
     public void beginStroke() {
         remember();
+        touched.clear();
+    }
+
+    /** Selects the rectangle between two corners, in any order; painting stays inside it until deselected. */
+    public void select(int x0, int y0, int x1, int y1) {
+        selection = new int[] {
+                Math.clamp(Math.min(x0, x1), 0, SIZE - 1), Math.clamp(Math.min(y0, y1), 0, SIZE - 1),
+                Math.clamp(Math.max(x0, x1), 0, SIZE - 1), Math.clamp(Math.max(y0, y1), 0, SIZE - 1)};
+    }
+
+    public void deselect() {
+        selection = null;
+    }
+
+    /** {x0, y0, x1, y1} inclusive, or null. */
+    public int[] selection() {
+        return selection == null ? null : selection.clone();
+    }
+
+    /** Paints the colour over every pixel of the selection that is on a face; one undo step. */
+    public void fillSelection(int colour) {
+        if (selection == null) {
+            return;
+        }
+        remember();
+        for (int y = selection[1]; y <= selection[3]; y++) {
+            for (int x = selection[0]; x <= selection[2]; x++) {
+                set(x, y, colour);
+            }
+        }
+        followTorso();
+    }
+
+    public void eraseSelection() {
+        fillSelection(0);
+    }
+
+    /**
+     * One dab of the brush at (x, y), and its mirror, as part of the current stroke. The colour is
+     * what NORMAL and DITHER paint (0 erases); LIGHTEN and DARKEN shade what is there.
+     */
+    public void brush(int x, int y, int colour, Brush brush) {
+        for (int[] point : brush.footprint(x, y)) {
+            dab(point[0], point[1], colour, brush.mode());
+            if (mirror) {
+                int[] other = SkinLayout.mirror(point[0], point[1]);
+                if (other != null) {
+                    dab(other[0], other[1], colour, brush.mode());
+                }
+            }
+        }
+        followTorso();
+    }
+
+    private void dab(int x, int y, int colour, Brush.Mode mode) {
+        if (!inside(x, y)) {
+            return;
+        }
+        int existing = get(x, y);
+        switch (mode) {
+            case NORMAL -> set(x, y, colour);
+            case DITHER -> {
+                if ((x + y) % 2 == 0) {
+                    set(x, y, colour);
+                }
+            }
+            case LIGHTEN, DARKEN -> {
+                if ((existing >>> 24) != 0 && touched.add(y * SIZE + x)) {
+                    set(x, y, mode == Brush.Mode.LIGHTEN ? ColourMath.lighten(existing) : ColourMath.darken(existing));
+                }
+            }
+        }
     }
 
     /** Paints one pixel (and its mirror) as part of the current stroke; 0 erases. */
@@ -77,11 +172,15 @@ public final class PixelCanvas {
                 set(other[0], other[1], colour);
             }
         }
+        followTorso();
     }
 
-    /** Fills the touching pixels of the same colour, never past the edge of the face it starts in. */
+    /**
+     * Fills the touching pixels of the same colour, never past the edge of the face it starts in, nor
+     * outside the selection.
+     */
     public void fill(int x, int y, int colour) {
-        if (SkinLayout.faceAt(x, y).isEmpty()) {
+        if (SkinLayout.faceAt(x, y).isEmpty() || !selected(x, y)) {
             return;
         }
         remember();
@@ -92,14 +191,83 @@ public final class PixelCanvas {
                 flood(other[0], other[1], colour);
             }
         }
+        followTorso();
+    }
+
+    /** Hands the whole chest back to the torso (ChestArea), as one undo step. */
+    public void refitChest() {
+        remember();
+        chestPainted = new boolean[ChestArea.BLOCKS];
+        followTorso();
+    }
+
+    /**
+     * As a drawing opens: a chest block drawn differently from its torso was drawn for this part and is
+     * kept; an empty one, or one that is just the torso doubled, follows the torso from now on. Not an
+     * undo step.
+     */
+    public void fitChestIfEmpty() {
+        int[] fitted = pixels.clone();
+        ChestArea.fit(view(fitted));
+        for (int block = 0; block < ChestArea.BLOCKS; block++) {
+            chestPainted[block] = !ChestArea.empty(view(pixels), block) && !sameBlock(pixels, fitted, block);
+        }
+        followTorso();
+    }
+
+    private static boolean sameBlock(int[] one, int[] other, int block) {
+        int top = ChestArea.TOP + 8 * block;
+        for (int y = top; y < top + 8; y++) {
+            for (int x = ChestArea.LEFT; x < ChestArea.LEFT + 8; x++) {
+                if (one[y * SIZE + x] != other[y * SIZE + x]) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Whether the player painted this chest block (ChestArea.blockAt), or it follows the torso. */
+    public boolean chestPainted(int block) {
+        return chestPainted[block];
+    }
+
+    /**
+     * Refills the chest blocks nobody painted from the torso as it is now. A painted block erased to
+     * nothing follows the torso again: the game would fill it from the torso anyway.
+     */
+    private void followTorso() {
+        for (int block = 0; block < ChestArea.BLOCKS; block++) {
+            if (chestPainted[block] && ChestArea.empty(view(pixels), block)) {
+                chestPainted[block] = false;
+            }
+            if (!chestPainted[block]) {
+                ChestArea.fit(view(pixels), block);
+            }
+        }
+    }
+
+    /** Writes straight to the pixels: the chest area is always inside the layout, whatever is selected. */
+    private static ChestArea.Pixels view(int[] target) {
+        return new ChestArea.Pixels() {
+            @Override
+            public int get(int x, int y) {
+                return target[y * SIZE + x];
+            }
+
+            @Override
+            public void set(int x, int y, int value) {
+                target[y * SIZE + x] = (value >>> 24) == 0 ? 0 : value;
+            }
+        };
     }
 
     public boolean undo() {
         if (undo.isEmpty()) {
             return false;
         }
-        redo.push(pixels);
-        pixels = undo.pop();
+        redo.push(snapshot());
+        restore(undo.pop());
         return true;
     }
 
@@ -107,23 +275,41 @@ public final class PixelCanvas {
         if (redo.isEmpty()) {
             return false;
         }
-        undo.push(pixels);
-        pixels = redo.pop();
+        undo.push(snapshot());
+        restore(redo.pop());
         return true;
     }
 
+    private Snapshot snapshot() {
+        return new Snapshot(pixels.clone(), chestPainted.clone());
+    }
+
+    private void restore(Snapshot snapshot) {
+        pixels = snapshot.pixels();
+        chestPainted = snapshot.chestPainted();
+    }
+
     private void remember() {
-        undo.push(pixels.clone());
+        undo.push(snapshot());
         while (undo.size() > UNDO_DEPTH) {
             undo.removeLast();
         }
         redo.clear();
     }
 
+    private boolean selected(int x, int y) {
+        return selection == null
+                || (x >= selection[0] && x <= selection[2] && y >= selection[1] && y <= selection[3]);
+    }
+
     private void set(int x, int y, int colour) {
-        if (inside(x, y) && SkinLayout.faceAt(x, y).isPresent()) {
+        if (inside(x, y) && selected(x, y) && SkinLayout.faceAt(x, y).isPresent()) {
             // Invisible colour is no colour: keeps the part's name the same as what is seen.
             pixels[y * SIZE + x] = (colour >>> 24) == 0 ? 0 : colour;
+            int block = ChestArea.blockAt(x, y);
+            if (block >= 0) {
+                chestPainted[block] = true;
+            }
         }
     }
 
@@ -138,10 +324,13 @@ public final class PixelCanvas {
         todo.push(new int[] {x, y});
         while (!todo.isEmpty()) {
             int[] at = todo.pop();
-            if (!face.contains(at[0], at[1]) || get(at[0], at[1]) != target) {
+            if (!face.contains(at[0], at[1]) || !selected(at[0], at[1]) || get(at[0], at[1]) != target) {
                 continue;
             }
             pixels[at[1] * SIZE + at[0]] = paint;
+            if (ChestArea.blockAt(at[0], at[1]) >= 0) {
+                chestPainted[ChestArea.blockAt(at[0], at[1])] = true;
+            }
             todo.push(new int[] {at[0] + 1, at[1]});
             todo.push(new int[] {at[0] - 1, at[1]});
             todo.push(new int[] {at[0], at[1] + 1});

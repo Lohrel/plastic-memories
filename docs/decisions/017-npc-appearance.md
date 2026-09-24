@@ -32,9 +32,11 @@ both. The client stacks them, skin, then eyes, then hair, then clothes, into one
 cached, and draws the NPC with it: one texture, one draw, nothing flickering between layers.
 
 The chest is two wedges on the torso, each a pentahedron with its base against the chest, built in
-code since a model file only holds boxes. Each corner takes the texture of the torso point behind it,
-and a slightly larger pair sits on the jacket layer. It shows whatever the
-torso wears there, so clothes, a towel or the bare skin layer carry over without being drawn twice.
+code since a model file only holds boxes, and a slightly larger pair on the jacket layer. They are
+textured from the chest's own area: the torso's chest rows at twice the resolution, so a bigger chest
+stays sharp. It sits in the strip the player-skin layout leaves unused (x 56-63, y 16-47), four 8x8
+blocks: each half of the chest, for the skin and the jacket layer. A block a part leaves empty is
+filled from its own torso, each pixel doubled; a drawn part may paint a block by hand to fit the clothes.
 
 ### One rule that is not a setting
 

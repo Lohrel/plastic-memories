@@ -24,7 +24,12 @@ public final class SkinLayout {
         RIGHT_LEG("Right leg", 0, 16, 4, 12, 4),
         RIGHT_TROUSER("Right trouser", 0, 32, 4, 12, 4),
         LEFT_LEG("Left leg", 16, 48, 4, 12, 4),
-        LEFT_TROUSER("Left trouser", 0, 48, 4, 12, 4);
+        LEFT_TROUSER("Left trouser", 0, 48, 4, 12, 4),
+        // The chest's own area (ChestArea): flat 8x8 blocks, front only, in the layout's unused strip.
+        CHEST_RIGHT("Chest right", ChestArea.LEFT, ChestArea.TOP, 8, 8, 0),
+        CHEST_LEFT("Chest left", ChestArea.LEFT, ChestArea.TOP + 8, 8, 8, 0),
+        CHEST_LAYER_RIGHT("Chest layer right", ChestArea.LEFT, ChestArea.TOP + 16, 8, 8, 0),
+        CHEST_LAYER_LEFT("Chest layer left", ChestArea.LEFT, ChestArea.TOP + 24, 8, 8, 0);
 
         public final String label;
         final int u;
@@ -53,8 +58,17 @@ public final class SkinLayout {
                 case LEFT_LEG -> RIGHT_LEG;
                 case RIGHT_TROUSER -> LEFT_TROUSER;
                 case LEFT_TROUSER -> RIGHT_TROUSER;
+                case CHEST_RIGHT -> CHEST_LEFT;
+                case CHEST_LEFT -> CHEST_RIGHT;
+                case CHEST_LAYER_RIGHT -> CHEST_LAYER_LEFT;
+                case CHEST_LAYER_LEFT -> CHEST_LAYER_RIGHT;
                 default -> this;
             };
+        }
+
+        /** A flat block with only a front: the chest's own area, not a box of the model. */
+        boolean flat() {
+            return d == 0;
         }
 
         boolean isArm() {
@@ -133,7 +147,7 @@ public final class SkinLayout {
     static {
         List<Face> faces = new ArrayList<>();
         for (Box box : Box.values()) {
-            for (Side side : Side.values()) {
+            for (Side side : box.flat() ? new Side[] {Side.FRONT} : Side.values()) {
                 faces.add(box.face(side));
             }
         }

@@ -17,9 +17,21 @@ skin, eyes, hair and clothes, drawn in the game, and a way to keep a finished lo
 A pixel editor for one layer at a time: the unfolded 64×64 player-skin layout, with every body area
 outlined and named on hover, and the NPC beside it showing the drawing live, on the look being edited.
 
-- Tools: pencil, eraser, fill (stays inside the face it starts in), colour picker, a palette with a
-  hex field, undo and redo, and a mirror switch that paints the matching pixel on the other side
-  (left arm to right arm, and across the middle of the head and torso).
+- Tools: pencil and eraser with a brush (1 to 4 pixels, square or round; modes normal, lighten,
+  darken and dither, shading once per pixel per stroke), fill (stays inside the face it starts in),
+  a colour picker tool, and a rectangle selection: while one is set, painting and fill stay inside it
+  (the mirrored side too, so a selection on one arm keeps the other untouched), and it can be filled
+  or erased at once (not mirrored: the selection is exactly what changes).
+- The chest's own area (ADR 017) shows as two faces per layer (each half a block). A block the player
+  has not painted follows the torso as it is drawn and is saved empty, so the game keeps filling it
+  from the torso; painting in a block makes it the player's. "Refit chest" hands every block back to
+  the torso (both layers, whatever is selected). Erasing a block does not hide that half of the
+  chest: an empty block means "follow the torso".
+- Colour: a saturation and brightness square beside a hue bar, an opacity bar, a palette, the last
+  colours used, and a hex field.
+- Undo and redo, and a mirror switch that paints the matching pixel on the other side (left arm to
+  right arm, and across the middle of the head and torso). Keyboard: B, E, G, I, M for the tools,
+  [ and ] for the brush size, Delete to erase the selection, Ctrl+D to deselect.
 - The other layers of the look are shown faded under the canvas, so eyes land on the face.
 - Start from nothing, from a built-in part, or from one of the player's own.
 - Parts are drawn for wide arms. The editor greys out what slim arms do not use, and the game narrows
