@@ -23,7 +23,6 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -42,6 +41,7 @@ public final class NpcAppearanceScreen extends Screen {
     /** The player's own parts by layer: read when the screen opens, and again after a drawing is saved. */
     private final Map<String, List<LocalParts.LocalPart>> ownParts = new HashMap<>();
     private boolean ownPartsStale = true;
+    private final NpcPreview preview = new NpcPreview();
     private Component status;
     /** Set when a choice changes other controls (sex sets the chest); they are rebuilt on the next tick. */
     private boolean refreshControls;
@@ -62,6 +62,8 @@ public final class NpcAppearanceScreen extends Screen {
 
     @Override
     protected void init() {
+        // The turn and tilt bars under the NPC, on the left (see render for the NPC's box).
+        preview.addSliders(this::addRenderableWidget, 16, height - 50, Math.max(width / 2 - 30, 140) - 16, 20);
         // Here rather than in the constructor: coming back from the part editor or the presets list
         // builds the screen again, after the other screen cleared the preview.
         npc.preview(look);
@@ -170,7 +172,7 @@ public final class NpcAppearanceScreen extends Screen {
                 ? (field == Field.SKIN ? NpcSkins.pixelsOf("skin/" + AppearanceParts.SKINS.get(0)) : null)
                 : PartPixels.isDrawnId(current) ? DrawnParts.local(current).orElse(null)
                 : NpcSkins.pixelsOf(layer + "/" + current);
-        minecraft.setScreen(new NpcPartEditorScreen(this, npc, look, layer, start, names.get(current),
+        minecraft.setScreen(new NpcPartEditorScreen(this, npc, preview, look, layer, start, names.get(current),
                 id -> {
                     ownPartsStale = true;
                     change(withPart(look, field, id));
@@ -198,13 +200,12 @@ public final class NpcAppearanceScreen extends Screen {
         graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
         int right = Math.max(width / 2 - 30, 140);
         int top = 30;
-        int bottom = height - 28;
+        int bottom = height - 54;
         // Sized so the tallest NPC fills the box; a shorter one shows as shorter, as it would in the world.
         int scale = Math.max(20, (int) ((bottom - top) * 0.9f / (PREVIEW_HEIGHT * NpcAppearance.MAX_HEIGHT)));
         // The game centres the NPC on its real hitbox; this centres it on the look being previewed.
         float centre = 0.0625f + (PREVIEW_HEIGHT * look.height() - npc.getBbHeight()) / 2;
-        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, 16, top, right, bottom, scale, centre,
-                mouseX, mouseY, npc);
+        preview.render(graphics, 16, top, right, bottom, scale, centre, npc);
         graphics.drawString(font, status, 16, height - 20, 0xA0A0A0);
     }
 

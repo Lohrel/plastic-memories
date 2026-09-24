@@ -26,8 +26,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -38,15 +38,14 @@ import org.lwjgl.glfw.GLFW;
  * wearing the drawing as it is made. The other layers show faded under the canvas. The drawing is saved
  * as a PNG in the player's own folder; nothing reaches the NPC until the appearance editor's Save.
  *
- * <p>Three columns: the canvas; the tools (brush, selection, undo, save); the colours and the NPC.
+ * <p>Three columns: the canvas; the tools with the colours under them; the NPC, with the name and
+ * Save under it.
  */
 public final class NpcPartEditorScreen extends Screen {
     private static final int[] PALETTE = {
             0xFF000000, 0xFF7F7F7F, 0xFFC0C0C0, 0xFFFFFFFF, 0xFFECC8AA, 0xFFCDA078, 0xFFA06E4B, 0xFF64412D,
             0xFF5F3C23, 0xFFE1BE6E, 0xFF96371E, 0xFFB4465A, 0xFF466E96, 0xFF3C8C46, 0xFF6E508C, 0xFFE6C832};
     private static final List<String> ORDER = List.of("skin", "eyes", "hair", "clothes");
-    /** Rows in the tools column; the row height shrinks on a short screen so they all fit. */
-    private static final int TOOL_ROWS = 12;
 
     private enum Tool {
         PENCIL("Pencil", GLFW.GLFW_KEY_B), ERASER("Eraser", GLFW.GLFW_KEY_E), FILL("Fill", GLFW.GLFW_KEY_G),
@@ -71,6 +70,7 @@ public final class NpcPartEditorScreen extends Screen {
     private final PixelCanvas canvas;
     private final RecentColours recent = new RecentColours();
     private final ColourPicker picker = new ColourPicker(this::pickedColour);
+    private final NpcPreview preview;
 
     private Tool tool = Tool.PENCIL;
     private int brushSize = 1;
@@ -98,9 +98,11 @@ public final class NpcPartEditorScreen extends Screen {
     private int canvasX;
     private int canvasY;
     private int colourX;
-    private int colourWidth;
+    private int previewX;
+    private int previewWidth;
     private int previewBottom;
     private int swatch;
+    private int paletteX;
     private int paletteY;
     private int recentY;
     private EditBox hexBox;
@@ -122,11 +124,12 @@ public final class NpcPartEditorScreen extends Screen {
      * @param startName the player's own part this drawing began as, if any: saving under it needs no confirmation
      * @param onSaved told the saved part's name in a look
      */
-    public NpcPartEditorScreen(Screen parent, PlasticNpc npc, NpcAppearance look, String layer,
+    public NpcPartEditorScreen(Screen parent, PlasticNpc npc, NpcPreview preview, NpcAppearance look, String layer,
                                @Nullable byte[] start, @Nullable String startName, Consumer<String> onSaved) {
         super(Component.literal("Draw " + layer + ": " + npc.getName().getString()));
         this.parent = parent;
         this.npc = npc;
+        this.preview = preview;
         this.look = look;
         this.layer = layer;
         this.startName = startName;
@@ -141,89 +144,81 @@ public final class NpcPartEditorScreen extends Screen {
     protected void init() {
         canvasX = 10;
         canvasY = 24;
-        // As big as fits beside the two narrowest columns (tools 110, colours 100, and the gaps).
+        // As big as fits beside the two narrowest columns (tools 120, the NPC 80, and the gaps).
         zoom = Math.max(2, Math.min((height - 40) / 64, (width - 246) / 64));
         int toolsX = canvasX + 64 * zoom + 10;
-        int toolsWidth = Math.max(110, Math.min(160, (width - toolsX - 16) / 2));
-        colourX = toolsX + toolsWidth + 6;
-        colourWidth = Math.max(100, width - colourX - 10);
-        int row = Math.max(16, Math.min(22, (height - canvasY - 16) / TOOL_ROWS));
+        int toolsWidth = Math.clamp((width - toolsX - 16) * 3 / 5, 120, 170);
+        previewX = toolsX + toolsWidth + 8;
+        previewWidth = Math.max(60, width - previewX - 10);
+        // Shorter rows on short screens (1280x720 on auto GUI scale is 240 high), so the colours fit.
+        int row = height >= 320 ? 22 : height >= 260 ? 18 : 16;
         int buttonHeight = row - 2;
+        int third = (toolsWidth - 4) / 3;
         int half = (toolsWidth - 2) / 2;
 
-        // The tools column.
+        // The tools column: buttons, three to a row, then the colours under them at the same width.
         toolButtons.clear();
         int y = canvasY;
         for (Tool each : Tool.values()) {
-            int column = each.ordinal() % 2;
+            int column = each.ordinal() % 3;
             Button button = Button.builder(Component.literal(each.label), pressed -> chooseTool(each))
-                    .bounds(toolsX + column * (half + 2), y, half, buttonHeight).build();
+                    .bounds(toolsX + column * (third + 2), y, third, buttonHeight).build();
             toolButtons.add(addRenderableWidget(button));
-            if (column == 1) {
+            if (column == 2) {
                 y += row;
             }
         }
-        addRenderableWidget(CycleButton.onOffBuilder(canvas.mirror())
-                .create(toolsX + half + 2, y, half, buttonHeight, Component.literal("Mirror"),
-                        (button, on) -> canvas.setMirror(on)));
+        addRenderableWidget(CycleButton.booleanBuilder(Component.literal("Mirrored"), Component.literal("No mirror"))
+                .withInitialValue(canvas.mirror()).displayOnlyValue()
+                .create(toolsX + 2 * (third + 2), y, third, buttonHeight, Component.literal("Mirror"),
+                        (button, on) -> canvas.setMirror(on)))
+                .setTooltip(Tooltip.create(Component.literal("Paint both sides of the body at once")));
         y += row;
-        addRenderableWidget(CycleButton.<Integer>builder(size -> Component.literal(String.valueOf(size)))
-                .withValues(List.of(1, 2, 3, 4)).withInitialValue(brushSize)
-                .create(toolsX, y, toolsWidth, buttonHeight, Component.literal("Brush size"),
+        addRenderableWidget(CycleButton.<Integer>builder(size -> Component.literal("Size " + size))
+                .withValues(List.of(1, 2, 3, 4)).withInitialValue(brushSize).displayOnlyValue()
+                .create(toolsX, y, third, buttonHeight, Component.literal("Brush size"),
                         (button, size) -> brushSize = size));
-        y += row;
         addRenderableWidget(CycleButton.<Brush.Shape>builder(shape -> Component.literal(pretty(shape.name())))
-                .withValues(Brush.Shape.values()).withInitialValue(brushShape)
-                .create(toolsX, y, toolsWidth, buttonHeight, Component.literal("Shape"),
+                .withValues(Brush.Shape.values()).withInitialValue(brushShape).displayOnlyValue()
+                .create(toolsX + third + 2, y, third, buttonHeight, Component.literal("Shape"),
                         (button, shape) -> brushShape = shape));
-        y += row;
         addRenderableWidget(CycleButton.<Brush.Mode>builder(mode -> Component.literal(pretty(mode.name())))
-                .withValues(Brush.Mode.values()).withInitialValue(brushMode)
-                .create(toolsX, y, toolsWidth, buttonHeight, Component.literal("Mode"),
+                .withValues(Brush.Mode.values()).withInitialValue(brushMode).displayOnlyValue()
+                .create(toolsX + 2 * (third + 2), y, third, buttonHeight, Component.literal("Mode"),
                         (button, mode) -> brushMode = mode));
         y += row;
         addRenderableWidget(Button.builder(Component.literal("Undo"), pressed -> undo())
-                .bounds(toolsX, y, half, buttonHeight).build());
+                .bounds(toolsX, y, third, buttonHeight).build());
         addRenderableWidget(Button.builder(Component.literal("Redo"), pressed -> redo())
-                .bounds(toolsX + half + 2, y, half, buttonHeight).build());
+                .bounds(toolsX + third + 2, y, third, buttonHeight).build());
+        addRenderableWidget(Button.builder(Component.literal("Clear all"), pressed -> clear())
+                .bounds(toolsX + 2 * (third + 2), y, third, buttonHeight).build());
         y += row;
         addRenderableWidget(Button.builder(Component.literal("Fill sel."), pressed -> fillSelection())
-                .bounds(toolsX, y, half, buttonHeight).build());
+                .bounds(toolsX, y, third, buttonHeight).build());
         addRenderableWidget(Button.builder(Component.literal("Erase sel."), pressed -> eraseSelection())
-                .bounds(toolsX + half + 2, y, half, buttonHeight).build());
-        y += row;
+                .bounds(toolsX + third + 2, y, third, buttonHeight).build());
         addRenderableWidget(Button.builder(Component.literal("Deselect"), pressed -> canvas.deselect())
-                .bounds(toolsX, y, half, buttonHeight).build());
-        addRenderableWidget(Button.builder(Component.literal("Clear all"), pressed -> clear())
-                .bounds(toolsX + half + 2, y, half, buttonHeight).build());
+                .bounds(toolsX + 2 * (third + 2), y, third, buttonHeight).build());
         y += row;
         addRenderableWidget(Button.builder(Component.literal("Refit chest"), pressed -> refitChest())
                 .bounds(toolsX, y, toolsWidth, buttonHeight).build());
-        y += row;
-        // A resize builds the screen again: what was typed stays.
-        String typed = nameBox != null ? nameBox.getValue() : startName;
-        nameBox = addRenderableWidget(new EditBox(font, toolsX, y, toolsWidth, buttonHeight, Component.literal("Name")));
-        nameBox.setMaxLength(LocalParts.MAX_NAME);
-        nameBox.setHint(Component.literal("Name this part").withStyle(style -> style.withColor(0x808080)));
-        if (typed != null) {
-            nameBox.setValue(typed);
-        }
-        y += row;
-        addRenderableWidget(Button.builder(Component.literal("Save"), pressed -> save())
-                .bounds(toolsX, y, half, buttonHeight).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), pressed -> onClose())
-                .bounds(toolsX + half + 2, y, half, buttonHeight).build());
+        y += row + 4;
 
-        // The colours column, from the bottom up; the NPC gets whatever height is left at the top.
-        swatch = Math.max(8, Math.min(12, (colourWidth - 14) / 8));
-        recentY = height - 16 - swatch;
-        paletteY = recentY - 6 - 2 * (swatch + 2);
-        int hexY = paletteY - 22;
-        int square = Math.max(40, Math.min(80, colourWidth - 12));
-        int pickerY = hexY - 4 - (square + 11);
-        picker.place(colourX, pickerY, square);
-        previewBottom = pickerY - 4;
-        hexBox = addRenderableWidget(new EditBox(font, colourX + 22, hexY, Math.min(80, colourWidth - 22), 18,
+        // The colours: the picker with the palette (4 by 4) beside it, then the hex box, then the
+        // colours last used. The picker takes whatever height is left.
+        colourX = toolsX;
+        swatch = height >= 260 ? 12 : 10;
+        int paletteWidth = 4 * (swatch + 2);
+        int underPicker = 4 + 22 + (swatch + 2) + 4;
+        int square = Math.clamp(height - 14 - y - 11 - underPicker, 30,
+                Math.min(toolsWidth - 11 - 4 - paletteWidth, 128));
+        picker.place(colourX, y, square);
+        paletteX = colourX + square + 11 + 4;
+        paletteY = y;
+        y += Math.max(square + 11, 4 * (swatch + 2)) + 4;
+        int hexY = y;
+        hexBox = addRenderableWidget(new EditBox(font, colourX + 22, hexY, Math.min(80, toolsWidth - 22), 18,
                 Component.literal("Colour")));
         hexBox.setMaxLength(9);
         writeHex();
@@ -234,6 +229,29 @@ public final class NpcPartEditorScreen extends Screen {
                 picker.set(parsed);
             }
         });
+        y += 22;
+        recentY = y;
+
+        // The NPC's column: the NPC as tall as it fits, then the name and Save/Cancel under it.
+        int saveY = height - 14 - row;
+        int nameY = saveY - row;
+        int turnY = nameY - row;
+        previewBottom = turnY - 4;
+        preview.addSliders(this::addRenderableWidget, previewX, turnY, previewWidth, buttonHeight);
+        // A resize builds the screen again: what was typed stays.
+        String typed = nameBox != null ? nameBox.getValue() : startName;
+        nameBox = addRenderableWidget(new EditBox(font, previewX, nameY, previewWidth, buttonHeight,
+                Component.literal("Name")));
+        nameBox.setMaxLength(LocalParts.MAX_NAME);
+        nameBox.setHint(Component.literal("Name this part").withStyle(style -> style.withColor(0x808080)));
+        if (typed != null) {
+            nameBox.setValue(typed);
+        }
+        int previewHalf = (previewWidth - 2) / 2;
+        addRenderableWidget(Button.builder(Component.literal("Save"), pressed -> save())
+                .bounds(previewX, saveY, previewHalf, buttonHeight).build());
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), pressed -> onClose())
+                .bounds(previewX + previewHalf + 2, saveY, previewHalf, buttonHeight).build());
 
         if (canvasImage == null) {
             canvasImage = new DynamicTexture(new NativeImage(64, 64, true));
@@ -323,16 +341,16 @@ public final class NpcPartEditorScreen extends Screen {
                 0xFFFFFF55);
 
         if (previewBottom - canvasY > 30) {
-            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, colourX, canvasY, colourX + colourWidth,
-                    previewBottom, Math.max(10, (int) ((previewBottom - canvasY) * 0.9f / (1.8f * NpcAppearance.MAX_HEIGHT))),
-                    0.0625f + (1.8f * look.height() - npc.getBbHeight()) / 2, mouseX, mouseY, npc);
+            preview.render(graphics, previewX, canvasY, previewX + previewWidth, previewBottom,
+                    Math.max(10, (int) ((previewBottom - canvasY) * 0.9f / (1.8f * NpcAppearance.MAX_HEIGHT))),
+                    0.0625f + (1.8f * look.height() - npc.getBbHeight()) / 2, npc);
         }
         picker.render(graphics);
         int hexY = hexBox.getY();
         graphics.fill(colourX, hexY, colourX + 18, hexY + 18, 0xFF000000);
         graphics.fill(colourX + 1, hexY + 1, colourX + 17, hexY + 17, colour);
         for (int i = 0; i < PALETTE.length; i++) {
-            drawSwatch(graphics, colourX + (i % 8) * (swatch + 2), paletteY + (i / 8) * (swatch + 2), PALETTE[i]);
+            drawSwatch(graphics, paletteX + (i % 4) * (swatch + 2), paletteY + (i / 4) * (swatch + 2), PALETTE[i]);
         }
         List<Integer> used = recent.list();
         for (int i = 0; i < used.size(); i++) {
@@ -413,7 +431,7 @@ public final class NpcPartEditorScreen extends Screen {
                 where += canvas.chestPainted(chestBlock) ? ", drawn by hand" : ", follows the torso";
             }
             // In the title's place (hidden while hovering), cut to the canvas and tools.
-            graphics.drawString(font, font.plainSubstrByWidth(where, colourX - canvasX - 6), canvasX, 8, 0xC0C0C0);
+            graphics.drawString(font, font.plainSubstrByWidth(where, previewX - canvasX - 8), canvasX, 8, 0xC0C0C0);
         }
     }
 
@@ -513,7 +531,7 @@ public final class NpcPartEditorScreen extends Screen {
     @Nullable
     private Integer swatchAt(double mouseX, double mouseY) {
         for (int i = 0; i < PALETTE.length; i++) {
-            if (within(mouseX, mouseY, colourX + (i % 8) * (swatch + 2), paletteY + (i / 8) * (swatch + 2))) {
+            if (within(mouseX, mouseY, paletteX + (i % 4) * (swatch + 2), paletteY + (i / 4) * (swatch + 2))) {
                 return PALETTE[i];
             }
         }
