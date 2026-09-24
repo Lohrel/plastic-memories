@@ -78,11 +78,11 @@ final class PixelCanvasTest {
     void outsideTheLayoutNothingIsPainted() {
         PixelCanvas canvas = PixelCanvas.blank();
         canvas.beginStroke();
-        canvas.paint(0, 0, RED);
-        canvas.fill(1, 1, RED);
+        canvas.paint(1, 17, RED);
+        canvas.fill(2, 18, RED);
 
-        assertEquals(0, canvas.get(0, 0));
-        assertEquals(0, canvas.get(1, 1));
+        assertEquals(0, canvas.get(1, 17));
+        assertEquals(0, canvas.get(2, 18));
     }
 
     @Test
@@ -241,7 +241,7 @@ final class PixelCanvasTest {
         byte[] saved = canvas.toRgba();
 
         PixelCanvas opened = PixelCanvas.fromRgba(saved);
-        opened.fitChestIfEmpty();
+        opened.adoptDerivedAreas();
 
         assertEquals(RED, opened.get(56, 16));
         assertFalse(opened.undo());
@@ -282,7 +282,7 @@ final class PixelCanvasTest {
         PixelCanvas canvas = PixelCanvas.blank();
         canvas.beginStroke();
         canvas.paint(20, 21, RED);
-        canvas.fitChestIfEmpty();
+        canvas.adoptDerivedAreas();
 
         canvas.fill(20, 21, BLUE);
 
@@ -295,7 +295,7 @@ final class PixelCanvasTest {
         PixelCanvas canvas = PixelCanvas.blank();
         canvas.beginStroke();
         canvas.paint(20, 21, RED);
-        canvas.fitChestIfEmpty();
+        canvas.adoptDerivedAreas();
 
         byte[] saved = canvas.toRgba();
 
@@ -308,7 +308,7 @@ final class PixelCanvasTest {
         PixelCanvas canvas = PixelCanvas.blank();
         canvas.beginStroke();
         canvas.paint(20, 21, RED);
-        canvas.fitChestIfEmpty();
+        canvas.adoptDerivedAreas();
         canvas.beginStroke();
         canvas.paint(57, 17, BLUE);
 
@@ -323,7 +323,7 @@ final class PixelCanvasTest {
         PixelCanvas canvas = PixelCanvas.blank();
         canvas.beginStroke();
         canvas.paint(20, 21, RED);
-        canvas.fitChestIfEmpty();
+        canvas.adoptDerivedAreas();
         canvas.beginStroke();
         canvas.paint(57, 17, BLUE);
         canvas.undo();
@@ -339,12 +339,58 @@ final class PixelCanvasTest {
         PixelCanvas canvas = PixelCanvas.blank();
         canvas.beginStroke();
         canvas.paint(20, 21, RED);
-        canvas.fitChestIfEmpty();
+        canvas.adoptDerivedAreas();
         canvas.select(56, 16, 63, 23);
         canvas.eraseSelection();
         canvas.deselect();
 
         assertFalse(canvas.chestPainted(0));
         assertEquals(RED, canvas.get(56, 16));
+    }
+
+    /** On the eyes layer, unpainted expression faces follow the eyes, like the chest follows the torso. */
+    @Test
+    void theEyesLayersExpressionsFollowTheEyes() {
+        PixelCanvas canvas = PixelCanvas.blank();
+        canvas.setEyesLayer(true);
+        canvas.beginStroke();
+        canvas.paint(9, 12, BLUE);
+
+        // Closed block (0, 0): the face's (9, 12) is the block's (1, 4).
+        assertEquals(dev.lohrel.plasticmemories.npc.FaceArea.LASH, canvas.get(1, 4));
+        assertEquals(0, canvas.toRgba()[(4 * 64 + 1) * 4 + 3]);
+    }
+
+    @Test
+    void onOtherLayersExpressionFacesStayEmptyUntilDrawn() {
+        PixelCanvas canvas = PixelCanvas.blank();
+        canvas.beginStroke();
+        canvas.paint(9, 12, BLUE);
+
+        assertEquals(0, canvas.get(1, 4));
+    }
+
+    /** Reopening a part keeps everything drawn by hand: the chest and, on the eyes layer, the faces. */
+    @Test
+    void reopeningAPartKeepsWhatWasDrawnByHand() {
+        PixelCanvas drawn = PixelCanvas.blank();
+        drawn.setEyesLayer(true);
+        drawn.adoptDerivedAreas();
+        drawn.beginStroke();
+        drawn.paint(9, 12, BLUE);
+        drawn.paint(20, 21, RED);
+        drawn.paint(57, 17, 0xFF00FF00);   // chest, by hand
+        drawn.paint(25, 3, 0xFFFFFF00);    // happy face, by hand
+        byte[] saved = drawn.toRgba();
+
+        PixelCanvas reopened = PixelCanvas.fromRgba(saved);
+        reopened.setEyesLayer(true);
+        reopened.adoptDerivedAreas();
+
+        assertEquals(0xFF00FF00, reopened.get(57, 17));
+        assertEquals(0xFFFFFF00, reopened.get(25, 3));
+        assertTrue(reopened.chestPainted(0));
+        assertTrue(reopened.facePainted(dev.lohrel.plasticmemories.npc.NpcExpression.HAPPY));
+        assertEquals(0xFFFFFF00, PixelCanvas.fromRgba(reopened.toRgba()).get(25, 3));
     }
 }

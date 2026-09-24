@@ -33,6 +33,7 @@ import dev.lohrel.plasticmemories.network.DeveloperMode;
 import dev.lohrel.plasticmemories.network.DirectRequests;
 import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
+import dev.lohrel.plasticmemories.network.NpcExpressionRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcPartUploadPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResponse;
@@ -295,6 +296,11 @@ public final class ConversationOrchestrator {
                         return;
                     }
                     String dialogue = ModelReplyParser.dialogue(turn.reply());
+                    if (targetStillActive) {
+                        // The face she makes as she answers (ADR 019): only the expression is sent.
+                        turn.decided().decision().tone().choice().expression().ifPresent(face ->
+                                PacketDistributor.sendToServer(new NpcExpressionRequestPayload(convTarget.npcId(), face)));
+                    }
                     try {
                         store.save(memoryKey.orElseThrow(), memory.append(message, dialogue));
                     } catch (IOException exception) {

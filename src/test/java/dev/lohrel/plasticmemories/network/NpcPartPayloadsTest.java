@@ -43,4 +43,20 @@ final class NpcPartPayloadsTest {
 
         assertThrows(RuntimeException.class, () -> NpcPartRequestPayload.STREAM_CODEC.decode(buffer));
     }
+
+    @Test
+    void anExpressionRequestRoundTripsAndAnUnknownFaceIsNeutral() {
+        RegistryFriendlyByteBuf buffer = buffer();
+        UUID npc = UUID.randomUUID();
+        NpcExpressionRequestPayload.STREAM_CODEC.encode(buffer,
+                new NpcExpressionRequestPayload(npc, dev.lohrel.plasticmemories.npc.NpcExpression.HAPPY));
+        org.junit.jupiter.api.Assertions.assertEquals(dev.lohrel.plasticmemories.npc.NpcExpression.HAPPY,
+                NpcExpressionRequestPayload.STREAM_CODEC.decode(buffer).expression());
+
+        RegistryFriendlyByteBuf hostile = buffer();
+        hostile.writeUUID(npc);
+        hostile.writeVarInt(1000);
+        org.junit.jupiter.api.Assertions.assertEquals(dev.lohrel.plasticmemories.npc.NpcExpression.NEUTRAL,
+                NpcExpressionRequestPayload.STREAM_CODEC.decode(hostile).expression());
+    }
 }

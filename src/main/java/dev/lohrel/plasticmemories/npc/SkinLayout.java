@@ -29,7 +29,12 @@ public final class SkinLayout {
         CHEST_RIGHT("Chest right", ChestArea.LEFT, ChestArea.TOP, 8, 8, 0),
         CHEST_LEFT("Chest left", ChestArea.LEFT, ChestArea.TOP + 8, 8, 8, 0),
         CHEST_LAYER_RIGHT("Chest layer right", ChestArea.LEFT, ChestArea.TOP + 16, 8, 8, 0),
-        CHEST_LAYER_LEFT("Chest layer left", ChestArea.LEFT, ChestArea.TOP + 24, 8, 8, 0);
+        CHEST_LAYER_LEFT("Chest layer left", ChestArea.LEFT, ChestArea.TOP + 24, 8, 8, 0),
+        // Expression faces (FaceArea): flat 8x8 blocks, front only, in the unused top row.
+        FACE_CLOSED("Face (closed)", 0, 0, 8, 8, 0),
+        FACE_HAPPY("Face (happy)", 24, 0, 8, 8, 0),
+        FACE_SAD("Face (sad)", 32, 0, 8, 8, 0),
+        FACE_ANGRY("Face (angry)", 56, 0, 8, 8, 0);
 
         public final String label;
         final int u;

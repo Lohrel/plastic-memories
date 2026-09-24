@@ -1,8 +1,10 @@
 package dev.lohrel.plasticmemories.entity;
 
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
+import dev.lohrel.plasticmemories.npc.ExpressionState;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.EnumSet;
@@ -90,8 +92,19 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** In the bath: the towel is worn instead of the clothes (ADR 017). */
     private static final EntityDataAccessor<Boolean> BATHING =
             SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.BOOLEAN);
+    /** The face everyone sees (ADR 019), as an NpcExpression ordinal; blinking is each client's own. */
+    private static final EntityDataAccessor<Integer> EXPRESSION =
+            SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.INT);
+    /** How long a face lasts: a wave's smile, a hug's closed eyes (held about as long as the hug), a hurt. */
+    private static final int SHORT_FACE_TICKS = 60;
+    /** Held gestures (a hug, a meal) keep their face until they end; this is only a limit. */
+    private static final int HELD_FACE_TICKS = 20 * 20;
 
     private final AnimatableInstanceCache animations = GeckoLibUtil.createInstanceCache(this);
+    /** Server only: which expression shows, and until when (ADR 019). */
+    private final ExpressionState expressions = new ExpressionState();
+    /** The face the current gesture set, so ending the gesture clears that face and no other. */
+    private NpcExpression gestureFace = NpcExpression.NEUTRAL;
     @Nullable
     private NpcAppearance parsedAppearance;
     /** Client only: a look being tried in the editor, shown instead of the real one until saved or closed. */
@@ -169,6 +182,13 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     public void tick() {
         super.tick();
         justSpawned = false;
+        if (!level().isClientSide()) {
+            // An expression's time running out is noticed here, AI or not; set only when it changes.
+            int face = expressions.current(level().getGameTime()).ordinal();
+            if (entityData.get(EXPRESSION) != face) {
+                entityData.set(EXPRESSION, face);
+            }
+        }
     }
 
     /**
@@ -206,6 +226,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         super.defineSynchedData(builder);
         builder.define(APPEARANCE, NpcAppearance.DEFAULT.save());
         builder.define(BATHING, false);
+        builder.define(EXPRESSION, NpcExpression.NEUTRAL.ordinal());
     }
 
     @Override
@@ -349,11 +370,44 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** Plays a one-off animation for everyone watching; the server says so and GeckoLib syncs it. */
     public void gesture(NpcGesture gesture) {
         triggerAnim(GESTURES, gesture.name());
+        gestureFace = switch (gesture) {
+            case WAVE, EAT -> NpcExpression.HAPPY;
+            case HUG, KISS -> NpcExpression.CLOSED;
+        };
+        express(gestureFace, ExpressionState.Source.ACTIVITY, gesture.held() ? HELD_FACE_TICKS : SHORT_FACE_TICKS);
     }
 
-    /** Ends a held gesture, such as a hug, when the task that asked for it is over. */
+    /** Ends a held gesture, such as a hug, when the task that asked for it is over; the face rests too. */
     public void endGesture() {
         stopTriggeredAnim(GESTURES, null);
+        if (!level().isClientSide()) {
+            expressions.end(gestureFace, level().getGameTime());
+            gestureFace = NpcExpression.NEUTRAL;
+            entityData.set(EXPRESSION, expressions.current(level().getGameTime()).ordinal());
+        }
+    }
+
+    /** Server only: shows an expression for a while (ADR 019); what the NPC does wins over a conversation. */
+    public void express(NpcExpression expression, ExpressionState.Source source, int ticks) {
+        if (!level().isClientSide()) {
+            expressions.show(expression, source, level().getGameTime(), ticks);
+            entityData.set(EXPRESSION, expressions.current(level().getGameTime()).ordinal());
+        }
+    }
+
+    /** The expression the server says to show; blinking is added on top by the client. */
+    public NpcExpression expression() {
+        return NpcExpression.byOrdinal(entityData.get(EXPRESSION));
+    }
+
+    /** A hurt shows on the face for a few seconds. */
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hurt = super.hurt(source, amount);
+        if (hurt) {
+            express(NpcExpression.SAD, ExpressionState.Source.ACTIVITY, SHORT_FACE_TICKS);
+        }
+        return hurt;
     }
 
     @Override

@@ -1,6 +1,8 @@
 package dev.lohrel.plasticmemories.entity;
 
+import dev.lohrel.plasticmemories.npc.ExpressionState;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
+import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.npc.NpcMood;
@@ -74,6 +76,11 @@ public final class PlasticNpcHandle implements NpcHandle {
     @Override
     public void endGesture() {
         npc.endGesture();
+    }
+
+    @Override
+    public void express(NpcExpression expression, int ticks) {
+        npc.express(expression, ExpressionState.Source.ACTIVITY, ticks);
     }
 
     @Override

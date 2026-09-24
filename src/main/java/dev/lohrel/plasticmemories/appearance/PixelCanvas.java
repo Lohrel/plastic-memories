@@ -1,11 +1,15 @@
 package dev.lohrel.plasticmemories.appearance;
 
 import dev.lohrel.plasticmemories.npc.ChestArea;
+import dev.lohrel.plasticmemories.npc.FaceArea;
+import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.PartPixels;
+import dev.lohrel.plasticmemories.npc.Picture;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -16,6 +20,8 @@ import java.util.Set;
 public final class PixelCanvas {
     public static final int UNDO_DEPTH = 64;
     private static final int SIZE = SkinLayout.SIZE;
+    private static final List<NpcExpression> EXPRESSIONS = List.of(
+            NpcExpression.CLOSED, NpcExpression.HAPPY, NpcExpression.SAD, NpcExpression.ANGRY);
 
     private int[] pixels;
     /**
@@ -23,10 +29,16 @@ public final class PixelCanvas {
      * after every change, and saved empty so the game keeps filling them from the torso.
      */
     private boolean[] chestPainted = new boolean[ChestArea.BLOCKS];
+    /**
+     * On the eyes layer, which expression faces (FaceArea) the player has painted; the others follow
+     * the eyes the same way. Indexed by expression ordinal; NEUTRAL (0) is unused.
+     */
+    private boolean[] facePainted = new boolean[NpcExpression.values().length];
+    private boolean eyesLayer;
     private final Deque<Snapshot> undo = new ArrayDeque<>();
     private final Deque<Snapshot> redo = new ArrayDeque<>();
 
-    private record Snapshot(int[] pixels, boolean[] chestPainted) {
+    private record Snapshot(int[] pixels, boolean[] chestPainted, boolean[] facePainted) {
     }
     private boolean mirror;
     /** {x0, y0, x1, y1}, inclusive; while set, nothing outside it is painted. Null for none. */
@@ -59,6 +71,13 @@ public final class PixelCanvas {
         for (int block = 0; block < ChestArea.BLOCKS; block++) {
             if (!chestPainted[block]) {
                 ChestArea.clear(view(saved), block);
+            }
+        }
+        if (eyesLayer) {
+            for (NpcExpression expression : EXPRESSIONS) {
+                if (!facePainted[expression.ordinal()]) {
+                    FaceArea.clearBlock(view(saved), expression);
+                }
             }
         }
         byte[] rgba = new byte[PartPixels.BYTES];
@@ -119,7 +138,7 @@ public final class PixelCanvas {
                 set(x, y, colour);
             }
         }
-        followTorso();
+        followSources();
     }
 
     public void eraseSelection() {
@@ -140,7 +159,7 @@ public final class PixelCanvas {
                 }
             }
         }
-        followTorso();
+        followSources();
     }
 
     private void dab(int x, int y, int colour, Brush.Mode mode) {
@@ -172,7 +191,7 @@ public final class PixelCanvas {
                 set(other[0], other[1], colour);
             }
         }
-        followTorso();
+        followSources();
     }
 
     /**
@@ -191,34 +210,56 @@ public final class PixelCanvas {
                 flood(other[0], other[1], colour);
             }
         }
-        followTorso();
+        followSources();
     }
 
     /** Hands the whole chest back to the torso (ChestArea), as one undo step. */
     public void refitChest() {
         remember();
         chestPainted = new boolean[ChestArea.BLOCKS];
-        followTorso();
+        followSources();
     }
 
     /**
-     * As a drawing opens: a chest block drawn differently from its torso was drawn for this part and is
-     * kept; an empty one, or one that is just the torso doubled, follows the torso from now on. Not an
-     * undo step.
+     * Whether this is the eyes layer: then its expression faces (FaceArea) follow the eyes unless
+     * painted, as the game makes them from the eyes. Set before {@link #adoptDerivedAreas()}.
      */
-    public void fitChestIfEmpty() {
+    public void setEyesLayer(boolean eyes) {
+        // Only the flag: refilling here, before adoptDerivedAreas has seen what was drawn by hand,
+        // would overwrite it.
+        eyesLayer = eyes;
+    }
+
+    public boolean facePainted(NpcExpression expression) {
+        return facePainted[expression.ordinal()];
+    }
+
+    /**
+     * As a drawing opens: a chest block or (on the eyes layer) an expression face drawn differently from
+     * what the game would make is the player's and kept; an empty one, or one that is just what the game
+     * would make, follows its source from now on. Not an undo step.
+     */
+    public void adoptDerivedAreas() {
         int[] fitted = pixels.clone();
         ChestArea.fit(view(fitted));
         for (int block = 0; block < ChestArea.BLOCKS; block++) {
-            chestPainted[block] = !ChestArea.empty(view(pixels), block) && !sameBlock(pixels, fitted, block);
+            chestPainted[block] = !ChestArea.empty(view(pixels), block)
+                    && !sameArea(pixels, fitted, ChestArea.LEFT, ChestArea.TOP + 8 * block);
         }
-        followTorso();
+        if (eyesLayer) {
+            for (NpcExpression expression : EXPRESSIONS) {
+                int[] made = pixels.clone();
+                FaceArea.fillFromEyes(view(made), expression);
+                facePainted[expression.ordinal()] = !FaceArea.blockEmpty(view(pixels), expression)
+                        && !sameArea(pixels, made, expression.blockX(), 0);
+            }
+        }
+        followSources();
     }
 
-    private static boolean sameBlock(int[] one, int[] other, int block) {
-        int top = ChestArea.TOP + 8 * block;
+    private static boolean sameArea(int[] one, int[] other, int left, int top) {
         for (int y = top; y < top + 8; y++) {
-            for (int x = ChestArea.LEFT; x < ChestArea.LEFT + 8; x++) {
+            for (int x = left; x < left + 8; x++) {
                 if (one[y * SIZE + x] != other[y * SIZE + x]) {
                     return false;
                 }
@@ -233,10 +274,11 @@ public final class PixelCanvas {
     }
 
     /**
-     * Refills the chest blocks nobody painted from the torso as it is now. A painted block erased to
-     * nothing follows the torso again: the game would fill it from the torso anyway.
+     * Refills what nobody painted from where the game takes it: chest blocks from the torso and, on
+     * the eyes layer, expression faces from the eyes. One painted and then erased to nothing follows
+     * again: the game would fill it anyway.
      */
-    private void followTorso() {
+    private void followSources() {
         for (int block = 0; block < ChestArea.BLOCKS; block++) {
             if (chestPainted[block] && ChestArea.empty(view(pixels), block)) {
                 chestPainted[block] = false;
@@ -245,11 +287,22 @@ public final class PixelCanvas {
                 ChestArea.fit(view(pixels), block);
             }
         }
+        if (!eyesLayer) {
+            return;
+        }
+        for (NpcExpression expression : EXPRESSIONS) {
+            if (facePainted[expression.ordinal()] && FaceArea.blockEmpty(view(pixels), expression)) {
+                facePainted[expression.ordinal()] = false;
+            }
+            if (!facePainted[expression.ordinal()]) {
+                FaceArea.fillFromEyes(view(pixels), expression);
+            }
+        }
     }
 
     /** Writes straight to the pixels: the chest area is always inside the layout, whatever is selected. */
-    private static ChestArea.Pixels view(int[] target) {
-        return new ChestArea.Pixels() {
+    private static Picture view(int[] target) {
+        return new Picture() {
             @Override
             public int get(int x, int y) {
                 return target[y * SIZE + x];
@@ -281,12 +334,13 @@ public final class PixelCanvas {
     }
 
     private Snapshot snapshot() {
-        return new Snapshot(pixels.clone(), chestPainted.clone());
+        return new Snapshot(pixels.clone(), chestPainted.clone(), facePainted.clone());
     }
 
     private void restore(Snapshot snapshot) {
         pixels = snapshot.pixels();
         chestPainted = snapshot.chestPainted();
+        facePainted = snapshot.facePainted();
     }
 
     private void remember() {
@@ -306,10 +360,19 @@ public final class PixelCanvas {
         if (inside(x, y) && selected(x, y) && SkinLayout.faceAt(x, y).isPresent()) {
             // Invisible colour is no colour: keeps the part's name the same as what is seen.
             pixels[y * SIZE + x] = (colour >>> 24) == 0 ? 0 : colour;
-            int block = ChestArea.blockAt(x, y);
-            if (block >= 0) {
-                chestPainted[block] = true;
-            }
+            markPainted(x, y);
+        }
+    }
+
+    /** A pixel painted inside a chest block or an expression face makes that block the player's. */
+    private void markPainted(int x, int y) {
+        int block = ChestArea.blockAt(x, y);
+        if (block >= 0) {
+            chestPainted[block] = true;
+        }
+        NpcExpression face = FaceArea.blockAt(x, y);
+        if (face != null) {
+            facePainted[face.ordinal()] = true;
         }
     }
 
@@ -328,9 +391,7 @@ public final class PixelCanvas {
                 continue;
             }
             pixels[at[1] * SIZE + at[0]] = paint;
-            if (ChestArea.blockAt(at[0], at[1]) >= 0) {
-                chestPainted[ChestArea.blockAt(at[0], at[1])] = true;
-            }
+            markPainted(at[0], at[1]);
             todo.push(new int[] {at[0] + 1, at[1]});
             todo.push(new int[] {at[0] - 1, at[1]});
             todo.push(new int[] {at[0], at[1] + 1});

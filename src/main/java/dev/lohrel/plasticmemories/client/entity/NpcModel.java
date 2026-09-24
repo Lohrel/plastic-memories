@@ -2,7 +2,9 @@ package dev.lohrel.plasticmemories.client.entity;
 
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
+import dev.lohrel.plasticmemories.npc.Blinking;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.NpcExpression;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -55,7 +57,7 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
         }
         NpcAppearance look = npc.appearance();
         if (look.dressed()) {
-            return NpcSkins.textureFor(look.layers(npc.bathing()), look.slimArms())
+            return NpcSkins.textureFor(look.layers(npc.bathing()), look.slimArms(), face(npc))
                     .orElseGet(() -> skin(npc).texture());
         }
         return skin(npc).texture();
@@ -72,6 +74,16 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
             chest.setScaleY(look.chestSize());
             chest.setScaleZ(look.chestSize());
         });
+    }
+
+    /**
+     * The face to show (ADR 019): the server's expression, eyes shut in the bath, and a blink now and
+     * then over anything with open eyes.
+     */
+    private static NpcExpression face(PlasticNpc npc) {
+        NpcExpression shown = npc.bathing() ? NpcExpression.CLOSED : npc.expression();
+        return shown != NpcExpression.CLOSED && Blinking.closed(npc.getUUID(), npc.tickCount)
+                ? NpcExpression.CLOSED : shown;
     }
 
     private static PlayerSkin skin(PlasticNpc npc) {

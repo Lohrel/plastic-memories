@@ -38,6 +38,10 @@ public interface NpcHandle {
     default void endGesture() {
     }
 
+    /** Shows an expression on the NPC's face for a while (ADR 019), for NPCs that have one. */
+    default void express(NpcExpression expression, int ticks) {
+    }
+
     /**
      * Shows an item in the NPC's hand while a task needs it: an axe while chopping, the food it
      * carries. For show only; the NPC lets go by itself once the task is over.

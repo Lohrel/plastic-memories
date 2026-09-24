@@ -3,9 +3,13 @@ package dev.lohrel.plasticmemories.client.entity;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
+import dev.lohrel.plasticmemories.client.parts.LocalParts;
 import dev.lohrel.plasticmemories.client.parts.PartImages;
 import dev.lohrel.plasticmemories.npc.ChestArea;
+import dev.lohrel.plasticmemories.npc.FaceArea;
+import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.PartPixels;
+import dev.lohrel.plasticmemories.npc.Picture;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,8 +33,11 @@ import org.slf4j.LoggerFactory;
  */
 public final class NpcSkins {
     private static final Logger LOGGER = LoggerFactory.getLogger(NpcSkins.class);
-    /** Well past a busy village; each is a 64x64 texture, 16 KB. */
-    private static final int KEPT = 128;
+    /**
+     * Well past a busy village, counting each look's faces (neutral and a blink at least, up to five):
+     * each is a 64x64 texture, 16 KB, so 8 MB at most.
+     */
+    private static final int KEPT = 512;
     private static final Map<List<String>, ResourceLocation> BUILT = new LinkedHashMap<>(16, 0.75f, true);
     /** Looks with a part that could not be read: not retried every frame, only after a resource reload. */
     private static final Set<List<String>> FAILED = new HashSet<>();
@@ -51,8 +58,8 @@ public final class NpcSkins {
      * drawn for wide arms; for slim arms the arm areas are narrowed to the slim layout here, so one
      * file serves both and no sleeve colour spills onto a slim NPC's hands.
      */
-    static Optional<ResourceLocation> textureFor(List<String> parts, boolean slimArms) {
-        List<String> layers = slimArms ? append(parts, "#slim") : parts;
+    static Optional<ResourceLocation> textureFor(List<String> parts, boolean slimArms, NpcExpression expression) {
+        List<String> layers = append(slimArms ? append(parts, "#slim") : parts, "#" + expression.name());
         ResourceLocation known = BUILT.get(layers);
         if (known != null) {
             return Optional.of(known);
@@ -72,7 +79,7 @@ public final class NpcSkins {
         try {
             for (String layer : parts) {
                 try (NativeImage part = read(layer)) {
-                    stack(stacked, part);
+                    stack(stacked, part, expression, layer.startsWith("eyes/"));
                 }
             }
             if (slimArms) {
@@ -107,13 +114,14 @@ public final class NpcSkins {
     }
 
     /**
-     * Paints a part over what is there, respecting its transparency. Parts are all 64x64. A part that
-     * leaves the chest area empty fills it from its own torso first (ChestArea).
+     * Paints a part over what is there, respecting its transparency. Parts are all 64x64. First the part
+     * shows the expression's face (FaceArea), and fills a chest area it left empty from its torso.
      */
-    private static void stack(NativeImage under, NativeImage over) {
-        // Only a full-size part has a chest area; a resource pack's odd-sized image is stacked as is.
+    private static void stack(NativeImage under, NativeImage over, NpcExpression expression, boolean eyesLayer) {
+        // Only a full-size part has these areas; a resource pack's odd-sized image is stacked as is.
         if (over.getWidth() == 64 && over.getHeight() == 64) {
-            ChestArea.fitIfEmpty(chestView(over));
+            FaceArea.apply(view(over), expression, eyesLayer);
+            ChestArea.fitIfEmpty(view(over));
         }
         for (int y = 0; y < Math.min(64, over.getHeight()); y++) {
             for (int x = 0; x < Math.min(64, over.getWidth()); x++) {
@@ -140,15 +148,18 @@ public final class NpcSkins {
 
     /**
      * Stacks layers ("skin/tan", "hair/c:...") into a new image for a screen to show, with any layer
-     * named in {@code given} ("hair") taken from those pixels instead. A part that cannot be read yet is
+     * named in {@code given} ("hair") taken from those pixels instead, each showing the expression. A part that cannot be read yet is
      * left out rather than failing the picture. The caller closes the image.
      */
-    public static NativeImage compose(List<String> layers, Map<String, byte[]> given, boolean slimArms) {
+    public static NativeImage compose(List<String> layers, Map<String, byte[]> given, boolean slimArms,
+                                      NpcExpression expression) {
         NativeImage stacked = new NativeImage(64, 64, true);
         for (String layer : layers) {
             String kind = layer.substring(0, Math.max(0, layer.indexOf('/')));
+            // Expressions swap only real layers' faces: a screen's pre-stacked layers already show theirs.
+            NpcExpression face = LocalParts.LAYERS.contains(kind) ? expression : NpcExpression.NEUTRAL;
             try (NativeImage part = given.containsKey(kind) ? PartImages.toImage(given.get(kind)) : read(layer)) {
-                stack(stacked, part);
+                stack(stacked, part, face, kind.equals("eyes"));
             } catch (IOException | RuntimeException notYet) {
                 // Drawn without it.
             }
@@ -161,18 +172,23 @@ public final class NpcSkins {
         return stacked;
     }
 
-    private static ChestArea.Pixels chestView(NativeImage image) {
-        return new ChestArea.Pixels() {
+    /** The image as ARGB: NativeImage stores ABGR, so red and blue swap on the way in and out. */
+    private static Picture view(NativeImage image) {
+        return new Picture() {
             @Override
             public int get(int x, int y) {
-                return image.getPixelRGBA(x, y);
+                return swapRedBlue(image.getPixelRGBA(x, y));
             }
 
             @Override
-            public void set(int x, int y, int value) {
-                image.setPixelRGBA(x, y, value);
+            public void set(int x, int y, int argb) {
+                image.setPixelRGBA(x, y, swapRedBlue(argb));
             }
         };
+    }
+
+    private static int swapRedBlue(int colour) {
+        return (colour & 0xFF00FF00) | (colour & 0xFF) << 16 | (colour >> 16) & 0xFF;
     }
 
     /** One part's pixels ("hair/bun_red", or a drawn part), to start a drawing from; null if unreadable. */

@@ -2,6 +2,7 @@ package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.Comparator;
@@ -125,6 +126,8 @@ final class PetTask implements NpcTask {
         animal.getLookControl().setLookAt(npc.entity(), 30, 30);
         if (gameTime % STROKE_INTERVAL_TICKS == 0) {
             npc.entity().swing(InteractionHand.MAIN_HAND);
+            // Smiling for as long as the petting goes on: each stroke renews it.
+            npc.express(NpcExpression.HAPPY, STROKE_INTERVAL_TICKS * 2);
         }
         if (gameTime % 20 == 0) {
             originLevel.sendParticles(ParticleTypes.HEART, animal.getX(), animal.getEyeY() + 0.3, animal.getZ(),

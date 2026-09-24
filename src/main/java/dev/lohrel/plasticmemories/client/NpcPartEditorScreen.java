@@ -12,11 +12,14 @@ import dev.lohrel.plasticmemories.client.parts.LocalParts;
 import dev.lohrel.plasticmemories.client.parts.PartImages;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.npc.ChestArea;
+import dev.lohrel.plasticmemories.npc.FaceArea;
+import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -115,9 +118,10 @@ public final class NpcPartEditorScreen extends Screen {
     private DynamicTexture canvasImage;
     private DynamicTexture onionImage;
     private DynamicTexture previewImage;
-    /** The look's other layers, stacked once: those under the drawing and those over it. */
-    private byte[] below;
-    private byte[] above;
+    /** The look's other layers, stacked once per face shown: those under the drawing and those over it. */
+    private final Map<NpcExpression, byte[][]> beside = new EnumMap<>(NpcExpression.class);
+    /** The face the NPC beside the canvas shows, to try the expressions out. */
+    private NpcExpression previewFace = NpcExpression.NEUTRAL;
 
     /**
      * @param start the pixels to begin from, or null for a blank canvas
@@ -135,8 +139,10 @@ public final class NpcPartEditorScreen extends Screen {
         this.startName = startName;
         this.onSaved = onSaved;
         this.canvas = start == null ? PixelCanvas.blank() : PixelCanvas.fromRgba(start);
+        // On the eyes layer, the expression faces start as the game makes them from the eyes (ADR 019).
+        canvas.setEyesLayer(layer.equals("eyes"));
         // The chest's own area starts as the torso at double size, ready to be touched up (ChestArea).
-        canvas.fitChestIfEmpty();
+        canvas.adoptDerivedAreas();
         picker.set(colour);
     }
 
@@ -236,7 +242,14 @@ public final class NpcPartEditorScreen extends Screen {
         int saveY = height - 14 - row;
         int nameY = saveY - row;
         int turnY = nameY - row;
-        previewBottom = turnY - 4;
+        int faceY = turnY - row;
+        previewBottom = faceY - 4;
+        addRenderableWidget(CycleButton.<NpcExpression>builder(face -> Component.literal("Face: " + pretty(face.name())))
+                .withValues(NpcExpression.values()).withInitialValue(previewFace).displayOnlyValue()
+                .create(previewX, faceY, previewWidth, buttonHeight, Component.literal("Face"), (button, face) -> {
+                    previewFace = face;
+                    texturesStale = true;
+                }));
         preview.addSliders(this::addRenderableWidget, previewX, turnY, previewWidth, buttonHeight);
         // A resize builds the screen again: what was typed stays.
         String typed = nameBox != null ? nameBox.getValue() : startName;
@@ -264,12 +277,8 @@ public final class NpcPartEditorScreen extends Screen {
             textures.register(canvasTexture, canvasImage);
             textures.register(onionTexture, onionImage);
             textures.register(previewTexture, previewImage);
-            try (NativeImage onion = NpcSkins.compose(layers(false), Map.of(), false);
-                 NativeImage under = NpcSkins.compose(layersBeside(true), Map.of(), false);
-                 NativeImage over = NpcSkins.compose(layersBeside(false), Map.of(), false)) {
+            try (NativeImage onion = NpcSkins.compose(layers(false), Map.of(), false, NpcExpression.NEUTRAL)) {
                 onionImage.getPixels().copyFrom(onion);
-                below = PartImages.toRgba(under);
-                above = PartImages.toRgba(over);
             }
             onionImage.upload();
         }
@@ -312,6 +321,14 @@ public final class NpcPartEditorScreen extends Screen {
             }
         }
         return layers;
+    }
+
+    /** The look's other layers with this face, under the drawing and over it, stacked. */
+    private byte[][] stackOthers(NpcExpression face) {
+        try (NativeImage under = NpcSkins.compose(layersBeside(true), Map.of(), false, face);
+             NativeImage over = NpcSkins.compose(layersBeside(false), Map.of(), false, face)) {
+            return new byte[][] {PartImages.toRgba(under), PartImages.toRgba(over)};
+        }
     }
 
     /** The look's layers under this one (true) or over it (false). */
@@ -426,6 +443,10 @@ public final class NpcPartEditorScreen extends Screen {
             if (look.slimArms() && SkinLayout.unusedWhenSlim(hovered[0], hovered[1])) {
                 where += ", not shown with slim arms";
             }
+            NpcExpression faceBlock = FaceArea.blockAt(hovered[0], hovered[1]);
+            if (faceBlock != null && layer.equals("eyes")) {
+                where += canvas.facePainted(faceBlock) ? ", drawn by hand" : ", made from the eyes";
+            }
             int chestBlock = ChestArea.blockAt(hovered[0], hovered[1]);
             if (chestBlock >= 0) {
                 where += canvas.chestPainted(chestBlock) ? ", drawn by hand" : ", follows the torso";
@@ -456,8 +477,9 @@ public final class NpcPartEditorScreen extends Screen {
             }
         }
         canvasImage.upload();
-        try (NativeImage dressed = NpcSkins.compose(List.of("below/", "drawing/", "above/"),
-                Map.of("below", below, "drawing", rgba, "above", above), look.slimArms())) {
+        byte[][] others = beside.computeIfAbsent(previewFace, this::stackOthers);
+        try (NativeImage dressed = NpcSkins.compose(List.of("below/", layer + "/drawing", "above/"),
+                Map.of("below", others[0], layer, rgba, "above", others[1]), look.slimArms(), previewFace)) {
             previewImage.getPixels().copyFrom(dressed);
         }
         previewImage.upload();

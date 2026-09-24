@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 final class ChestAreaTest {
     /** A plain 64x64 picture for the tests. */
-    private static final class Picture implements ChestArea.Pixels {
+    private static final class Grid implements Picture {
         final int[] pixels = new int[64 * 64];
 
         @Override
@@ -27,7 +27,7 @@ final class ChestAreaTest {
      */
     @Test
     void anEmptyChestIsFilledFromTheTorsoAtDoubleSize() {
-        Picture picture = new Picture();
+        Grid picture = new Grid();
         picture.set(20, 21, 0xFF000001);   // torso front, column 0, row 1
         picture.set(20, 22, 0xFF000002);   // row 2
         picture.set(24, 25, 0xFF000005);   // column 4, row 5
@@ -47,7 +47,7 @@ final class ChestAreaTest {
     /** A chest someone drew is theirs: it is never overwritten by the torso. */
     @Test
     void aDrawnChestIsLeftAlone() {
-        Picture picture = new Picture();
+        Grid picture = new Grid();
         picture.set(20, 21, 0xFF000001);
         picture.set(60, 20, 0xFF123456);
 
@@ -59,7 +59,7 @@ final class ChestAreaTest {
 
     @Test
     void refittingReplacesADrawnChest() {
-        Picture picture = new Picture();
+        Grid picture = new Grid();
         picture.set(20, 21, 0xFF000001);
         picture.set(56, 16, 0xFF123456);
 
@@ -82,7 +82,7 @@ final class ChestAreaTest {
     /** Each half is its own: drawing one half by hand still fills the other from the torso. */
     @Test
     void aHalfDrawnChestFillsTheOtherHalf() {
-        Picture picture = new Picture();
+        Grid picture = new Grid();
         picture.set(24, 21, 0xFF000007);
         picture.set(56, 16, 0xFF123456);
 

@@ -15,8 +15,9 @@ final class SkinLayoutTest {
         assertEquals("Right arm, right side", SkinLayout.faceAt(41, 22).orElseThrow().label());
         assertEquals("Left trouser, back", SkinLayout.faceAt(13, 60).orElseThrow().label());
         // The corners of the layout draw nothing.
-        assertTrue(SkinLayout.faceAt(0, 0).isEmpty());
-        assertTrue(SkinLayout.faceAt(60, 4).isEmpty());
+        assertTrue(SkinLayout.faceAt(1, 17).isEmpty());
+        assertTrue(SkinLayout.faceAt(13, 17).isEmpty());
+        assertEquals("Face (closed), front", SkinLayout.faceAt(0, 0).orElseThrow().label());
         assertEquals("Chest right, front", SkinLayout.faceAt(60, 20).orElseThrow().label());
     }
 
@@ -47,7 +48,9 @@ final class SkinLayoutTest {
                 }
             }
         }
-        assertNull(SkinLayout.mirror(0, 0));
+        assertNull(SkinLayout.mirror(1, 17));
+        // An expression's face mirrors within itself, like the face.
+        assertArrayEquals(new int[] {7, 3}, SkinLayout.mirror(0, 3));
     }
 
     /** The columns a slim NPC never shows: those the game drops when it narrows the arms. */

@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.network.NpcAppearanceSnapshotPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcDangerClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcDangerPayload;
+import dev.lohrel.plasticmemories.network.NpcExpressionRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcPartClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcPartDataPayload;
 import dev.lohrel.plasticmemories.network.NpcPartRequestPayload;
@@ -22,6 +23,7 @@ import dev.lohrel.plasticmemories.network.SkillClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.server.NpcAppearanceServerPayloadHandler;
+import dev.lohrel.plasticmemories.server.NpcExpressionServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.NpcPartServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.NpcProfileServerPayloadHandler;
 import dev.lohrel.plasticmemories.server.NpcStateServerPayloadHandler;
@@ -34,7 +36,8 @@ public final class PlasticMemoriesNetwork {
     // 7: COOK went from fetching food to cooking it, GIVE_FOOD took over the fetching, and skill
     // results gained three new codes. An older client reading these would act on the wrong skill.
     // 11: drawn parts (ADR 018): part upload and fetch, two result codes, longer part names.
-    private static final String PROTOCOL_VERSION = "11";
+    // 12: expressions (ADR 019): a synced face on the NPC and the expression request.
+    private static final String PROTOCOL_VERSION = "12";
 
     private PlasticMemoriesNetwork() {
     }
@@ -101,5 +104,9 @@ public final class PlasticMemoriesNetwork {
                 NpcPartDataPayload.TYPE,
                 NpcPartDataPayload.STREAM_CODEC,
                 NpcPartClientPayloadHandler::handleData);
+        registrar.playToServer(
+                NpcExpressionRequestPayload.TYPE,
+                NpcExpressionRequestPayload.STREAM_CODEC,
+                NpcExpressionServerPayloadHandler::handle);
     }
 }
