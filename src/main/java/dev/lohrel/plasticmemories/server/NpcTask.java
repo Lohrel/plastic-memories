@@ -20,8 +20,8 @@ interface NpcTask {
 
     /**
      * Whether this is company rather than work: walking with the player, waiting for them, a hug.
-     * Anything else the same player asks for ends it and takes over, instead of being refused
-     * because the NPC is busy. Work only ends when the player says stop.
+     * Either gives way to what the same player asks next (ADR 022); company quietly, while work
+     * cut short by "stop" or "wait" still reports that it ended.
      */
     default boolean yields() {
         return false;

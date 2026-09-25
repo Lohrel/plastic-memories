@@ -2,9 +2,7 @@ package dev.lohrel.plasticmemories.decision;
 
 import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.skill.SkillId;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -25,20 +23,11 @@ public final class DecisionDirection {
     }
 
     /**
-     * @param obstacle what stops the skill happening right now ("you have no food"), or empty. The
-     *                 NPC knows this and would say it, rather than agreeing and then doing nothing.
-     */
-    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle) {
-        return describe(decision, state, implemented, obstacle, "");
-    }
-
-    /**
      * @param scene what the NPC can see that the skill is about ("the player is pointing at a
      *              creeper"), or empty. Only said when the NPC is doing it: that is when it matters.
      */
-    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle,
-                                  String scene) {
-        return describe(decision, state, implemented, obstacle, scene, Optional.empty());
+    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String scene) {
+        return describe(decision, state, implemented, scene, Optional.empty());
     }
 
     /**
@@ -46,35 +35,42 @@ public final class DecisionDirection {
      *               follows it, so she never promises something she is not doing. Empty keeps the
      *               decision's own reading, for when nothing was asked of the server.
      */
-    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String obstacle,
-                                  String scene, Optional<ServerAnswer> server) {
+    public static String describe(DecisionResult decision, NpcState state, boolean implemented, String scene,
+                                  Optional<ServerAnswer> server) {
         StringBuilder direction = new StringBuilder();
         SkillId skill = decision.intent().choice();
         // Descriptions speak of the NPC in the third person, as the models were trained; here she is
         // spoken to.
         String task = skill == SkillId.NONE ? "" : skill.description().replace("herself", "yourself");
 
-        if (skill == SkillId.NONE) {
+        SkillId nearly = decision.intent().mostLikely();
+        if (skill == SkillId.NONE && decision.beyond()) {
+            direction.append("The player is asking for something that is beyond you: say so plainly, in your "
+                    + "own words, and do not pretend to do it.");
+        } else if (skill == SkillId.NONE && nearly != SkillId.NONE && SkillId.implemented().contains(nearly)
+                && Willingness.of(state, nearly).choice() == Compliance.OBEY) {
+            // Too unsure to act: telling her nothing was asked would leave her explaining the request away.
+            direction.append("The player may be asking you to ")
+                    .append(nearly.description().replace("herself", "yourself"))
+                    .append(", but you are not sure; you have not started anything. Ask what they mean, or "
+                            + "offer to; do not say you are doing it.");
+        } else if (skill == SkillId.NONE) {
             direction.append("The player is making conversation, not asking you to do anything.");
         } else if (!implemented) {
             direction.append("The player wants you to ").append(task)
                     .append(", but that is beyond you: say so plainly, in your own words.");
-        } else if (!obstacle.isBlank()) {
-            direction.append("The player wants you to ").append(task)
-                    .append(", but you cannot right now: ").append(obstacle)
-                    .append(". Say so plainly, in your own words.");
         } else {
             switch (decision.compliance().choice()) {
                 case OBEY -> obey(direction, task, scene, server.orElse(ServerAnswer.started()));
                 case REFUSE -> direction.append("You are refusing to ").append(task)
                         .append(", and you are not going to do it. Say so.");
-                case DELAY -> direction.append("You will ").append(task)
-                        .append(", but not right now, and you are not moving yet; say when you might.");
                 case IGNORE -> direction.append("You are ignoring the player.");
             }
         }
 
-        List<String> reasons = reasons(state, decision.compliance().choice());
+        // Something not built is beyond her, and that is the whole story.
+        List<String> reasons = decision.compliance().choice() == Compliance.OBEY || !implemented ? List.of()
+                : Willingness.reasons(state, skill);
         if (!reasons.isEmpty()) {
             direction.append(" Why: ").append(String.join("; ", reasons)).append('.');
         }
@@ -122,31 +118,6 @@ public final class DecisionDirection {
                     .append(", but it is not settled whether you can: do not say you have started or "
                             + "that you are doing it, only that you are willing.");
         }
-    }
-
-    /** Only the reasons that actually apply, so the model is not handed a list of shrugs. */
-    private static List<String> reasons(NpcState state, Compliance compliance) {
-        List<String> reasons = new ArrayList<>();
-        if (compliance == Compliance.OBEY) {
-            return reasons;
-        }
-        if (state.relationship() < -20) {
-            reasons.add("you dislike this player");
-        } else if (state.relationship() > 50) {
-            reasons.add("you are fond of this player");
-        }
-        if (state.mood().score() <= -50) {
-            reasons.add("you are in a foul mood");
-        }
-        if (state.energy() < 35) {
-            reasons.add("you are worn out");
-        }
-        state.currentActivity().ifPresent(activity ->
-                reasons.add("you are already " + activity.toLowerCase(Locale.ROOT) + "ing"));
-        if (state.night()) {
-            reasons.add("it is dark");
-        }
-        return reasons;
     }
 
     private static java.util.Optional<String> tone(Tone tone) {

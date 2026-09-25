@@ -33,11 +33,30 @@ final class TaskHandoverTest {
         assertEquals(Action.REFUSE, TaskHandover.of(SkillId.HUG, Running.COMPANY, false));
     }
 
+    /**
+     * Work done for a player ends when that player asks for something else (ADR 022): chopping for
+     * you, told "follow me", she follows. The new task starts first; the work is dropped only if it does.
+     */
     @Test
-    void workOnlyEndsWhenThePlayerSaysSo() {
-        assertEquals(Action.REFUSE, TaskHandover.of(SkillId.HUG, Running.WORK, true));
+    void workGivesWayToTheSamePlayersNextRequest() {
+        assertEquals(Action.REPLACE, TaskHandover.of(SkillId.FOLLOW, Running.WORK, true));
+        assertEquals(Action.REPLACE, TaskHandover.of(SkillId.CHOP, Running.WORK, true));
+        assertEquals(Action.REPLACE, TaskHandover.of(SkillId.HUG, Running.WORK, true));
         assertEquals(Action.CANCEL_FIRST, TaskHandover.of(SkillId.STOP, Running.WORK, true));
         assertEquals(Action.CANCEL_FIRST, TaskHandover.of(SkillId.WAIT, Running.WORK, true));
+    }
+
+    /**
+     * "How are you?" or a wave, asked while she works or walks with you, is said in passing: she
+     * turns to answer and carries on, rather than dropping the axe for it.
+     */
+    @Test
+    void whatIsSaidInPassingTakesHerFromNothing() {
+        for (Running running : new Running[] {Running.WORK, Running.COMPANY}) {
+            assertEquals(Action.GLANCE, TaskHandover.of(SkillId.SHOW_MOOD, running, true));
+            assertEquals(Action.GLANCE, TaskHandover.of(SkillId.WAVE, running, true));
+        }
+        assertEquals(Action.START, TaskHandover.of(SkillId.SHOW_MOOD, Running.NOTHING, true));
     }
 
     @Test

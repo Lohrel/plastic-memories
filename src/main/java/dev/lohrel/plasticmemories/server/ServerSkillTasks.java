@@ -12,6 +12,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -36,13 +37,18 @@ public final class ServerSkillTasks {
         return ACTIVE_TASKS.containsKey(npcId);
     }
 
+    /** What this NPC is doing now, if anything. */
+    static NpcTask current(UUID npcId) {
+        return ACTIVE_TASKS.get(npcId);
+    }
+
     /**
-     * Whether this NPC is only keeping this player company: following, waiting, a hug. Company is
-     * not work, so being asked for anything else ends it instead of being refused.
+     * Whether what this NPC is doing, company or work, was asked for by this player: then what they
+     * ask next takes its place (TaskHandover) instead of being refused as busy.
      */
-    public static boolean yieldsFor(UUID npcId, UUID playerId) {
+    public static boolean runsFor(UUID npcId, UUID playerId) {
         NpcTask running = ACTIVE_TASKS.get(npcId);
-        return running != null && running.yields() && running.belongsTo(playerId);
+        return running != null && running.belongsTo(playerId);
     }
 
     /** Runs whichever skill was asked for. The request has already been validated by the handler. */
@@ -56,8 +62,9 @@ public final class ServerSkillTasks {
                 respond(player, npc, skill, requestId, SkillResultCode.SUCCESS);
             }
             case CANCEL_FIRST -> {
-                // cancel(), not abortQuietly(): a fetch called off half way still owes the player
-                // the news that it ended, or their chest is lighter with nothing said about it.
+                // cancel(), not abortQuietly(): "stop" and "wait here" end a task outright, and a fetch
+                // called off half way owes the player the news that it ended. A task replaced by
+                // another (REPLACE) ends quietly: the new one's answer is the news.
                 ACTIVE_TASKS.remove(npc.id()).cancel();
                 launch(player, npc, skill, requestId, detail, false);
             }
@@ -105,9 +112,12 @@ public final class ServerSkillTasks {
             return;
         }
         if (replacing) {
-            // Quietly: the message for the new task says where they are going.
+            // Quietly: the message for the new task says where they are going. What the old one
+            // carried stays with her (logs, food), and asking again brings it.
             ACTIVE_TASKS.remove(npc.id()).abortQuietly();
         }
+        // The old task's tool was for show; the new one takes up its own on its first tick.
+        npc.holdItem(ItemStack.EMPTY);
         ACTIVE_TASKS.put(npc.id(), start.task());
         respond(player, npc, skill, requestId, SkillResultCode.STARTED);
     }

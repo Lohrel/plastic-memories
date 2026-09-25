@@ -9,7 +9,6 @@ import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.List;
 import java.util.Optional;
-import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -36,38 +35,34 @@ final class WeightedDecisionEngineTest {
     }
 
     @Test
-    void afriendlyRestedNpcAgreesToAReasonableRequest() {
+    void aFriendlyRestedNpcAgreesToAReasonableRequest() {
         DecisionResult result = decide(
                 state(60, NpcMood.HAPPY, 90, Optional.empty(), NpcDisposition.AGREEABLE),
                 "I'm starving, could you cook something?");
 
         assertEquals(Compliance.OBEY, result.compliance().choice());
         assertEquals(SkillId.COOK, result.intent().choice());
-        assertTrue(result.compliance().probabilityOf(Compliance.OBEY) > 0.5,
-                "expected a clear majority, got " + result.compliance().probabilities());
     }
 
     @Test
-    void theAnnoyedDislikedFarmerMostlyRefuses() {
+    void theAnnoyedFarmerRefusesHeavyWork() {
         // The example from the design discussion: hearts -30, annoyed, tired, already harvesting.
         DecisionResult result = decide(
                 state(-30, NpcMood.ANNOYED, 22, Optional.of("HARVEST"), NpcDisposition.DIFFICULT),
                 "We need wood, go to work.");
 
         assertEquals(SkillId.CHOP, result.intent().choice());
-        double refuse = result.compliance().probabilityOf(Compliance.REFUSE);
-        assertTrue(refuse > result.compliance().probabilityOf(Compliance.OBEY),
-                "refusing should beat obeying, got " + result.compliance().probabilities());
-        assertTrue(refuse > 0.4, "expected refusal to dominate, got " + refuse);
+        assertEquals(Compliance.REFUSE, result.compliance().choice(), "a foul mood turns down heavy work");
     }
 
+    /** No dice and no "later" (ADR 022): a friend asked to work, even busy and fairly tired, agrees. */
     @Test
-    void aWillingButBusyNpcAsksToDoItLater() {
+    void aWillingNpcAgreesRatherThanPuttingItOff() {
         DecisionResult result = decide(
                 state(70, NpcMood.CONTENT, 35, Optional.of("HARVEST"), NpcDisposition.AGREEABLE),
                 "Could you chop some wood?");
 
-        assertEquals(Compliance.DELAY, result.compliance().choice());
+        assertEquals(Compliance.OBEY, result.compliance().choice());
     }
 
     @Test
@@ -91,7 +86,7 @@ final class WeightedDecisionEngineTest {
 
     @Test
     void onlySkillsTheServerImplementsCanBeChosen() {
-        DecisionResult result = new WeightedDecisionEngine(new Random(1)).decide(new DecisionRequest(
+        DecisionResult result = new WeightedDecisionEngine().decide(new DecisionRequest(
                 state(40, NpcMood.CONTENT, 80, Optional.empty(), NpcDisposition.NEUTRAL),
                 "Chop me some wood please.",
                 List.of(SkillId.COOK))).join();
@@ -116,21 +111,22 @@ final class WeightedDecisionEngineTest {
         NpcState state = state(10, NpcMood.NEUTRAL, 60, Optional.empty(), NpcDisposition.NEUTRAL);
 
         assertEquals(
-                new WeightedDecisionEngine(new Random(7)).decide(new DecisionRequest(state, "Cook please.", EVERY_SKILL)).join().compliance().choice(),
-                new WeightedDecisionEngine(new Random(7)).decide(new DecisionRequest(state, "Cook please.", EVERY_SKILL)).join().compliance().choice());
+                new WeightedDecisionEngine().decide(new DecisionRequest(state, "Cook please.", EVERY_SKILL)).join().compliance().choice(),
+                new WeightedDecisionEngine().decide(new DecisionRequest(state, "Cook please.", EVERY_SKILL)).join().compliance().choice());
     }
 
+    /** The same request in the same state gets the same answer, every time. */
     @Test
-    void outcomesVaryAcrossManyDrawsRoughlyFollowingTheProbabilities() {
+    void theSameRequestInTheSameStateIsAnsweredTheSameWay() {
         NpcState state = state(20, NpcMood.NEUTRAL, 60, Optional.empty(), NpcDisposition.NEUTRAL);
-        WeightedDecisionEngine engine = new WeightedDecisionEngine(new Random(42));
+        WeightedDecisionEngine engine = new WeightedDecisionEngine();
 
         Set<Compliance> seen = new java.util.HashSet<>();
-        for (int attempt = 0; attempt < 200; attempt++) {
+        for (int attempt = 0; attempt < 50; attempt++) {
             seen.add(engine.decide(new DecisionRequest(state, "Cook please.", EVERY_SKILL)).join().compliance().choice());
         }
 
-        assertTrue(seen.size() > 1, "a middling NPC should not always answer the same way");
+        assertEquals(Set.of(Compliance.OBEY), seen);
     }
 
     @Test
@@ -166,7 +162,7 @@ final class WeightedDecisionEngineTest {
     @Test
     void anAmbiguousRequestAsksForNothingRatherThanGuessing() {
         // "Come here" fits both following and staying put; acting on a coin flip is worse than waiting.
-        DecisionResult result = new WeightedDecisionEngine(new Random(1)).decide(new DecisionRequest(
+        DecisionResult result = new WeightedDecisionEngine().decide(new DecisionRequest(
                 state(50, NpcMood.CONTENT, 80, Optional.empty(), NpcDisposition.AGREEABLE),
                 "Come here.", List.of(SkillId.FOLLOW, SkillId.WAIT))).join();
 
@@ -182,13 +178,18 @@ final class WeightedDecisionEngineTest {
                 state(90, NpcMood.HAPPY, 80, Optional.empty(), NpcDisposition.AGREEABLE),
                 "Kiss me.", List.of(SkillId.KISS, SkillId.COOK));
 
-        assertEquals(SkillId.NONE, new WeightedDecisionEngine(new Random(1)).decide(fromStranger).join().intent().choice());
-        assertEquals(SkillId.KISS, new WeightedDecisionEngine(new Random(1)).decide(fromSweetheart).join().intent().choice());
+        DecisionResult stranger = new WeightedDecisionEngine().decide(fromStranger).join();
+        DecisionResult sweetheart = new WeightedDecisionEngine().decide(fromSweetheart).join();
+        // Read as a kiss either way; only the one she is close to gets it.
+        assertEquals(SkillId.KISS, stranger.intent().choice());
+        assertEquals(Compliance.REFUSE, stranger.compliance().choice());
+        assertEquals(SkillId.KISS, sweetheart.intent().choice());
+        assertEquals(Compliance.OBEY, sweetheart.compliance().choice());
     }
 
     @Test
     void multiWordTriggersWork() {
-        DecisionResult result = new WeightedDecisionEngine(new Random(1)).decide(new DecisionRequest(
+        DecisionResult result = new WeightedDecisionEngine().decide(new DecisionRequest(
                 state(40, NpcMood.CONTENT, 80, Optional.empty(), NpcDisposition.NEUTRAL),
                 "How are you today?", List.of(SkillId.SHOW_MOOD, SkillId.COOK))).join();
 
@@ -241,7 +242,7 @@ final class WeightedDecisionEngineTest {
     }
 
     private static DecisionResult decide(NpcState state, String message, List<SkillId> options) {
-        return new WeightedDecisionEngine(new Random(1))
+        return new WeightedDecisionEngine()
                 .decide(new DecisionRequest(state, message, options))
                 .join();
     }
@@ -253,6 +254,6 @@ final class WeightedDecisionEngineTest {
     /** The status command names the engine it is given; the rules engine must never claim to be the model. */
     @Test
     void theRulesEngineSaysWhatItIs() {
-        assertEquals("the built-in rules", new WeightedDecisionEngine(new java.util.Random(0)).describe());
+        assertEquals("the built-in rules", new WeightedDecisionEngine().describe());
     }
 }

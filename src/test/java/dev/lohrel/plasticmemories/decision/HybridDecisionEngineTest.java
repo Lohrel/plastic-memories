@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.decision;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
@@ -26,7 +27,7 @@ final class HybridDecisionEngineTest {
         @Override
         public CompletableFuture<DecisionResult> decide(DecisionRequest request) {
             offered = request.availableSkills();
-            return new WeightedDecisionEngine(new java.util.Random(1)).decide(request);
+            return new WeightedDecisionEngine().decide(request);
         }
     }
 
@@ -81,13 +82,26 @@ final class HybridDecisionEngineTest {
         assertTrue(!offered.contains(SkillId.COOK));
     }
 
-    /** A stranger is not offered a kiss, whatever the models read: as with every other engine. */
+    /** A stranger's "kiss me" is read as a kiss, and refused as one, not mistaken for a hug. */
     @Test
-    void skillsTheRelationshipDoesNotAllowAreLeftOut() {
+    void skillsTheRelationshipDoesNotAllowAreStillReadAndRefused() {
         List<SkillId> offered = offeredFor(answers(Map.of("AFFECTION", 0.9)), answers(Map.of("TOUCH", 0.9)), STRANGER);
 
-        assertTrue(!offered.contains(SkillId.KISS));
-        assertTrue(offered.contains(SkillId.PET_ANIMAL));
+        assertTrue(offered.contains(SkillId.KISS));
+        assertEquals(Compliance.REFUSE, Willingness.of(STRANGER, SkillId.KISS).choice());
+    }
+
+    /** "Build me a house": beyond her, and the reply must say so, not treat it as small talk. */
+    @Test
+    void beyondHerIsCarriedToTheReply() {
+        assertTrue(decided(answers(Map.of("BEYOND", 0.9)), answers(Map.of("FOOD", 0.9))).beyond());
+        assertTrue(decided(answers(Map.of("WORK", 0.9)), answers(Map.of("BEYOND", 0.8, "FOOD", 0.2))).beyond());
+        assertFalse(decided(answers(Map.of("TALKING", 0.9)), answers(Map.of("FOOD", 0.9))).beyond());
+    }
+
+    private static DecisionResult decided(OptionScorer gate, OptionScorer route) {
+        return new HybridDecisionEngine(gate, route, new Skills())
+                .decide(new DecisionRequest(FRIEND, "anything", SkillId.implemented())).join();
     }
 
     /** A built skill the server cannot run right now is not offered; one not built yet still is. */

@@ -28,6 +28,10 @@ final class FarWalking {
         mob.getNavigation().setMaxVisitedNodesMultiplier((float) Math.max(1, range / usual));
     }
 
+    static boolean active(Mob mob) {
+        return mob.getAttribute(Attributes.FOLLOW_RANGE).hasModifier(MODIFIER);
+    }
+
     static void end(Mob mob) {
         mob.getAttribute(Attributes.FOLLOW_RANGE).removeModifier(MODIFIER);
         mob.getNavigation().setMaxVisitedNodesMultiplier(1.0f);

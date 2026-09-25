@@ -6,8 +6,6 @@ public enum Compliance {
     OBEY,
     /** Says no, in their own words. */
     REFUSE,
-    /** Agrees, but not right now. */
-    DELAY,
     /** Says nothing at all; no provider call is made. */
     IGNORE
 }

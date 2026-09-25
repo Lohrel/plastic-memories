@@ -91,6 +91,13 @@ final class GiveFoodTask implements NpcTask {
         if (start == GiveFoodStartPlanner.Result.NO_CONTAINER) {
             return TaskStartResult.failed(SkillResultCode.NO_CONTAINER);
         }
+        // Looked for now, so the first answer can say there is none (ADR 014, 022), rather than her
+        // setting off and finding out at the chest.
+        if (!npcHasFood && targets.stream()
+                .flatMap(position -> VanillaContainerAccess.resolveAccessible(originLevel, position, player).stream())
+                .noneMatch(store -> FoodTransfer.has(store, wanted(purpose)))) {
+            return TaskStartResult.failed(SkillResultCode.NO_FOOD);
+        }
         ContainerSearchProgress progress = start == GiveFoodStartPlanner.Result.SEARCH_CONTAINERS
                 ? new ContainerSearchProgress(targets.size(), TARGET_INTERACTION_TICKS)
                 : null;

@@ -63,8 +63,6 @@ final class ChopTask implements NpcTask {
     /** When the tree comes down; zero until she is at it. */
     private long fellsAt;
     private boolean delivering;
-    /** Whether she has the long reach a far tree needs (FarWalking); taken on the first tick. */
-    private boolean walkingFar;
     private boolean finished;
 
     private ChopTask(ServerPlayer player, NpcHandle npc, long requestId, TreeShape.Tree tree) {
@@ -84,8 +82,7 @@ final class ChopTask implements NpcTask {
     /** @param range how far she looks for a tree; less in game tests, to keep neighbouring tests' trees out */
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, int range) {
         ServerLevel level = player.serverLevel();
-        // Only while the candidates are checked: the task takes it again once it runs, after any task
-        // it replaces has let go of it.
+        // Only while the candidates are checked: the task takes it again once it runs (see tick).
         FarWalking.begin(npc.entity(), TASK_RANGE);
         try {
             // The tree the player is looking at first ("cut that one down"), then the nearest.
@@ -118,8 +115,8 @@ final class ChopTask implements NpcTask {
             finish(SkillResultCode.INTERRUPTED);
             return true;
         }
-        if (!walkingFar) {
-            walkingFar = true;
+        // Checked every tick: another chop's start takes and gives back the same reach.
+        if (!FarWalking.active(npc.entity())) {
             FarWalking.begin(npc.entity(), TASK_RANGE);
         }
         long gameTime = originLevel.getGameTime();

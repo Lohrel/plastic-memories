@@ -1,6 +1,6 @@
 # ADR 011: One event pipeline for decisions, dialogue and tasks
 
-- Status: Accepted
+- Status: Accepted; "later" as an outcome superseded by [ADR 022](022-refusals-from-real-reasons.md)
 - Date: 2026-09-22
 - Builds on: [ADR 010](010-decision-engine.md) (the decision engine), [ADR 004](004-client-chat-command.md) (private chat)
 

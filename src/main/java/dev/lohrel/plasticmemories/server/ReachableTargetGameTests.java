@@ -11,6 +11,7 @@ import dev.lohrel.plasticmemories.entity.NpcEntities;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
+import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
@@ -18,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -140,6 +142,31 @@ public final class ReachableTargetGameTests {
             helper.assertTrue(start.started(), "chopping did not start: " + start.failure());
             helper.assertTrue(((ChopTask) start.task()).foot().equals(helper.absolutePos(tree)),
                     "she went for the wall");
+        });
+    }
+
+    /**
+     * Chopping for a player who then says "follow me": she follows (ADR 022), and puts the axe away;
+     * it was only ever for show while she chopped.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void workGivesWayToTheSamePlayersNextRequest(GameTestHelper helper) {
+        floor(helper);
+        tree(helper, new BlockPos(30, 1, 20), 3);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        PlasticNpcHandle handle = new PlasticNpcHandle(npc);
+        ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "work-test"));
+        Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.south(2)));
+        player.moveTo(at.x, at.y, at.z);
+        helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(player, handle, SkillId.CHOP, 1L, ""));
+        helper.runAfterDelay(LANDING_TICKS + 5, () -> {
+            helper.assertTrue(ServerSkillTasks.current(npc.getUUID()) instanceof ChopTask, "she did not start chopping");
+            helper.assertTrue(npc.getMainHandItem().is(Items.IRON_AXE), "no axe while chopping");
+            ServerSkillTasks.start(player, handle, SkillId.FOLLOW, 2L, "");
+            helper.assertTrue(ServerSkillTasks.current(npc.getUUID()) instanceof FollowTask, "she kept chopping");
+            helper.assertTrue(npc.getMainHandItem().isEmpty(), "she follows with the axe in hand");
+            ServerSkillTasks.start(player, handle, SkillId.STOP, 3L, "");
+            helper.succeed();
         });
     }
 

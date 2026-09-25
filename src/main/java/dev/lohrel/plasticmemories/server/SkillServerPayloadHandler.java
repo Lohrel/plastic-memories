@@ -74,8 +74,8 @@ public final class SkillServerPayloadHandler {
                 ServerSkillTasks.isBusy(payload.npcId())
                         || npc.map(handle -> !handle.availableForSkill()).orElse(false),
                 entity == null ? Double.POSITIVE_INFINITY : player.distanceToSqr(entity),
-                // Keeping someone company is not being busy: any request from them ends it and takes over.
-                skill.allowedWhileBusy() || ServerSkillTasks.yieldsFor(payload.npcId(), player.getUUID()),
+                // Busy for this player is not busy: what they ask next takes over (TaskHandover).
+                skill.allowedWhileBusy() || ServerSkillTasks.runsFor(payload.npcId(), player.getUUID()),
                 skill == SkillId.STOP,
                 SkillReach.of(skill));
         SkillRequestDecision decision = REQUEST_GATE.evaluate(

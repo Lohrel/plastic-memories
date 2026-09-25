@@ -1,6 +1,6 @@
 # ADR 010: A decision engine decides, the LLM only speaks
 
-- Status: Accepted
+- Status: Accepted; its weighted compliance draw superseded by [ADR 022](022-refusals-from-real-reasons.md)
 - Date: 2026-09-22
 
 ## Context

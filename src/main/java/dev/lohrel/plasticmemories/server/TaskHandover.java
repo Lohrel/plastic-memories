@@ -47,6 +47,8 @@ final class TaskHandover {
             case STOP -> running == Running.NOTHING ? Action.START : Action.CANCEL_FIRST;
             // A glance never takes an NPC away from anything, including its own work.
             case FACE_PLAYER, LOOK_THERE -> running == Running.NOTHING && available ? Action.START : Action.GLANCE;
+            // Said in passing ("how are you?", a wave): she turns to answer, and carries on.
+            case SHOW_MOOD, WAVE -> running == Running.NOTHING && available ? Action.START : Action.GLANCE;
             // Waiting takes the NPC for as long as the player likes, so it needs one that is free.
             case WAIT -> !available ? Action.REFUSE : switch (running) {
                 case NOTHING -> Action.START;
@@ -56,11 +58,12 @@ final class TaskHandover {
             };
             default -> switch (running) {
                 case NOTHING -> Action.START;
-                // Given a job of their own while keeping the player company: the job wins.
-                case COMPANY -> available ? Action.REPLACE : Action.REFUSE;
+                // Keeping the player company, or working for them: whatever they ask next comes first
+                // (ADR 022), unless the NPC has a job of its own to get back to.
+                case COMPANY, WORK -> available ? Action.REPLACE : Action.REFUSE;
                 // The request handler refuses these as busy before they get here; this is only
                 // the last word if it ever does not.
-                case WORK, SOMEONE_ELSES -> Action.REFUSE;
+                case SOMEONE_ELSES -> Action.REFUSE;
             };
         };
     }

@@ -69,7 +69,9 @@ public final class CoarseDecisionEngine implements DecisionEngine {
         if (category == SkillCategory.TALKING || category == SkillCategory.BEYOND || narrowed.isEmpty()) {
             // Nothing was asked for, or nothing she could do, so nothing is offered: the skill
             // engine still answers, and with no skills on the table it can only say so.
-            return skills.decide(new DecisionRequest(request.state(), request.playerMessage(), List.of()));
+            CompletableFuture<DecisionResult> nothing =
+                    skills.decide(new DecisionRequest(request.state(), request.playerMessage(), List.of()));
+            return category == SkillCategory.BEYOND ? nothing.thenApply(DecisionResult::beyondHer) : nothing;
         }
         return skills.decide(new DecisionRequest(request.state(), request.playerMessage(), narrowed));
     }

@@ -17,6 +17,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -63,6 +65,42 @@ public final class EatGameTests {
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = EatTask.start(player, new PlasticNpcHandle(npc), 1L);
             helper.assertTrue(start.failure() == SkillResultCode.NO_FOOD, "expected NO_FOOD, got " + start.failure());
+            helper.succeed();
+        });
+    }
+
+    /**
+     * "Bring me food" with only empty chests about: the first answer says there is none (ADR 022),
+     * rather than her setting off and finding out at the chest.
+     */
+    @GameTest(template = "empty")
+    public static void fetchingFoodFromEmptyChestsSaysSoAtOnce(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(NPC.east(3), Blocks.CHEST);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            for (GiveFoodTask.Purpose purpose : GiveFoodTask.Purpose.values()) {
+                TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, purpose);
+                helper.assertTrue(start.failure() == SkillResultCode.NO_FOOD,
+                        purpose + ": expected NO_FOOD, got " + (start.started() ? "STARTED" : start.failure()));
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void fetchingFoodFromAChestWithBreadSetsOff(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L,
+                    GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(start.started(), "did not set off: " + start.failure());
             helper.succeed();
         });
     }

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 final class DecisionOptionsTest {
     @Test
     void everySkillTheNpcCouldDoIsOffered() {
-        List<SkillId> options = DecisionOptions.offer(state(100), SkillId.implemented());
+        List<SkillId> options = DecisionOptions.offer(SkillId.implemented());
 
         assertEquals(SkillId.implemented().size(), options.size(),
                 "a beloved NPC can be asked for anything the mod can run: " + options);
@@ -26,8 +26,8 @@ final class DecisionOptionsTest {
     /** No English phrase list stands between a player and a skill; that made the mod monolingual. */
     @Test
     void theOfferDoesNotDependOnWhatWasSaid() {
-        assertEquals(DecisionOptions.offer(state(100), SkillId.implemented()),
-                DecisionOptions.offer(state(100), SkillId.implemented()));
+        assertEquals(DecisionOptions.offer(SkillId.implemented()),
+                DecisionOptions.offer(SkillId.implemented()));
     }
 
     @Test
@@ -36,18 +36,20 @@ final class DecisionOptionsTest {
                 .filter(skill -> skill != SkillId.NONE)
                 .toList();
 
-        assertFalse(DecisionOptions.offer(state(100), everything).contains(SkillId.NONE),
+        assertFalse(DecisionOptions.offer(everything).contains(SkillId.NONE),
                 "NONE is added by the engine, not offered");
     }
 
-    /** Affection has to be earned: a stranger asking for a kiss is not asking for anything. */
+    /**
+     * Affection has to be earned, but a stranger asking for a kiss is still asking for one: it is
+     * read as that, and refused as that (Willingness), never mistaken for something else.
+     */
     @Test
-    void aStrangerIsNeverOfferedAffection() {
-        List<SkillId> options = DecisionOptions.offer(state(0), SkillId.implemented());
+    void aStrangersRequestForAffectionIsStillRead() {
+        List<SkillId> options = DecisionOptions.offer(SkillId.implemented());
 
-        assertFalse(options.contains(SkillId.KISS));
-        assertFalse(options.contains(SkillId.HUG));
-        assertTrue(options.contains(SkillId.GIVE_FOOD), "work is not affection");
+        assertTrue(options.contains(SkillId.KISS));
+        assertTrue(options.contains(SkillId.HUG));
     }
 
     /** Only what the server said it could run: offering a skill that cannot start wastes a slot. */
@@ -56,13 +58,13 @@ final class DecisionOptionsTest {
         List<SkillId> possible = List.of(SkillId.FOLLOW, SkillId.WAIT, SkillId.WAVE);
 
         assertEquals(List.of(SkillId.FOLLOW, SkillId.WAIT, SkillId.WAVE),
-                DecisionOptions.offer(state(80), possible));
+                DecisionOptions.offer(possible));
     }
 
     /** The everyday skills keep their slots when something has to be dropped. */
     @Test
     void theEverydaySkillsOutrankTheRest() {
-        List<SkillId> options = DecisionOptions.offer(state(100), SkillId.implemented());
+        List<SkillId> options = DecisionOptions.offer(SkillId.implemented());
 
         assertEquals(SkillId.GIVE_FOOD, options.getFirst());
         assertTrue(options.indexOf(SkillId.FOLLOW) < options.indexOf(SkillId.DANCE));

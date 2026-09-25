@@ -10,36 +10,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.random.RandomGenerator;
 
 /**
- * The built-in decision engine: free, offline and instant. Each outcome gets a score from the NPC's
- * state, the scores become probabilities, and one is drawn from them, so the same situation doesn't
- * always play out the same way.
- *
- * <p>The numbers below are tuning, not logic. Raising a weight makes that factor matter more.
+ * The built-in decision engine: free, offline and instant. It reads the request by matching trigger
+ * phrases (the model replaces exactly that when installed), takes whether she agrees from Willingness,
+ * and works out the tone of the reply from her state.
  */
 public final class WeightedDecisionEngine implements DecisionEngine {
-    // How willing they are before anything else is considered.
-    private static final double BASE_OBEY = 1.2;
-    private static final double BASE_REFUSE = -0.2;
-    private static final double BASE_DELAY = -0.4;
-    private static final double BASE_IGNORE = -1.2;
-    // Liking the player matters roughly twice as much as anything else.
-    private static final double RELATIONSHIP_WEIGHT = 1.8;
-    private static final double MOOD_WEIGHT = 1.2;
-    private static final double ENERGY_WEIGHT = 1.4;
-    private static final double DISPOSITION_WEIGHT = 1.5;
-    private static final double BUSY_PENALTY = 1.6;
-    private static final double NIGHT_PENALTY = 0.6;
-    // Being busy or tired turns into "later" only if they were willing in the first place.
-    private static final double DELAY_BUSY = 2.0;
-    private static final double DELAY_TIRED = 1.2;
-    // Ignoring is for real hostility, so it only starts to count once they dislike the player.
-    private static final double IGNORE_RELATIONSHIP = 3.2;
-    private static final double IGNORE_MOOD = 1.2;
     /**
      * Two skills whose phrases both matched are a coin flip: "come here" matches following and
      * waiting equally, and guessing sends the NPC walking or roots it to the spot.
@@ -48,61 +26,12 @@ public final class WeightedDecisionEngine implements DecisionEngine {
     /** A trigger match this strong outweighs the "they asked for nothing" baseline. */
     private static final double INTENT_MATCH_WEIGHT = 2.5;
     private static final double INTENT_NONE_BASE = 0.8;
-    private final RandomGenerator random;
-
-    public WeightedDecisionEngine(RandomGenerator random) {
-        this.random = Objects.requireNonNull(random, "random");
-    }
 
     @Override
     public CompletableFuture<DecisionResult> decide(DecisionRequest request) {
         DecisionAnswer<SkillId> intent = intent(request);
-        // Nothing was asked for, so there is nothing to refuse: small talk must not be met with a
-        // one-in-five chance of being ignored.
-        DecisionAnswer<Compliance> compliance = intent.choice() == SkillId.NONE
-                ? certain(Compliance.OBEY)
-                : compliance(request.state(), intent.choice());
-        return CompletableFuture.completedFuture(new DecisionResult(compliance, intent, tone(request.state())));
-    }
-
-    private DecisionAnswer<Compliance> compliance(NpcState state, SkillId asked) {
-        double relationship = state.relationship() / 100.0;
-        double mood = state.mood().score() / 100.0;
-        double energy = state.energy() / 100.0;
-        double disposition = state.disposition().willingness();
-        double effort = asked.effort();
-        double busy = state.busy() ? 1 : 0;
-
-        // Are they minded to help at all? Everything "later"-ish is gated on this, because someone
-        // who dislikes you doesn't offer to do it tomorrow, they just say no.
-        double willingness = sigmoid(2 * (relationship + disposition + mood * 0.5));
-
-        Map<Compliance, Double> scores = new EnumMap<>(Compliance.class);
-        scores.put(Compliance.OBEY, BASE_OBEY
-                + RELATIONSHIP_WEIGHT * relationship
-                + MOOD_WEIGHT * mood
-                + ENERGY_WEIGHT * energy
-                + DISPOSITION_WEIGHT * disposition
-                - BUSY_PENALTY * busy
-                - (state.night() ? NIGHT_PENALTY : 0)
-                - effort);
-        scores.put(Compliance.REFUSE, BASE_REFUSE
-                - (RELATIONSHIP_WEIGHT + 0.2) * relationship
-                - (MOOD_WEIGHT + 0.2) * mood
-                - 0.6 * energy
-                - DISPOSITION_WEIGHT * disposition
-                + 0.4 * busy
-                + effort * 0.5);
-        scores.put(Compliance.DELAY, BASE_DELAY
-                + 0.8 * relationship
-                + 0.2 * mood
-                + willingness * (DELAY_BUSY * busy + DELAY_TIRED * (1 - energy))
-                + (state.night() ? 0.8 : 0));
-        scores.put(Compliance.IGNORE, BASE_IGNORE
-                + IGNORE_RELATIONSHIP * Math.max(0, -relationship)
-                + IGNORE_MOOD * Math.max(0, -mood)
-                + 0.5 * busy);
-        return sample(softmax(scores));
+        return CompletableFuture.completedFuture(new DecisionResult(
+                Willingness.of(request.state(), intent.choice()), intent, tone(request.state())));
     }
 
     /**
@@ -116,8 +45,7 @@ public final class WeightedDecisionEngine implements DecisionEngine {
         Map<SkillId, Double> scores = new LinkedHashMap<>();
         scores.put(SkillId.NONE, INTENT_NONE_BASE);
         for (SkillId skill : request.availableSkills()) {
-            // A skill the NPC would never entertain from this player is not an option at all.
-            if (skill == SkillId.NONE || !skill.allowedAt(request.state().relationship())) {
+            if (skill == SkillId.NONE) {
                 continue;
             }
             long matches = skill.triggers().stream().filter(trigger -> message.contains(normalise(trigger))).count();
@@ -165,30 +93,6 @@ public final class WeightedDecisionEngine implements DecisionEngine {
         return normalised.append(' ').toString().replaceAll("\\s+", " ");
     }
 
-    private static <T> DecisionAnswer<T> certain(T choice) {
-        return new DecisionAnswer<>(choice, Map.of(choice, 1.0), 1.0);
-    }
-
-    /** Draws one option at random, weighted by the probabilities. */
-    private <T> DecisionAnswer<T> sample(Map<T, Double> probabilities) {
-        // Synchronised because RandomGenerator implementations are generally not thread-safe and
-        // decisions are made from whichever thread the conversation happens to be on.
-        double roll;
-        synchronized (this) {
-            roll = random.nextDouble();
-        }
-        double cumulative = 0;
-        T drawn = null;
-        for (Map.Entry<T, Double> option : probabilities.entrySet()) {
-            cumulative += option.getValue();
-            drawn = option.getKey();
-            if (roll < cumulative) {
-                break;
-            }
-        }
-        return new DecisionAnswer<>(drawn, probabilities, margin(probabilities));
-    }
-
     /** Takes the most likely option, for answers that should not wobble between identical situations. */
     private static <T> DecisionAnswer<T> best(Map<T, Double> probabilities) {
         T best = probabilities.entrySet().stream()
@@ -223,9 +127,5 @@ public final class WeightedDecisionEngine implements DecisionEngine {
             probabilities.put(exponential.getKey(), exponential.getValue() / total);
         }
         return probabilities;
-    }
-
-    private static double sigmoid(double value) {
-        return 1 / (1 + Math.exp(-value));
     }
 }

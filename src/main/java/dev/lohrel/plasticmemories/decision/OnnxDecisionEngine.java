@@ -146,31 +146,26 @@ public final class OnnxDecisionEngine implements DecisionEngine, AutoCloseable {
     public CompletableFuture<DecisionResult> decide(DecisionRequest request) {
         return CompletableFuture
                 .supplyAsync(() -> intent(request), worker)
-                .thenCombine(complianceEngine.decide(request), OnnxDecisionEngine::combine)
+                .thenCombine(complianceEngine.decide(request), (intent, rules) -> combine(request, intent, rules))
                 // A broken or missing model must never cost the player their reply: fall back to
                 // the rules engine, which answers everything.
                 .exceptionallyCompose(failure -> complianceEngine.decide(request));
     }
 
     /**
-     * The model answers what was asked for; the rules engine answers whether the NPC agrees and in
-     * what tone, because those follow from state the model was never trained on.
+     * The model answers what was asked for; whether she agrees follows from her state and what the
+     * model read (Willingness), and the tone from the rules engine, which knows what state means.
      */
-    private static DecisionResult combine(DecisionAnswer<SkillId> intent, DecisionResult rules) {
-        Compliance compliance = intent.choice() == SkillId.NONE
-                ? Compliance.OBEY
-                : rules.compliance().choice();
-        return new DecisionResult(
-                new DecisionAnswer<>(compliance, rules.compliance().probabilities(), rules.compliance().confidence()),
-                intent,
-                rules.tone());
+    private static DecisionResult combine(DecisionRequest request, DecisionAnswer<SkillId> intent,
+                                          DecisionResult rules) {
+        return new DecisionResult(Willingness.of(request.state(), intent.choice()), intent, rules.tone());
     }
 
     private DecisionAnswer<SkillId> intent(DecisionRequest request) {
         List<SkillId> options = request.availableSkills().stream()
                 .filter(skill -> skill != SkillId.NONE)
-                // A skill the NPC would never entertain from this player is not offered at all.
-                .filter(skill -> skill.allowedAt(request.state().relationship()))
+                // Offered even when the relationship does not allow it: "kiss me" is read as a kiss,
+                // and refused as one (Willingness), not mistaken for a hug.
                 .limit(OPTION_SLOTS - 1L)
                 .toList();
         LinkedHashMap<String, String> criteria = new LinkedHashMap<>();

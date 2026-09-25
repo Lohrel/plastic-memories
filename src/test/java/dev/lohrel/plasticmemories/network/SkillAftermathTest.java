@@ -61,10 +61,44 @@ final class SkillAftermathTest {
         UUID npc = UUID.randomUUID();
         SkillAftermath.track(npc, 7101L, SkillId.COOK);
         SkillAftermath.track(npc, 7102L, SkillId.STOP);
+        PendingNpcRequests.SKILL_RESULTS.expect(npc, 7102L);
 
+        // The server ends the cooking first, then answers the stop.
         SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7101L, SkillId.COOK, SkillResultCode.INTERRUPTED));
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7102L, SkillId.STOP, SkillResultCode.SUCCESS));
 
         assertTrue(SkillAftermath.take(npc).isEmpty());
+    }
+
+    /**
+     * Chopping, asked to cook with no furnace about: the cooking never starts, the chopping carries
+     * on, and how the chopping ends is still news (ADR 022).
+     */
+    @Test
+    void aRequestThatDoesNotStartLeavesTheOldOnesNews() {
+        UUID npc = UUID.randomUUID();
+        SkillAftermath.track(npc, 7301L, SkillId.CHOP);
+        SkillAftermath.track(npc, 7302L, SkillId.COOK);
+        PendingNpcRequests.SKILL_RESULTS.expect(npc, 7302L);
+
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7302L, SkillId.COOK, SkillResultCode.NO_FURNACE));
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7301L, SkillId.CHOP, SkillResultCode.SUCCESS));
+
+        assertEquals(new SkillAftermath.Later(SkillId.CHOP, SkillResultCode.SUCCESS), SkillAftermath.take(npc).orElseThrow());
+    }
+
+    /** "Look at that!" while she works takes nothing from her: the work's end is still news. */
+    @Test
+    void aGlanceSupersedesNothing() {
+        UUID npc = UUID.randomUUID();
+        SkillAftermath.track(npc, 7401L, SkillId.CHOP);
+        SkillAftermath.track(npc, 7402L, SkillId.LOOK_THERE);
+        PendingNpcRequests.SKILL_RESULTS.expect(npc, 7402L);
+
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7402L, SkillId.LOOK_THERE, SkillResultCode.SUCCESS));
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7401L, SkillId.CHOP, SkillResultCode.SUCCESS));
+
+        assertEquals(SkillId.CHOP, SkillAftermath.take(npc).orElseThrow().skill());
     }
 
     /** A wave or a hug is over as it happens: its end is no news. */

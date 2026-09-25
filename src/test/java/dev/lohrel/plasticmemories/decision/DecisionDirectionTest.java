@@ -23,19 +23,86 @@ final class DecisionDirectionTest {
         assertFalse(direction.contains("Why:"), "an NPC who agrees needs no reasons: " + direction);
     }
 
+    /** A refusal gives its real reasons (Willingness), and only those: the dark is no reason to say no. */
     @Test
     void refusingExplainsItselfFromTheState() {
         String direction = DecisionDirection.describe(
                 decision(Compliance.REFUSE, SkillId.CHOP, Tone.HOSTILE),
-                state(-60, NpcMood.MISERABLE, 20, Optional.of("HARVEST"), true), true);
+                state(-60, NpcMood.MISERABLE, 10, Optional.empty(), true), true);
 
         assertTrue(direction.contains("refusing"), direction);
         assertTrue(direction.contains("you dislike this player"), direction);
         assertTrue(direction.contains("foul mood"), direction);
         assertTrue(direction.contains("worn out"), direction);
-        assertTrue(direction.contains("harvesting"), direction);
-        assertTrue(direction.contains("dark"), direction);
+        assertFalse(direction.contains("dark"), direction);
         assertTrue(direction.contains("hostility"), direction);
+    }
+
+    @Test
+    void aKissFromSomeoneNotCloseIsRefusedAsAKiss() {
+        String direction = DecisionDirection.describe(
+                decision(Compliance.REFUSE, SkillId.KISS, Tone.NEUTRAL),
+                state(30, NpcMood.CONTENT, 80, Optional.empty(), false), true);
+
+        assertTrue(direction.contains("refusing to kiss the player"), direction);
+        assertTrue(direction.contains("not close enough to this player"), direction);
+    }
+
+    /**
+     * Read as nothing only because the model was unsure: she is not told nothing was asked, which
+     * leaves her to explain the request away, but that it may have been, and to ask.
+     */
+    @Test
+    void anUnsureReadingIsToldAsUnsure() {
+        DecisionResult unsure = new DecisionResult(
+                new DecisionAnswer<>(Compliance.OBEY, Map.of(Compliance.OBEY, 1.0), 1.0),
+                new DecisionAnswer<>(SkillId.NONE, Map.of(SkillId.FOLLOW, 0.45, SkillId.NONE, 0.35), 0.1),
+                new DecisionAnswer<>(Tone.NEUTRAL, Map.of(Tone.NEUTRAL, 1.0), 1.0));
+        String direction = DecisionDirection.describe(unsure, state(70, NpcMood.CONTENT, 80, Optional.empty(), false),
+                true);
+
+        assertTrue(direction.contains("may be asking you to come along with the player"), direction);
+        assertFalse(direction.contains("not asking you to do anything"), direction);
+        assertFalse(direction.contains("cannot"), direction);
+    }
+
+    /** Half-read as a kiss from a stranger, or as something not built: nothing to offer, so no offer. */
+    @Test
+    void anUnsureReadingOffersOnlyWhatSheWouldDo() {
+        NpcState stranger = state(0, NpcMood.CONTENT, 80, Optional.empty(), false);
+        String kiss = DecisionDirection.describe(unsure(SkillId.KISS), stranger, true);
+        String mining = DecisionDirection.describe(unsure(SkillId.PROSPECT),
+                state(70, NpcMood.CONTENT, 80, Optional.empty(), false), true);
+
+        assertFalse(kiss.contains("may be asking"), kiss);
+        assertFalse(mining.contains("may be asking"), mining);
+    }
+
+    private static DecisionResult unsure(SkillId nearly) {
+        return new DecisionResult(
+                new DecisionAnswer<>(Compliance.OBEY, Map.of(Compliance.OBEY, 1.0), 1.0),
+                new DecisionAnswer<>(SkillId.NONE, Map.of(nearly, 0.45, SkillId.NONE, 0.35), 0.1),
+                new DecisionAnswer<>(Tone.NEUTRAL, Map.of(Tone.NEUTRAL, 1.0), 1.0));
+    }
+
+    /** Not built: beyond her, and that is the whole story, not "beyond you, because you dislike them". */
+    @Test
+    void somethingNotBuiltGivesNoOtherReasons() {
+        String direction = DecisionDirection.describe(decision(Compliance.REFUSE, SkillId.PROSPECT, Tone.NEUTRAL),
+                state(-60, NpcMood.CONTENT, 80, Optional.empty(), false), false);
+
+        assertTrue(direction.contains("beyond you"), direction);
+        assertFalse(direction.contains("Why:"), direction);
+    }
+
+    @Test
+    void aRequestBeyondHerIsSaidToBe() {
+        DecisionResult beyond = decision(Compliance.OBEY, SkillId.NONE, Tone.NEUTRAL).beyondHer();
+        String direction = DecisionDirection.describe(beyond, state(70, NpcMood.CONTENT, 80, Optional.empty(), false),
+                true);
+
+        assertTrue(direction.contains("beyond you"), direction);
+        assertFalse(direction.contains("making conversation"), direction);
     }
 
     /** "Look at that!" only works if the NPC is told what "that" is. */
@@ -44,10 +111,10 @@ final class DecisionDirectionTest {
         String scene = "The player is pointing at a creeper, about 12 blocks away.";
         String looking = DecisionDirection.describe(
                 decision(Compliance.OBEY, SkillId.LOOK_THERE, Tone.NEUTRAL),
-                state(50, NpcMood.CONTENT, 80, Optional.empty(), false), true, "", scene);
+                state(50, NpcMood.CONTENT, 80, Optional.empty(), false), true, scene);
         String refusing = DecisionDirection.describe(
                 decision(Compliance.REFUSE, SkillId.LOOK_THERE, Tone.NEUTRAL),
-                state(50, NpcMood.CONTENT, 80, Optional.empty(), false), true, "", scene);
+                state(50, NpcMood.CONTENT, 80, Optional.empty(), false), true, scene);
 
         assertTrue(looking.contains("a creeper, about 12 blocks away"), looking);
         assertFalse(refusing.contains("creeper"), "an NPC who will not look has not seen it: " + refusing);
@@ -60,19 +127,6 @@ final class DecisionDirectionTest {
                 state(50, NpcMood.CONTENT, 80, Optional.empty(), false), false);
 
         assertTrue(direction.contains("beyond you"), direction);
-        assertFalse(direction.contains("setting off"), direction);
-    }
-
-    /** An NPC with nothing to cook says so; it must not chat past a direct request. */
-    @Test
-    void somethingTheNpcCannotDoRightNowIsAdmitted() {
-        String direction = DecisionDirection.describe(
-                decision(Compliance.OBEY, SkillId.COOK, Tone.NEUTRAL),
-                state(40, NpcMood.CONTENT, 80, Optional.empty(), false), true,
-                "you have no food, and there is nothing nearby to fetch");
-
-        assertTrue(direction.contains("cannot right now"), direction);
-        assertTrue(direction.contains("no food"), direction);
         assertFalse(direction.contains("setting off"), direction);
     }
 
@@ -109,7 +163,7 @@ final class DecisionDirectionTest {
 
     private static String agreed(SkillId skill, ServerAnswer answer) {
         return DecisionDirection.describe(decision(Compliance.OBEY, skill, Tone.NEUTRAL),
-                state(70, NpcMood.HAPPY, 90, Optional.empty(), false), true, "", "", Optional.of(answer));
+                state(70, NpcMood.HAPPY, 90, Optional.empty(), false), true, "", Optional.of(answer));
     }
 
     /** ADR 014: the reply is written from what the server did, not from what the NPC meant to do. */

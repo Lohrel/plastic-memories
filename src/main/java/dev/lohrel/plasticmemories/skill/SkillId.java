@@ -135,19 +135,15 @@ public enum SkillId {
         return triggers;
     }
 
-    /** How much work it is, 0 to 1. Bigger asks are easier for a tired or unfriendly NPC to refuse. */
+    /** How much work it is, 0 to 1. From 0.5 up it is heavy work, which a tired or foul-tempered NPC turns down. */
     public double effort() {
         return effort;
     }
 
     /**
-     * How much the NPC must like the player (-100 to 100) before this is even on the table. A
-     * stranger is not asked whether they feel like kissing you; the request simply isn't one they
-     * would entertain, so it never becomes an intent.
-     *
-     * <p>Only affection and favours are gated this way. Work is always understood, however much the
-     * NPC dislikes the player: refusing it is the compliance decision's job, and an NPC who ignores
-     * the words entirely would look broken rather than unwilling.
+     * How much the NPC must like the player (-100 to 100) to do this. Below it the request is still
+     * read for what it is, and refused as that (Willingness, ADR 022); the server checks it again.
+     * Only affection and favours are gated this way.
      */
     public int minimumRelationship() {
         return minimumRelationship;

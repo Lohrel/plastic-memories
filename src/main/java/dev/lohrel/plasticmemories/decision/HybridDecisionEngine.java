@@ -71,13 +71,20 @@ final class HybridDecisionEngine implements DecisionEngine {
         // Off the caller's thread: the request is usually completed by a packet, on the thread that
         // draws the game, and two stages there would be a visible hitch.
         return CompletableFuture.supplyAsync(() -> offerOrNull(request), worker)
-                .thenCompose(offered -> skills.decide(offered == null
+                .thenCompose(offer -> offer == null
                         // A stage that will not run must not cost the player their answer.
-                        ? request
-                        : new DecisionRequest(request.state(), request.playerMessage(), offered)));
+                        ? skills.decide(request)
+                        : skills.decide(new DecisionRequest(request.state(), request.playerMessage(), offer.skills()))
+                                .thenApply(result -> offer.beyond() ? result.beyondHer() : result));
     }
 
-    private List<SkillId> offerOrNull(DecisionRequest request) {
+    /** What the skill model is offered, and whether the line was read as a request beyond her. */
+    private record Offer(List<SkillId> skills, boolean beyond) {
+        static final Offer TALK = new Offer(List.of(), false);
+        static final Offer BEYOND = new Offer(List.of(), true);
+    }
+
+    private Offer offerOrNull(DecisionRequest request) {
         try {
             return offer(request);
         } catch (Exception | LinkageError failure) {
@@ -85,17 +92,23 @@ final class HybridDecisionEngine implements DecisionEngine {
         }
     }
 
-    /** The skills to offer the skill model; empty when nothing is asked for, or nothing she could do. */
-    private List<SkillId> offer(DecisionRequest request) throws Exception {
+    /** The skills to offer the skill model; none when nothing is asked for, or nothing she could do. */
+    private Offer offer(DecisionRequest request) throws Exception {
         String category = best(gate.probabilities(request.playerMessage(), SkillCategory.criteria()));
-        if (category.equals(SkillCategory.TALKING.name()) || category.equals(SkillCategory.BEYOND.name())) {
-            return List.of();
+        if (category.equals(SkillCategory.TALKING.name())) {
+            return Offer.TALK;
+        }
+        if (category.equals(SkillCategory.BEYOND.name())) {
+            return Offer.BEYOND;
         }
         List<Map.Entry<String, Double>> ranked = new ArrayList<>(
                 route.probabilities(request.playerMessage(), ROUTES).entrySet());
         ranked.sort(Map.Entry.<String, Double>comparingByValue().reversed());
-        if (ranked.isEmpty() || !isGroup(ranked.get(0).getKey())) {
-            return List.of();
+        if (ranked.isEmpty()) {
+            return Offer.TALK;
+        }
+        if (!isGroup(ranked.get(0).getKey())) {
+            return ranked.get(0).getKey().equals(SkillCategory.BEYOND.name()) ? Offer.BEYOND : Offer.TALK;
         }
         // The runner-up is the next group, whatever talk or beyond her scored in between.
         List<Map.Entry<String, Double>> groups = ranked.stream().filter(entry -> isGroup(entry.getKey())).toList();
@@ -107,14 +120,15 @@ final class HybridDecisionEngine implements DecisionEngine {
         for (SkillGroup group : chosen) {
             for (SkillId skill : group.skills()) {
                 // A built skill must be one the server can run now; one not built yet is always
-                // offered, so it is recognised. Either way, only what the relationship allows.
+                // offered, so it is recognised. What the relationship does not allow is offered too,
+                // and refused as what it is (Willingness).
                 boolean runnable = !SkillId.implemented().contains(skill) || request.availableSkills().contains(skill);
-                if (runnable && skill.allowedAt(request.state().relationship())) {
+                if (runnable) {
                     offered.add(skill);
                 }
             }
         }
-        return offered;
+        return new Offer(offered, false);
     }
 
     private static boolean isGroup(String route) {

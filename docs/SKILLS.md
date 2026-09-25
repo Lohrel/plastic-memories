@@ -10,9 +10,9 @@ Every skill an NPC can be asked for. This list is used four ways, so it is writt
 ## Rules that apply to every skill
 
 - **Only explicit requests count.** "I'm starving" is a hint, not an order, and triggers nothing. The NPC may talk about it, and the player can then ask. This is deliberate: an NPC who acts on every hint feels like a servant, not a person.
-- **The NPC may say no.** Every skill goes through the compliance decision first (`OBEY`, `REFUSE`, `DELAY`, `IGNORE`), which reads relationship, mood, energy, what they are already doing, and the time.
+- **The NPC says no only for a reason.** Whether she agrees follows from her state (`Willingness`, ADR 022): the relationship does not allow the skill, she dislikes the player, or the work is heavy and she is worn out or in a foul mood. She ignores a player she hates. No dice, and no "later".
 - **The server decides what is possible.** The decision engine only proposes. The server re-checks the sender, the NPC's identity, distance, permissions, cooldown and inventory, whatever the client claims.
-- **Effort** feeds the compliance weights: a bigger number makes a tired or unfriendly NPC likelier to refuse.
+- **Effort** of 0.5 or more marks heavy work, which a worn-out or foul-tempered NPC turns down.
 - **Adding a skill** means: a row here, a task class, its server validation, and a line in `SkillId`. No prompt changes and no model retraining, because the options are text the model reads at runtime.
 
 ## Work

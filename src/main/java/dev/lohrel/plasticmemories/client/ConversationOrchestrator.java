@@ -21,6 +21,7 @@ import dev.lohrel.plasticmemories.decision.DecisionResult;
 import dev.lohrel.plasticmemories.decision.ServerAnswer;
 import dev.lohrel.plasticmemories.decision.OnnxDecisionEngine;
 import dev.lohrel.plasticmemories.decision.WeightedDecisionEngine;
+import dev.lohrel.plasticmemories.decision.Willingness;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.lorebook.ClientLorebookInbox;
 import dev.lohrel.plasticmemories.lorebook.ClientLorebookLibraryStore;
@@ -48,7 +49,6 @@ import dev.lohrel.plasticmemories.network.SkillRequestPayload;
 import dev.lohrel.plasticmemories.appearance.AppearancePresets;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
-import dev.lohrel.plasticmemories.npc.FoodAvailability;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
 import dev.lohrel.plasticmemories.npc.NpcMood;
@@ -247,7 +247,7 @@ public final class ConversationOrchestrator {
                         decision -> new DecidedTurn(context, decision, Optional.empty())))
                 .thenApply(turn -> {
                     if (DeveloperMode.enabled()) {
-                        tellPlayer(describeDecision(turn.decision()));
+                        tellPlayer(describeDecision(turn.decision(), turn.context().snapshot().state()));
                     }
                     return turn;
                 })
@@ -269,8 +269,6 @@ public final class ConversationOrchestrator {
                             sinceLastTurn(convTarget.npcId()) + DecisionDirection.describe(
                                     turn.decision(), turn.context().snapshot().state(),
                                     SkillId.implemented().contains(turn.decision().intent().choice()),
-                                    obstacleFor(turn.decision().intent().choice(),
-                                            turn.context().snapshot().foodAvailability()),
                                     scene.forSkill(turn.decision().intent().choice(), message),
                                     turn.server()),
                             turn.context().profileResponse().result() == NpcProfileResultCode.SUCCESS
@@ -339,7 +337,7 @@ public final class ConversationOrchestrator {
                     // message its reply, not just this one.
                     .exceptionally(failure -> {
                         LOGGER.warn("Plastic Memories: the decision engine could not be prepared.", failure);
-                        return new WeightedDecisionEngine(new java.util.Random());
+                        return new WeightedDecisionEngine();
                     });
         }
         return decisions;
@@ -356,7 +354,7 @@ public final class ConversationOrchestrator {
     }
 
     private static DecisionEngine openDecisionEngine() {
-        DecisionEngine rules = new WeightedDecisionEngine(new java.util.Random());
+        DecisionEngine rules = new WeightedDecisionEngine();
         Path modelDirectory = configDirectory().resolve("decision-model");
         // The all-in-one jar carries the model; the normal jar does not, and this does nothing.
         BundledDecisionModel.Result unpacked = BundledDecisionModel.installFromJar(modelDirectory);
@@ -401,22 +399,20 @@ public final class ConversationOrchestrator {
 
     /**
      * For developer messages: what was read and whether she goes along with it, so a turn with no
-     * skill says why (not asked, not built yet, or not willing).
+     * skill says why (not asked, beyond her, not built yet, or a reason to refuse).
      */
-    private static String describeDecision(DecisionResult decision) {
+    private static String describeDecision(DecisionResult decision, NpcState state) {
         SkillId skill = decision.intent().choice();
         if (skill == SkillId.NONE) {
-            return "Read: " + read(decision.intent()) + ".";
+            return "Read: " + (decision.beyond() ? "a request beyond her" : read(decision.intent())) + ".";
         }
         String answer = !SkillId.implemented().contains(skill) ? "not built yet, so she says so"
                 : switch (decision.compliance().choice()) {
                     case OBEY -> "she agrees";
-                    case REFUSE -> "she refuses";
-                    case DELAY -> "she puts it off";
+                    case REFUSE -> "she refuses: " + String.join("; ", Willingness.reasons(state, skill));
                     case IGNORE -> "she ignores it";
                 };
-        return String.format("Read: %s; %s (%.0f%% likely).", read(decision.intent()), answer,
-                100 * decision.compliance().probabilityOf(decision.compliance().choice()));
+        return "Read: " + read(decision.intent()) + "; " + answer + ".";
     }
 
     /**
@@ -451,9 +447,7 @@ public final class ConversationOrchestrator {
     private CompletableFuture<Optional<ServerAnswer>> requestSkillFor(DecidedTurn turn, UUID npcId, String message) {
         DecisionResult decision = turn.decision();
         SkillId skill = decision.intent().choice();
-        if (!decision.actsOnSkill()
-                || !SkillId.implemented().contains(skill)
-                || !obstacleFor(skill, turn.context().snapshot().foodAvailability()).isEmpty()) {
+        if (!decision.actsOnSkill() || !SkillId.implemented().contains(skill)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         String detail = detailFor(skill, message);
@@ -480,23 +474,9 @@ public final class ConversationOrchestrator {
     }
 
     private CompletableFuture<DecisionResult> decide(ProviderContext context, String message) {
-        List<SkillId> options = DecisionOptions.offer(context.snapshot().state(), SkillId.implemented());
+        List<SkillId> options = DecisionOptions.offer(SkillId.implemented());
         return decisions().thenCompose(engine -> engine.decide(
                 new DecisionRequest(context.snapshot().state(), message, options)));
-    }
-
-    /**
-     * What stops a skill happening right now, in words the NPC would use. An NPC with nothing to
-     * cook says so; hiding the skill from the engine instead would have them chat past the request.
-     */
-    private static String obstacleFor(SkillId skill, FoodAvailability food) {
-        boolean needsFood = skill == SkillId.GIVE_FOOD || skill == SkillId.SHARE_MEAL;
-        if (!needsFood || food == FoodAvailability.AVAILABLE) {
-            return "";
-        }
-        return food == FoodAvailability.NO_FOOD
-                ? "you have no food, and there is nothing nearby to fetch"
-                : "you are in the middle of something else";
     }
 
     /**
@@ -587,7 +567,7 @@ public final class ConversationOrchestrator {
             long started = System.nanoTime();
             String name = engine.describe();
             return engine.decide(new DecisionRequest(
-                            neutral, message, DecisionOptions.offer(neutral, SkillId.implemented())))
+                            neutral, message, DecisionOptions.offer(SkillId.implemented())))
                     .orTimeout(10, TimeUnit.SECONDS)
                     .thenAccept(result -> tellPlayer(String.format(
                             "%s: %s in %d ms, tone %s.",

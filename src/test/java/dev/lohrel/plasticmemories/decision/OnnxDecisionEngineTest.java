@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -223,7 +222,7 @@ final class OnnxDecisionEngineTest {
     }
 
     private static DecisionEngine rules() {
-        return new WeightedDecisionEngine(new Random(1));
+        return new WeightedDecisionEngine();
     }
 
     private static NpcState state() {

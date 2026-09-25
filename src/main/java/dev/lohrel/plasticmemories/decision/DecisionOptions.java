@@ -1,6 +1,5 @@
 package dev.lohrel.plasticmemories.decision;
 
-import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,10 +50,10 @@ public final class DecisionOptions {
      * @param possible skills the server could actually run right now, so the engine is never
      *                 offered something that would fail the moment it was chosen
      */
-    public static List<SkillId> offer(NpcState state, List<SkillId> possible) {
+    public static List<SkillId> offer(List<SkillId> possible) {
+        // Not filtered by the relationship: a request is read for what it is, and refused as that.
         List<SkillId> allowed = possible.stream()
                 .filter(skill -> skill != SkillId.NONE)
-                .filter(skill -> skill.allowedAt(state.relationship()))
                 .toList();
 
         List<SkillId> offered = new ArrayList<>();

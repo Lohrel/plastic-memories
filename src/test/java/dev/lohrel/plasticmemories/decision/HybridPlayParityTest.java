@@ -14,7 +14,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Random;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +38,7 @@ final class HybridPlayParityTest {
 
         Map<String, int[]> tally = new TreeMap<>();
         try (DecisionEngine engine = OnnxDecisionEngine.open(new DecisionModelFiles(Path.of(model)),
-                new WeightedDecisionEngine(new Random(1)))) {
+                new WeightedDecisionEngine())) {
             for (String line : Files.readAllLines(Path.of(set))) {
                 if (line.isBlank()) {
                     continue;

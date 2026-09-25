@@ -22,25 +22,47 @@ public final class SkillAftermath {
     private record Asked(UUID npc, SkillId skill) {
     }
 
+    /** News waiting to be told, and the request it came from (ids only ever grow). */
+    private record News(long requestId, Later later) {
+    }
+
     private static final Map<Long, Asked> TRACKED = new LinkedHashMap<>();
-    private static final Map<UUID, Later> WAITING = new LinkedHashMap<>();
+    private static final Map<UUID, News> WAITING = new LinkedHashMap<>();
 
     private SkillAftermath() {
     }
 
     /**
-     * A request sent from a conversation: how it ends is worth telling her. It supersedes the ones
-     * before it for this NPC: whatever it cancels (the cooking a "stop" ends) is not news. Quick
-     * gestures, over as they happen, are not tracked at all.
+     * A request sent from a conversation: how it ends is worth telling her. Quick gestures and
+     * glances, over as they happen and taking her from nothing, are not tracked at all.
      */
     public static synchronized void track(UUID npc, long requestId, SkillId skill) {
-        TRACKED.values().removeIf(asked -> asked.npc().equals(npc));
         if (skill.social() || skill.glance()) {
             return;
         }
         TRACKED.put(requestId, new Asked(npc, skill));
         while (TRACKED.size() > MAX_TRACKED) {
             TRACKED.remove(TRACKED.keySet().iterator().next());
+        }
+    }
+
+    /**
+     * A request's first answer. Started or done, it took over from the ones before it for this NPC:
+     * whatever it replaced (the cooking a "stop" ends) is not news. Refused, it took over nothing,
+     * and the task before it carries on, still worth hearing about.
+     */
+    static synchronized void answered(UUID npc, long requestId, SkillResultCode result) {
+        if (!TRACKED.containsKey(requestId)) {
+            // A glance or a gesture: not news itself, and it supersedes nothing that was.
+            return;
+        }
+        if (result == SkillResultCode.STARTED || result == SkillResultCode.SUCCESS) {
+            TRACKED.entrySet().removeIf(entry -> entry.getValue().npc().equals(npc) && entry.getKey() < requestId);
+            WAITING.entrySet().removeIf(entry -> entry.getKey().equals(npc) && entry.getValue().requestId() < requestId);
+        }
+        if (result != SkillResultCode.STARTED) {
+            // Its outcome is told in the reply waiting for it.
+            TRACKED.remove(requestId);
         }
     }
 
@@ -51,7 +73,7 @@ public final class SkillAftermath {
             return;
         }
         TRACKED.remove(requestId);
-        WAITING.put(npc, new Later(asked.skill(), result));
+        WAITING.put(npc, new News(requestId, new Later(asked.skill(), result)));
         while (WAITING.size() > MAX_TRACKED) {
             WAITING.remove(WAITING.keySet().iterator().next());
         }
@@ -59,7 +81,7 @@ public final class SkillAftermath {
 
     /** The latest news for this NPC, once. */
     public static synchronized Optional<Later> take(UUID npc) {
-        return Optional.ofNullable(WAITING.remove(npc));
+        return Optional.ofNullable(WAITING.remove(npc)).map(News::later);
     }
 
     static synchronized int tracked() {
