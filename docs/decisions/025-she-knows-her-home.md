@@ -1,0 +1,79 @@
+# ADR 025: She knows what her home holds, and fetches the item and count asked for
+
+- Status: Accepted (2026-09-25); built after ADR 021 step 4
+- Date: 2026-09-25
+- Builds on: [ADR 014](014-outcome-first-cascade.md), [ADR 021](021-npc-life-rules.md) (the home and
+  its areas), [ADR 024](024-gestures-from-her-reply.md) (one model, several questions)
+
+## Context
+
+- **Her answers about things are made up.** "Is there anything to eat?" reaches the language model
+  with nothing about what is in the house, so it invents an answer. The only fact the server sends
+  before a message, `FoodAvailability` (can COOK start?), is no longer read by the client.
+- **FETCH_ITEM cannot be built without knowing which item and how many.** It is recognised and
+  answered "beyond her for now". The decision models choose among described options; they do not
+  pull an item or a number out of a sentence.
+- **Where she may search is already decided** (ADR 021): chests only inside her assigned home, none
+  without one; the home has areas (Kitchen, Storage, Bedroom, Bathroom) that guide her choices.
+
+## Decision
+
+### 1. Each item kind has one area
+
+| kind | area |
+| --- | --- |
+| food | Kitchen |
+| ores, metals, tools, weapons, blocks, wood, crops and seeds, mob drops, everything else | Storage |
+| clothes and armour | Bedroom |
+| towels, soap, bath things | Bathroom |
+
+She searches only that area's chests. **Food is looked for in the Kitchen only**: with none there,
+she says plainly that she found no food in the kitchen. Nothing falls back to another area.
+
+### 2. What she knows is told to her as fact
+
+With every message the server sends the client, for the NPC being spoken to, what she carries and
+what the chests of her home's areas hold: item kinds and counts, per area, at most about 15 kinds per
+area (the largest counts first). It replaces `FoodAvailability`. The direction states it as fact, as
+ADR 014 states an outcome ("In the kitchen: 5 cooked beef, 12 carrots. You carry 2 bread."), so a
+question is answered truthfully and she can offer to fetch. No model decides anything here.
+
+Only a player who may ask this NPC for things, and is near her, is told; the rest learn nothing, as
+for her other state (ADR 003). In multiplayer no one sees into chests through her that they could not
+open themselves. With no home she knows only her own pack.
+
+### 3. Which item: the model chooses among what is there
+
+For a FETCH_ITEM or GIVE_FOOD request the skills model is asked a further question, "Which item does
+the player want?", with the item kinds in the right area as options (the Kitchen's for food), named in
+the player's language, and "none of these". It can only choose an item that exists; "none" means she
+has none of it to bring. Food asked for is always GIVE_FOOD, wherever it is ("bring me 12 apples").
+
+A question offers at most 15 options and "none", so it is asked in two steps when needed: first the
+kind (food, crops, ores and metals, wood and blocks, tools and weapons, armour and clothes, plants and
+flowers, other), then the item within it.
+
+### 4. How many: read by rule, not by the model
+
+A number reader takes digits ("12"), number words up to twenty in the eight languages, "a dozen",
+"half a dozen", "a stack" (64) and "all of them". With no number: **one** tool, weapon or piece of
+armour; **four** of anything else. She brings as many as are there, up to what she can carry, and says
+so when it is fewer ("There were only 8 apples").
+
+### 5. The server checks and does it
+
+The client sends the server the NPC, the item and the count; never the player's words. The server
+treats it as a hostile client's request: the item is in a chest of the right area of her home, she
+may open it, the count is capped, and everything is checked again just before each transfer (ADR
+021). She walks there, takes the items, brings them and hands them over; the result ("brought 8 of
+12", "no apples in the storage") is told in her reply, as every task's since ADR 014.
+
+## Consequences
+
+- Needs ADR 021 step 4 (the home and area item) first.
+- The skills model gains the item question: training lines are requests for items, each shown with
+  item options drawn from Minecraft's items, the right one among them or not. v15 carries requests,
+  gestures (ADR 024) and items, so it is trained once.
+- In the training data, "is there anything to eat around here?" is nothing asked (she answers from
+  what she knows); "do you have any food?" and "get me the apples from the chest" are requests.
+- STORE_ITEM and SORT_CHEST can use the same areas later: things put away where their kind belongs.
