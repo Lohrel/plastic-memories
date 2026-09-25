@@ -52,6 +52,26 @@ final class PromptBuilderTest {
     }
 
     @Test
+    void asksForBodyLanguageBetweenAsterisksButNoOtherNarration() {
+        // ADR 024: her gestures are read from her reply, so she shows them, briefly and in her own words.
+        ProviderRequest request = builder.build(
+                settings,
+                "John",
+                ConversationMemory.empty(),
+                "Hello",
+                "The player is making conversation, not asking you to do anything.",
+                NpcProfile.create("Village healer", "Warm", "Red coat", "From the old mine"),
+                ImportedPromptContext.empty());
+
+        String system = request.messages().get(0).content();
+        assertTrue(system.contains("between asterisks"), system);
+        // Only gestures: "*falls into step beside you*" after a refusal would be a promise (ADR 014).
+        assertTrue(system.contains("never an action or a move"), system);
+        assertFalse(system.contains("no stage directions"), system);
+        assertTrue(system.contains("never write the player's lines"), system);
+    }
+
+    @Test
     void appendsRememberedHistoryThenThePlayerMessageInOrder() {
         ConversationMemory memory = ConversationMemory.empty()
                 .append("First", "First reply")

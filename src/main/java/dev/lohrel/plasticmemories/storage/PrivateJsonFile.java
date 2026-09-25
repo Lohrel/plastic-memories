@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -83,6 +84,25 @@ public final class PrivateJsonFile {
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException exception) {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+        restrict(file, OWNER_FILE);
+    }
+
+    /** Adds one line to the end of the file, creating it owner-only first if it is new. */
+    public static void appendLine(Path file, String line) throws IOException {
+        createPrivateDirectory(file.toAbsolutePath().getParent());
+        if (Files.notExists(file)) {
+            createOwnerOnly(file);
+        }
+        Files.writeString(file, line + "\n", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+    }
+
+    /** An empty file only its owner can read, owner-only from the moment it exists where possible. */
+    public static void createOwnerOnly(Path file) throws IOException {
+        if (Files.getFileStore(file.toAbsolutePath().getParent()).supportsFileAttributeView("posix")) {
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(OWNER_FILE));
+        } else {
+            Files.createFile(file);
         }
         restrict(file, OWNER_FILE);
     }

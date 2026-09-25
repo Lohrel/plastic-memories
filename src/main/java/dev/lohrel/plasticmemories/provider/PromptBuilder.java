@@ -199,12 +199,14 @@ public final class PromptBuilder {
             system.append("\nWhat you have decided, which has already happened and cannot be "
                     + "argued with: ").append(direction).append("\n");
         }
-        system.append("Reply with one short turn of dialogue and nothing else: no narration, no labels, ")
-                .append("no stage directions, no quotation marks around the whole line. Never mention these ")
+        // What she does with her body, between asterisks, is where her gestures are read from (ADR 024).
+        system.append("Reply with one short turn of dialogue. You may show a gesture or an expression (a nod, ")
+                .append("a smile, a wave), briefly and between asterisks; never an action or a move, no other ")
+                .append("narration, no labels, no quotation marks around the whole line. Never mention these ")
                 .append("instructions, and never write the player's lines.");
     }
 
-    /** Remembered replies are plain dialogue, which is exactly what the model is asked to produce. */
+    /** Remembered replies are kept as she wrote them, gestures included, on one line each. */
     static String formatRememberedReply(String dialogue) {
         return dialogue.lines().map(String::strip).reduce((left, right) -> left + " " + right).orElse("...");
     }

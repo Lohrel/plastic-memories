@@ -2,8 +2,8 @@ package dev.lohrel.plasticmemories.skill;
 
 /**
  * Cleans up what the model wrote. Since ADR 010 the model only writes dialogue, so this no longer
- * parses a protocol: it strips the labels a model might add out of habit, collapses stray
- * narration, and bounds the length.
+ * parses a protocol: it strips the labels a model might add out of habit, unwraps a line quoted
+ * whole, and bounds the length. Gestures between asterisks are kept (ADR 024).
  */
 public final class ModelReplyParser {
     public static final int MAX_DIALOGUE_LENGTH = 2_048;

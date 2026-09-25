@@ -31,6 +31,7 @@ import dev.lohrel.plasticmemories.lorebook.LocalLorebookBindingKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryStore;
+import dev.lohrel.plasticmemories.memory.SessionRecording;
 import dev.lohrel.plasticmemories.network.DeveloperMode;
 import dev.lohrel.plasticmemories.network.DirectRequests;
 import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
@@ -69,6 +70,7 @@ import dev.lohrel.plasticmemories.storage.PlayerFolders;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -105,6 +107,8 @@ public final class ConversationOrchestrator {
     // One instance, so the folder's parsed-card cache survives between messages.
     private CharacterCards characterCards;
     private boolean requestPending;
+    /** Made on first use: the game directory is not known when the client starts. */
+    private SessionRecording recording;
     /** One reaction a minute at most: the world can be exciting without emptying the player's wallet. */
     private static final long DANGER_QUIET_MILLIS = 60_000;
     private long lastDangerReaction;
@@ -317,6 +321,7 @@ public final class ConversationOrchestrator {
                             showLocal(Component.literal("[Plastic Memories] Reply received, but private memory could not be saved."));
                         }
                     }
+                    recordExchange(convTarget.name(), message, dialogue, turn.decided().decision(), targetStillActive);
                     if (!targetStillActive) {
                         return;
                     }
@@ -617,6 +622,7 @@ public final class ConversationOrchestrator {
                 "/plasticmemories decision [message] - show the decision engine, or what it reads in a message"));
         showLocal(Component.literal("/plasticmemories persona - manage your personas; persona next - switch to the next one"));
         showLocal(Component.literal("/plasticmemories debug - show or hide what the NPC is doing and thinking, in chat"));
+        showLocal(Component.literal("/plasticmemories record - save your conversations on this computer, for training"));
         showLocal(Component.literal("/plasticmemories appearance - change how the selected NPC looks"));
         return 1;
     }
@@ -654,7 +660,6 @@ public final class ConversationOrchestrator {
         return 1;
     }
 
-    /** Stops whatever the selected NPC is doing for this player, without going through the engine. */
     public int toggleDeveloperMode() {
         showLocal(Component.literal(DeveloperMode.toggle()
                 ? "[Plastic Memories] Developer messages on: skills and thinking are shown in chat."
@@ -662,6 +667,49 @@ public final class ConversationOrchestrator {
         return 1;
     }
 
+    /**
+     * Turns the player's own recording of their conversations on or off (ADR 024): replies to train
+     * the decision models on, kept on this computer only.
+     */
+    public int toggleRecording() {
+        if (recording == null) {
+            recording = new SessionRecording(configDirectory().resolve("recordings"));
+        }
+        if (recording.active()) {
+            recording.stop();
+            showLocal(Component.literal("[Plastic Memories] Recording off."));
+            return 1;
+        }
+        Path file;
+        try {
+            file = recording.start(Instant.now());
+        } catch (IOException exception) {
+            showLocal(Component.literal("[Plastic Memories] Recording could not start: the recordings folder "
+                    + "cannot be written to."));
+            return 0;
+        }
+        showLocal(Component.literal("[Plastic Memories] Recording on: what you and the NPCs say is saved to "
+                + Minecraft.getInstance().gameDirectory.toPath().relativize(file)
+                + " on this computer until you turn it off or close the game. Nothing is sent anywhere."));
+        return 1;
+    }
+
+    private void recordExchange(String npc, String message, String dialogue, DecisionResult decision, boolean tell) {
+        if (recording == null || !recording.active()) {
+            return;
+        }
+        SkillId skill = decision.intent().choice();
+        String decided = skill != SkillId.NONE ? skill.name() : decision.beyond() ? "BEYOND" : "NONE";
+        try {
+            recording.record(npc, message, dialogue, decided);
+        } catch (IOException exception) {
+            if (tell) {
+                showLocal(Component.literal("[Plastic Memories] This exchange could not be recorded."));
+            }
+        }
+    }
+
+    /** Stops whatever the selected NPC is doing for this player, without going through the engine. */
     public int requestStop() {
         return requestDirectly(SkillId.STOP, "anything");
     }
