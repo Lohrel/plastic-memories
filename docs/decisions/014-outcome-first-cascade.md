@@ -110,6 +110,11 @@ reads 0.952 (talk 0.962, requests 0.938). The groups now hold all 47 catalogued 
 not (see taxonomy.py in the training project; CatalogueContractTest keeps the wording in step). Cost:
 three models of about 45 MB each and one shared tokenizer.
 
+**Updated (2026-09-25).** Retrained on 20 or more lines per skill written in the player's own style
+(the training project's RESULTS.md has every measurement). Shipped: gate v7 (unchanged), router v4,
+skills v14. On the play set, now 179 lines, Python reads 0.944 against 0.899 before, and the mod
+0.950 against 0.911.
+
 ### 3. Skills take bounded arguments (proposed)
 
 "Pick 32 blocks of wood into the chest back home" is one skill with three arguments:

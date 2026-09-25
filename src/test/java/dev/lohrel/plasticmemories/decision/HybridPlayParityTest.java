@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The installed cascade, run by the mod itself on real play lines, must score what the training
- * project measured in Python (0.938 for the v12 models). Needs the model
+ * project measured in Python (0.944 on 179 lines for the shipped gate v7, router v4 and skills v14;
+ * the mod reads 0.950). Needs the model
  * ({@code -Dplasticmemories.decisionModel}) and the play set ({@code -Dplasticmemories.playSet}, the
  * training project's play-eval.jsonl, kept out of this repository: it is players' own chat).
  * Skipped otherwise.
