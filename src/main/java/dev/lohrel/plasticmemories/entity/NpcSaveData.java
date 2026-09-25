@@ -18,7 +18,8 @@ import net.minecraft.nbt.Tag;
 public final class NpcSaveData {
     /**
      * Version 1: relationships, home and its dimension, inventory; later without a bump, as optional
-     * fields: appearance and owner. Bump with a migration and a new fixture.
+     * fields: appearance, owner, and the home she is assigned to (ADR 021). Bump with a migration and a
+     * new fixture.
      */
     public static final int VERSION = 1;
 
@@ -32,6 +33,8 @@ public final class NpcSaveData {
     private CompoundTag appearanceTag = new CompoundTag();
     private boolean appearanceChanged;
     private Optional<UUID> owner = Optional.empty();
+    /** The marked home she belongs to (ADR 021), apart from "home", the spot she strolls around. */
+    private Optional<UUID> homeId = Optional.empty();
 
     public static NpcSaveData load(CompoundTag tag) {
         NpcSaveData data = new NpcSaveData();
@@ -44,6 +47,7 @@ public final class NpcSaveData {
         data.appearanceTag = tag.getCompound("Appearance");
         data.appearance = NpcAppearance.load(data.appearanceTag);
         data.owner = tag.hasUUID("Owner") ? Optional.of(tag.getUUID("Owner")) : Optional.empty();
+        data.homeId = tag.hasUUID("HomeId") ? Optional.of(tag.getUUID("HomeId")) : Optional.empty();
         return data;
     }
 
@@ -63,6 +67,8 @@ public final class NpcSaveData {
         }
         tag.remove("Owner");
         owner.ifPresent(player -> tag.putUUID("Owner", player));
+        tag.remove("HomeId");
+        homeId.ifPresent(home -> tag.putUUID("HomeId", home));
         return tag;
     }
 
@@ -134,5 +140,17 @@ public final class NpcSaveData {
 
     void setOwner(UUID player) {
         owner = Optional.of(player);
+    }
+
+    public Optional<UUID> homeId() {
+        return homeId;
+    }
+
+    void setHomeId(UUID home) {
+        homeId = Optional.of(home);
+    }
+
+    void clearHomeId() {
+        homeId = Optional.empty();
     }
 }

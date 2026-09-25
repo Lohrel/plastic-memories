@@ -129,7 +129,8 @@ public final class NpcAppearanceServerPayloadHandler {
         return npc == null ? Double.MAX_VALUE : player.distanceToSqr(npc);
     }
 
-    static boolean canDress(ServerPlayer player, PlasticNpc npc) {
+    /** Operators, the host of a singleplayer or LAN world, and whoever placed her (ADR 017). */
+    public static boolean canDress(ServerPlayer player, PlasticNpc npc) {
         var server = player.getServer();
         return NpcProfileAuthorization.canDress(
                 server.getPlayerList().isOp(player.getGameProfile()),

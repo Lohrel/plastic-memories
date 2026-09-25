@@ -103,4 +103,17 @@ final class NpcSaveDataTest {
         assertFalse(data.appearanceReadOnly());
         assertTrue(data.setAppearance(NpcAppearance.DEFAULT.withSkin("dark")));
     }
+
+    @Test
+    void herHomeIsRememberedAndAnOlderSaveHasNone() throws Exception {
+        assertEquals(java.util.Optional.empty(), NpcSaveData.load(fixture()).homeId());
+
+        NpcSaveData data = new NpcSaveData();
+        java.util.UUID home = java.util.UUID.randomUUID();
+        data.setHomeId(home);
+        assertEquals(java.util.Optional.of(home), NpcSaveData.load(data.save()).homeId());
+
+        data.clearHomeId();
+        assertEquals(java.util.Optional.empty(), NpcSaveData.load(data.save()).homeId());
+    }
 }

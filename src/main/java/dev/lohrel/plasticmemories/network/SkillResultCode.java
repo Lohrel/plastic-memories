@@ -23,5 +23,9 @@ public enum SkillResultCode {
     NO_FUEL,
     NOTHING_TO_COOK,
     RELATIONSHIP_TOO_LOW,
-    NO_TARGET
+    NO_TARGET,
+    /** She has no home, and takes nothing from any chest (ADR 021). */
+    NO_HOME,
+    /** Asked by someone who does not belong to her home: its things are not theirs (ADR 021). */
+    NOT_A_MEMBER
 }

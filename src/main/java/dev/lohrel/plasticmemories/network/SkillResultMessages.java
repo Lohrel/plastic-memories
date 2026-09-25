@@ -13,7 +13,7 @@ final class SkillResultMessages {
             case SUCCESS -> success(skill);
             case NO_FOOD -> skill == SkillId.EAT
                     ? "No food: the NPC has none, and you are not holding any out."
-                    : "No food: neither the NPC nor any container nearby has any.";
+                    : "No food: neither the NPC nor her kitchen has any.";
             case NO_PATH -> "The NPC could not get there.";
             case NPC_BUSY -> "The NPC is busy.";
             case RATE_LIMITED -> "Wait before asking for another task.";
@@ -26,10 +26,10 @@ final class SkillResultMessages {
             case INVENTORY_FULL -> "Your inventory is full.";
             case PERMISSION_DENIED -> "Permission denied.";
             case INTERRUPTED -> interrupted(skill);
-            case NO_CONTAINER -> "No reachable food container was found nearby.";
-            case NO_FURNACE -> "No furnace the NPC could reach was found nearby.";
+            case NO_CONTAINER -> "No chest in the NPC's kitchen.";
+            case NO_FURNACE -> "No furnace in the NPC's kitchen.";
             case NO_FUEL -> "Nothing to burn: the furnace needs fuel.";
-            case NOTHING_TO_COOK -> "Nothing raw to cook was found nearby.";
+            case NOTHING_TO_COOK -> "Nothing raw to cook, on the NPC or in her kitchen.";
             case RELATIONSHIP_TOO_LOW -> "The NPC does not know you well enough for that.";
             case NO_TARGET -> switch (skill) {
                 case BATH -> "No shallow water nearby to bathe in.";
@@ -38,6 +38,8 @@ final class SkillResultMessages {
                 default -> "Nothing nearby to work on was found.";
             };
             case NPC_INVENTORY_FULL -> "The NPC has no room to carry anything.";
+            case NO_HOME -> "The NPC has no home: she takes nothing from chests. Mark one with a Home Deed.";
+            case NOT_A_MEMBER -> "You do not belong to the NPC's home: she takes nothing from it for you.";
         };
     }
 

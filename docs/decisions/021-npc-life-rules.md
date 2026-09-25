@@ -78,7 +78,22 @@ thread. Private dialogue stays on the client. Pathfinding never digs or builds t
    what the player holds out, else her own food, never from a chest.*
 2. Task phases on the server, and her speaking up when a running task fails.
 3. The player-like inventory and its screen; then real tools and durability.
-4. The home and area item, shared homes, chests only at home.
+4. The home and area item, shared homes, chests only at home. *Built (2026-09-25): the Home Deed
+   marks a home and its areas with two opposite corners each (HomeMarking, HomeDeedItem), at most
+   64 blocks across and 32 high, areas inside it and not overlapping; saved per world
+   (HomesSavedData, v1 fixture). The owner or an operator changes a home; members are added by
+   right-clicking a player; an NPC is housed by whoever may dress her (ADR 017). She opens chests,
+   barrels, furnaces and smokers only inside her home's area for the task (HomeContainers), checked
+   at the start and again at the container; food and cooking use the kitchen (ADR 025). With no home
+   she opens none: NO_HOME. Only for the home's owner, its members and operators (NOT_A_MEMBER);
+   both halves of a double chest inside the area; at each container, a right-click event in the
+   asking player's name, which claim and protection mods may cancel (OpenPermission). Its handlers may
+   act as well as refuse (pick the block up, place the held item, say "you may not"), so it is posted
+   for the off hand and asked once per player and block every five seconds; untested with claim mods,
+   to be seen in play. Homes never
+   overlap, at most 8 per player (operators excepted); a fresh deed clicked inside one's own home
+   marks it again, and two sneak-clicks inside it, outside any area, delete it. Game tests: no home,
+   bread outside the kitchen, a stranger asking, a furnace with no home.*
 5. Shelter and defence; the urn and revival come with it, before any fighting ships.
 
 ## Consequences

@@ -1,0 +1,113 @@
+package dev.lohrel.plasticmemories.home;
+
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import net.minecraft.core.BlockPos;
+
+/**
+ * A home marked in the world (ADR 021): its bounds, its named areas, who it belongs to. NPCs are
+ * assigned to it by their own data, not listed here. Immutable; every change returns a new home.
+ *
+ * <p>Positions come from players' clicks, validated here and by the server; never from a model.
+ */
+public record Home(UUID id, UUID owner, Set<UUID> members, String dimension, HomeBox bounds,
+                   Map<HomeArea, List<HomeBox>> areas) {
+    /** Enough for a kitchen spread over two rooms; a limit so a save cannot grow without end. */
+    public static final int MAX_BOXES_PER_AREA = 4;
+    public static final int MAX_MEMBERS = 16;
+
+    public Home {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(bounds, "bounds");
+        if (!bounds.withinLimits()) {
+            throw new IllegalArgumentException("A home is at most " + HomeBox.MAX_HORIZONTAL + " blocks across and "
+                    + HomeBox.MAX_VERTICAL + " high.");
+        }
+        members = Set.copyOf(members);
+        if (members.size() > MAX_MEMBERS) {
+            throw new IllegalArgumentException("A home has at most " + MAX_MEMBERS + " members.");
+        }
+        EnumMap<HomeArea, List<HomeBox>> copy = new EnumMap<>(HomeArea.class);
+        areas.forEach((area, boxes) -> {
+            if (!boxes.isEmpty()) {
+                copy.put(area, List.copyOf(boxes));
+            }
+        });
+        List<HomeBox> all = copy.values().stream().flatMap(List::stream).toList();
+        for (int i = 0; i < all.size(); i++) {
+            HomeBox box = all.get(i);
+            if (!bounds.contains(box)) {
+                throw new IllegalArgumentException("An area lies inside its home.");
+            }
+            for (int j = i + 1; j < all.size(); j++) {
+                if (box.overlaps(all.get(j))) {
+                    throw new IllegalArgumentException("Areas do not overlap: a chest belongs to one area.");
+                }
+            }
+        }
+        copy.values().forEach(boxes -> {
+            if (boxes.size() > MAX_BOXES_PER_AREA) {
+                throw new IllegalArgumentException("An area has at most " + MAX_BOXES_PER_AREA + " parts.");
+            }
+        });
+        areas = Map.copyOf(copy);
+    }
+
+    public static Home create(UUID id, UUID owner, String dimension, HomeBox bounds) {
+        return new Home(id, owner, Set.of(), dimension, bounds, Map.of());
+    }
+
+    public boolean contains(BlockPos pos) {
+        return bounds.contains(pos);
+    }
+
+    /** The area a block is in, if any: a chest in the home but in no area is not searched. */
+    public Optional<HomeArea> areaAt(BlockPos pos) {
+        return areas.entrySet().stream()
+                .filter(entry -> entry.getValue().stream().anyMatch(box -> box.contains(pos)))
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    public List<HomeBox> boxes(HomeArea area) {
+        return areas.getOrDefault(area, List.of());
+    }
+
+    /** The owner and its members: who may ask her to use the home, and be told what it holds. */
+    public boolean belongs(UUID player) {
+        return owner.equals(player) || members.contains(player);
+    }
+
+    public Home withArea(HomeArea area, HomeBox box) {
+        Map<HomeArea, List<HomeBox>> changed = new EnumMap<>(HomeArea.class);
+        changed.putAll(areas);
+        changed.put(area, Stream.concat(boxes(area).stream(), Stream.of(box)).toList());
+        return new Home(id, owner, members, dimension, bounds, changed);
+    }
+
+    public Home withoutArea(HomeArea area) {
+        Map<HomeArea, List<HomeBox>> changed = new EnumMap<>(HomeArea.class);
+        changed.putAll(areas);
+        changed.remove(area);
+        return new Home(id, owner, members, dimension, bounds, changed);
+    }
+
+    public Home withMember(UUID player) {
+        return new Home(id, owner, Stream.concat(members.stream(), Stream.of(player)).collect(Collectors.toSet()),
+                dimension, bounds, areas);
+    }
+
+    public Home withoutMember(UUID player) {
+        return new Home(id, owner, members.stream().filter(member -> !member.equals(player)).collect(Collectors.toSet()),
+                dimension, bounds, areas);
+    }
+}

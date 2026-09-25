@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.entity;
 
+import dev.lohrel.plasticmemories.home.Home;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.ExpressionState;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
@@ -23,11 +24,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
@@ -325,6 +326,29 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     @Nullable
     public BlockPos home() {
         return data.homeDimension().filter(dimensionName()::equals).flatMap(dimension -> data.home()).orElse(null);
+    }
+
+    /** The marked home she lives in (ADR 021), if any. */
+    public Optional<UUID> homeId() {
+        return data.homeId();
+    }
+
+    /**
+     * She lives in this home now, and strolls around it: around where she stands when housed inside it,
+     * else its middle at floor height.
+     */
+    public void moveInto(Home home) {
+        data.setHomeId(home.id());
+        BlockPos min = home.bounds().min();
+        BlockPos max = home.bounds().max();
+        setHome(home.contains(blockPosition()) ? blockPosition()
+                : new BlockPos((min.getX() + max.getX()) / 2, min.getY(), (min.getZ() + max.getZ()) / 2));
+    }
+
+    /** She no longer lives in a marked home: she opens no chest (ADR 021) and strolls where she is. */
+    public void leaveHome() {
+        data.clearHomeId();
+        setHome(blockPosition());
     }
 
     public void setHome(BlockPos home) {

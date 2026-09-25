@@ -37,6 +37,16 @@ final class SkillOutcomesTest {
         assertTrue(SkillOutcomes.answer(SkillId.PET_ANIMAL, SkillResultCode.NO_TARGET).reason().contains("animal"));
     }
 
+    /** ADR 021 and 025: she takes things only from her home, and says where she looked. */
+    @Test
+    void sheSaysSheHasNoHomeOrThatTheKitchenHadNone() {
+        assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.NO_HOME).reason().contains("home"));
+        assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.NO_FOOD).reason().contains("kitchen"));
+        assertTrue(SkillOutcomes.answer(SkillId.COOK, SkillResultCode.NO_FURNACE).reason().contains("kitchen"));
+        assertTrue(SkillOutcomes.answer(SkillId.COOK, SkillResultCode.NOTHING_TO_COOK).reason().contains("kitchen"));
+        assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.NOT_A_MEMBER).reason().contains("home"));
+    }
+
     /** The first answer for a request settles it; a later one for the same request (its end) does not. */
     @Test
     void theFirstAnswerSettlesTheWaitingRequest() {

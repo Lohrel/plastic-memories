@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.entity;
 
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.home.HomeDeedItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -30,6 +31,10 @@ public final class NpcEntities {
     public static final DeferredHolder<Item, DeferredSpawnEggItem> NPC_SPAWN_EGG = ITEMS.register("npc_spawn_egg",
             () -> new NpcSpawnEggItem(NPC, 0x6a8caf, 0xe8d3a8, new Item.Properties()));
 
+    /** Marks a home and its areas, and who lives there (ADR 021). */
+    public static final DeferredHolder<Item, HomeDeedItem> HOME_DEED = ITEMS.register("home_deed",
+            () -> new HomeDeedItem(new Item.Properties()));
+
     private NpcEntities() {
     }
 
@@ -47,6 +52,9 @@ public final class NpcEntities {
     private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
             event.accept(NPC_SPAWN_EGG.get());
+        }
+        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+            event.accept(HOME_DEED.get());
         }
     }
 }

@@ -45,7 +45,7 @@ final class VanillaContainerAccess {
         }
         BlockState state = level.getBlockState(position);
         Block block = state.getBlock();
-        if (!NearbyContainerLocator.supports(block)) {
+        if (!ContainerLocator.supports(block)) {
             return Optional.empty();
         }
         BlockEntity selectedEntity = level.getBlockEntity(position);

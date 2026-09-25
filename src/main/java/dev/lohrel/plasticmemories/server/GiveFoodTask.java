@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.home.HomeArea;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
@@ -84,9 +85,16 @@ final class GiveFoodTask implements NpcTask {
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, Purpose purpose) {
         ServerLevel originLevel = player.serverLevel();
         boolean npcHasFood = FoodTransfer.has(npc.inventory(), wanted(purpose));
+        if (!npcHasFood && HomeContainers.homeOf(originLevel, npc.entity()).isEmpty()) {
+            return TaskStartResult.failed(SkillResultCode.NO_HOME);
+        }
+        if (!npcHasFood && !HomeContainers.belongs(originLevel, npc.entity(), player)) {
+            return TaskStartResult.failed(SkillResultCode.NOT_A_MEMBER);
+        }
+        // Food is looked for in her kitchen only (ADR 025).
         List<BlockPos> targets = npcHasFood
                 ? List.of()
-                : NearbyContainerLocator.find(originLevel, npc.entity());
+                : HomeContainers.containers(originLevel, npc.entity(), HomeArea.KITCHEN, player);
         GiveFoodStartPlanner.Result start = GiveFoodStartPlanner.resolve(npcHasFood, targets.size());
         if (start == GiveFoodStartPlanner.Result.NO_CONTAINER) {
             return TaskStartResult.failed(SkillResultCode.NO_CONTAINER);
@@ -94,7 +102,7 @@ final class GiveFoodTask implements NpcTask {
         // Looked for now, so the first answer can say there is none (ADR 014, 022), rather than her
         // setting off and finding out at the chest.
         if (!npcHasFood && targets.stream()
-                .flatMap(position -> VanillaContainerAccess.resolveAccessible(originLevel, position, player).stream())
+                .flatMap(position -> HomeContainers.open(originLevel, npc.entity(), position, player, HomeArea.KITCHEN).stream())
                 .noneMatch(store -> FoodTransfer.has(store, wanted(purpose)))) {
             return TaskStartResult.failed(SkillResultCode.NO_FOOD);
         }
@@ -194,7 +202,7 @@ final class GiveFoodTask implements NpcTask {
         BlockPos target = currentTarget();
         ServerLevel level = originLevel;
         if (level.getChunkSource().getChunkNow(target.getX() >> 4, target.getZ() >> 4) == null
-                || !NearbyContainerLocator.supports(level.getBlockState(target).getBlock())) {
+                || !ContainerLocator.supports(level.getBlockState(target).getBlock())) {
             skipCurrentContainer(false);
             return;
         }
@@ -207,7 +215,7 @@ final class GiveFoodTask implements NpcTask {
                 navigator.stop();
                 return;
             }
-            var resolved = VanillaContainerAccess.resolveAccessible(level, target, player);
+            var resolved = HomeContainers.open(level, npc.entity(), target, player, HomeArea.KITCHEN);
             if (resolved.isEmpty()) {
                 skipCurrentContainer(false);
                 return;
@@ -246,7 +254,7 @@ final class GiveFoodTask implements NpcTask {
 
         // Look the container up again: it may have been broken, locked or emptied during the wait.
         closeContainer();
-        var liveContainer = VanillaContainerAccess.resolveAccessible(originLevel, target, player);
+        var liveContainer = HomeContainers.open(originLevel, npc.entity(), target, player, HomeArea.KITCHEN);
         if (liveContainer.isEmpty()) {
             containerProgress.inspected(false);
             finishIfContainersExhausted();

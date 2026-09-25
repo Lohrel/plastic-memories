@@ -1,0 +1,207 @@
+package dev.lohrel.plasticmemories.home;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+
+/**
+ * What a click with the home deed does (ADR 021): the rules, apart from the item that carries the
+ * state. Two corners make a box; the first box makes the home, the rest mark its areas. Only the
+ * home's owner, or an operator, changes it. Homes never overlap, so no one can mark a home over
+ * someone else's house to reach its chests.
+ */
+public final class HomeMarking {
+    /** Enough for a house, a farm and a hut elsewhere; a limit so a world cannot fill with them. */
+    public static final int MAX_HOMES_PER_OWNER = 8;
+    /** How long a first sneak-click asking to delete a home waits for the second: ten seconds. */
+    public static final long CONFIRM_TICKS = 200;
+
+    private HomeMarking() {
+    }
+
+    /** What the next two corners mark. */
+    public enum Target {
+        HOME(null),
+        KITCHEN(HomeArea.KITCHEN),
+        STORAGE(HomeArea.STORAGE),
+        BEDROOM(HomeArea.BEDROOM),
+        BATHROOM(HomeArea.BATHROOM);
+
+        private final HomeArea area;
+
+        Target(HomeArea area) {
+            this.area = area;
+        }
+
+        public Optional<HomeArea> area() {
+            return Optional.ofNullable(area);
+        }
+
+        public String label() {
+            String name = name().toLowerCase(Locale.ROOT);
+            return this == HOME ? "the home" : "the " + name;
+        }
+
+        Target next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
+    }
+
+    /**
+     * What the deed remembers: its home, what it marks, a first corner waiting for its opposite, and
+     * until when (game time) a second sneak-click inside the home deletes it; 0 when none was asked.
+     */
+    public record State(Optional<UUID> homeId, Target target, Optional<BlockPos> corner, Optional<String> cornerDimension,
+                        long confirmUntil) {
+        public static final State EMPTY = new State(Optional.empty(), Target.HOME, Optional.empty(), Optional.empty(), 0L);
+
+        public State(Optional<UUID> homeId, Target target, Optional<BlockPos> corner, Optional<String> cornerDimension) {
+            this(homeId, target, corner, cornerDimension, 0L);
+        }
+
+        /** The same, with no delete waiting: any other action cancels one. */
+        public State settled() {
+            return new State(homeId, target, corner, cornerDimension);
+        }
+
+        State withCorner(BlockPos pos, String dimension) {
+            return new State(homeId, target, Optional.of(pos.immutable()), Optional.of(dimension));
+        }
+
+        State withoutCorner() {
+            return new State(homeId, target, Optional.empty(), Optional.empty());
+        }
+
+        State boundTo(UUID home) {
+            return new State(Optional.of(home), Target.HOME, Optional.empty(), Optional.empty());
+        }
+    }
+
+    /**
+     * The deed's next state, the home as changed or made if it was, the home deleted if one was, and
+     * what to tell the player.
+     */
+    public record Result(State state, Optional<Home> changed, Optional<UUID> deleted, String message) {
+        Result(State state, Optional<Home> changed, String message) {
+            this(state, changed, Optional.empty(), message);
+        }
+    }
+
+    public static boolean canManage(Home home, UUID player, boolean operator) {
+        return operator || home.owner().equals(player);
+    }
+
+    /**
+     * @param bound the home the deed is for, as saved now, if it has one
+     * @param homes every home in the world, to keep them apart and count the player's
+     * @param newId the id a home made by this click gets
+     */
+    public static Result click(State state, BlockPos pos, String dimension, UUID player, boolean operator,
+                               Optional<Home> bound, List<Home> homes, UUID newId) {
+        if (bound.isEmpty() && state.corner().isEmpty() && state.target() == Target.HOME) {
+            // A fresh or lost deed clicked inside a home of one's own marks that home again.
+            Optional<Home> inside = homes.stream()
+                    .filter(home -> home.dimension().equals(dimension) && home.contains(pos))
+                    .filter(home -> canManage(home, player, operator))
+                    .findFirst();
+            if (inside.isPresent()) {
+                return new Result(state.boundTo(inside.get().id()), Optional.empty(), "This deed now marks your home.");
+            }
+        }
+        if (state.corner().isEmpty() || !state.cornerDimension().equals(Optional.of(dimension))) {
+            return new Result(state.withCorner(pos, dimension), Optional.empty(),
+                    "First corner of " + state.target().label() + " marked. Now the opposite corner.");
+        }
+        State next = state.withoutCorner();
+        HomeBox box = HomeBox.of(state.corner().get(), pos);
+        try {
+            if (state.target() == Target.HOME) {
+                return markHome(next, box, dimension, player, operator, bound, homes, newId);
+            }
+            if (bound.isEmpty()) {
+                return new Result(next, Optional.empty(), "Mark the home first: its areas go inside it.");
+            }
+            Home home = bound.get();
+            if (!canManage(home, player, operator)) {
+                return new Result(next, Optional.empty(), "Only the home's owner can change it.");
+            }
+            if (!home.dimension().equals(dimension)) {
+                return new Result(next, Optional.empty(), "This home is in another dimension.");
+            }
+            HomeArea area = state.target().area().orElseThrow();
+            Home changed = home.withArea(area, box);
+            return new Result(next, Optional.of(changed), capitalized(state.target().label()) + " marked ("
+                    + changed.boxes(area).size() + " of " + Home.MAX_BOXES_PER_AREA + " parts).");
+        } catch (IllegalArgumentException refused) {
+            return new Result(next, Optional.empty(), refused.getMessage());
+        }
+    }
+
+    private static Result markHome(State next, HomeBox box, String dimension, UUID player, boolean operator,
+                                   Optional<Home> bound, List<Home> homes, UUID newId) {
+        UUID id = bound.map(Home::id).orElse(newId);
+        boolean overlaps = homes.stream()
+                .anyMatch(other -> !other.id().equals(id) && other.dimension().equals(dimension) && other.bounds().overlaps(box));
+        if (overlaps) {
+            return new Result(next, Optional.empty(), "That overlaps another home.");
+        }
+        if (bound.isEmpty()) {
+            long owned = homes.stream().filter(home -> home.owner().equals(player)).count();
+            if (owned >= MAX_HOMES_PER_OWNER && !operator) {
+                return new Result(next, Optional.empty(), "You have " + MAX_HOMES_PER_OWNER + " homes already.");
+            }
+            Home made = Home.create(newId, player, dimension, box);
+            return new Result(next.boundTo(newId), Optional.of(made),
+                    "Home marked. Sneak and right-click the air to mark its kitchen next.");
+        }
+        Home home = bound.get();
+        if (!canManage(home, player, operator)) {
+            return new Result(next, Optional.empty(), "Only the home's owner can change it.");
+        }
+        if (!home.dimension().equals(dimension)) {
+            return new Result(next, Optional.empty(), "This home is in another dimension.");
+        }
+        return new Result(next, Optional.of(new Home(home.id(), home.owner(), home.members(), dimension, box, home.areas())),
+                "Home moved to the new corners.");
+    }
+
+    public static Result cycle(State state) {
+        State next = new State(state.homeId(), state.target().next(), Optional.empty(), Optional.empty());
+        return new Result(next, Optional.empty(), "Marking " + next.target().label() + ".");
+    }
+
+    /**
+     * A sneak-click inside the home: clears the area the block lies in, marked wrong to be marked
+     * again. Outside every area, the first asks and the second deletes the home.
+     */
+    public static Result clearAt(State state, BlockPos pos, String dimension, UUID player, boolean operator, Home home,
+                                 long now) {
+        State unchanged = state.withoutCorner();
+        if (!canManage(home, player, operator)) {
+            return new Result(unchanged, Optional.empty(), "Only the home's owner can change it.");
+        }
+        if (!home.dimension().equals(dimension)) {
+            return new Result(unchanged, Optional.empty(), "This home is in another dimension.");
+        }
+        Optional<HomeArea> area = home.areaAt(pos);
+        if (area.isPresent()) {
+            return new Result(unchanged, Optional.of(home.withoutArea(area.get())),
+                    capitalized("the " + area.get().name().toLowerCase(Locale.ROOT)) + " cleared.");
+        }
+        if (!home.contains(pos)) {
+            return new Result(unchanged, Optional.empty(), "That block is not in this home.");
+        }
+        if (state.confirmUntil() > 0 && now <= state.confirmUntil()) {
+            return new Result(State.EMPTY, Optional.empty(), Optional.of(home.id()),
+                    "Home deleted. Whoever lived there has no home now.");
+        }
+        return new Result(new State(state.homeId(), state.target(), Optional.empty(), Optional.empty(), now + CONFIRM_TICKS),
+                Optional.empty(), "Sneak and right-click again within ten seconds to delete this home.");
+    }
+
+    private static String capitalized(String text) {
+        return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+    }
+}

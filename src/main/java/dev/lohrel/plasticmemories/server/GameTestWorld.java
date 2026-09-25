@@ -1,5 +1,12 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.entity.PlasticNpc;
+import dev.lohrel.plasticmemories.home.Home;
+import dev.lohrel.plasticmemories.home.HomeArea;
+import dev.lohrel.plasticmemories.home.HomeBox;
+import dev.lohrel.plasticmemories.home.HomesSavedData;
+import java.util.UUID;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Block;
@@ -17,6 +24,19 @@ final class GameTestWorld {
     static final int SEARCH_RANGE = 16;
 
     private GameTestWorld() {
+    }
+
+    /**
+     * Gives her a home over the test's floor, with areas where the test says, as the deed would (ADR
+     * 021). Corners are relative to the test; the home is saved like any other, under its own id.
+     */
+    static Home home(GameTestHelper helper, PlasticNpc npc, Player owner, HomeArea area, BlockPos from, BlockPos to) {
+        Home home = Home.create(UUID.randomUUID(), owner.getUUID(), helper.getLevel().dimension().location().toString(),
+                        HomeBox.of(helper.absolutePos(new BlockPos(0, 0, 0)), helper.absolutePos(new BlockPos(SIZE - 1, 10, SIZE - 1))))
+                .withArea(area, HomeBox.of(helper.absolutePos(from), helper.absolutePos(to)));
+        HomesSavedData.get(helper.getLevel()).put(home);
+        npc.moveInto(home);
+        return home;
     }
 
     static void floor(GameTestHelper helper) {

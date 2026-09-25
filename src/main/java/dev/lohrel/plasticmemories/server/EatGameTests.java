@@ -7,6 +7,9 @@ import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.entity.NpcEntities;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
+import dev.lohrel.plasticmemories.home.Home;
+import dev.lohrel.plasticmemories.home.HomeArea;
+import dev.lohrel.plasticmemories.home.HomesSavedData;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -79,6 +82,7 @@ public final class EatGameTests {
         helper.setBlock(NPC.east(3), Blocks.CHEST);
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
         ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, NPC.east(2), NPC.east(4));
         helper.runAfterDelay(LANDING_TICKS, () -> {
             for (GiveFoodTask.Purpose purpose : GiveFoodTask.Purpose.values()) {
                 TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, purpose);
@@ -97,10 +101,103 @@ public final class EatGameTests {
         ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
         ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, chest.west(), chest.east());
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L,
                     GiveFoodTask.Purpose.DELIVER);
             helper.assertTrue(start.started(), "did not set off: " + start.failure());
+            helper.succeed();
+        });
+    }
+
+    /** With no home she opens no chest at all (ADR 021), and says so rather than taking the bread. */
+    @GameTest(template = "empty")
+    public static void withNoHomeSheTakesNothingFromChests(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(start.failure() == SkillResultCode.NO_HOME,
+                    "expected NO_HOME, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** Food is looked for in the kitchen only (ADR 025): bread in her storage is not taken. */
+    @GameTest(template = "empty")
+    public static void breadOutsideTheKitchenIsNotTaken(GameTestHelper helper) {
+        floor(helper);
+        BlockPos kitchenChest = NPC.east(3);
+        BlockPos storageChest = NPC.west(3);
+        helper.setBlock(kitchenChest, Blocks.CHEST);
+        helper.setBlock(storageChest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(storageChest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, kitchenChest.west(), kitchenChest.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(start.failure() == SkillResultCode.NO_FOOD,
+                    "expected NO_FOOD, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** Her home's things are for its people: a stranger asking her for food gets none of the kitchen's. */
+    @GameTest(template = "empty")
+    public static void aStrangerGetsNothingFromHerKitchen(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer owner = playerBeside(helper);
+        GameTestWorld.home(helper, npc, owner, HomeArea.KITCHEN, chest.west(), chest.east());
+        ServerPlayer stranger = playerBeside(helper);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(stranger, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(start.failure() == SkillResultCode.NOT_A_MEMBER,
+                    "expected NOT_A_MEMBER, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** A deleted home is no home: her id for it points nowhere, and she opens nothing (fails closed). */
+    @GameTest(template = "empty")
+    public static void aDeletedHomeIsNoHome(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        Home home = GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, chest.west(), chest.east());
+        HomesSavedData.get(helper.getLevel()).remove(home.id());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(start.failure() == SkillResultCode.NO_HOME,
+                    "expected NO_HOME, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** She cooks only at a furnace in her kitchen: with no home there is none she may use. */
+    @GameTest(template = "empty")
+    public static void withNoHomeSheDoesNotCookAtAStrangersFurnace(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(NPC.east(3), Blocks.FURNACE);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        npc.inventory().setItem(0, new ItemStack(Items.BEEF, 2));
+        npc.inventory().setItem(1, new ItemStack(Items.COAL, 2));
+        ServerPlayer player = playerBeside(helper);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = CookTask.start(player, new PlasticNpcHandle(npc), 1L);
+            helper.assertTrue(start.failure() == SkillResultCode.NO_HOME,
+                    "expected NO_HOME, got " + (start.started() ? "STARTED" : start.failure()));
             helper.succeed();
         });
     }

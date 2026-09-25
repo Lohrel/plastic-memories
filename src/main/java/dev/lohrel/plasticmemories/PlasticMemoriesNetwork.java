@@ -38,7 +38,8 @@ public final class PlasticMemoriesNetwork {
     // 11: drawn parts (ADR 018): part upload and fetch, two result codes, longer part names.
     // 12: expressions (ADR 019): a synced face on the NPC and the expression request.
     // 13: nineteen skills appended (recognised, not built yet): skill ids are sent by ordinal.
-    private static final String PROTOCOL_VERSION = "14";
+    // 15: NO_HOME and NOT_A_MEMBER result codes (ADR 021): she opens chests only in her home, for its people.
+    private static final String PROTOCOL_VERSION = "15";
 
     private PlasticMemoriesNetwork() {
     }

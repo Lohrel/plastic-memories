@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.home.HomeArea;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
@@ -91,7 +92,14 @@ final class CookTask implements NpcTask {
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
         ServerLevel level = player.serverLevel();
-        List<BlockPos> furnaces = NearbyContainerLocator.findFurnaces(level, npc.entity());
+        if (HomeContainers.homeOf(level, npc.entity()).isEmpty()) {
+            return TaskStartResult.failed(SkillResultCode.NO_HOME);
+        }
+        if (!HomeContainers.belongs(level, npc.entity(), player)) {
+            return TaskStartResult.failed(SkillResultCode.NOT_A_MEMBER);
+        }
+        // She cooks in her kitchen, from what she carries or what the kitchen holds (ADR 021, 025).
+        List<BlockPos> furnaces = HomeContainers.furnaces(level, npc.entity(), HomeArea.KITCHEN, player);
         if (furnaces.isEmpty()) {
             return TaskStartResult.failed(SkillResultCode.NO_FURNACE);
         }
@@ -102,7 +110,7 @@ final class CookTask implements NpcTask {
         boolean carriesIngredients = carriesRaw && carriesFuel;
         List<BlockPos> containers = carriesIngredients
                 ? List.of()
-                : NearbyContainerLocator.find(level, npc.entity());
+                : HomeContainers.containers(level, npc.entity(), HomeArea.KITCHEN, player);
         if (!carriesIngredients && containers.isEmpty()) {
             // Holding raw food with nothing to burn is a fuel problem, not a food one.
             return TaskStartResult.failed(carriesRaw ? SkillResultCode.NO_FUEL : SkillResultCode.NOTHING_TO_COOK);
@@ -110,7 +118,7 @@ final class CookTask implements NpcTask {
         // Looked for now, so the first answer can say what is missing (ADR 014) rather than the task
         // finding out at the furnace, seconds after she said she was cooking.
         List<Container> stores = containers.stream()
-                .flatMap(position -> VanillaContainerAccess.resolveAccessible(level, position, player).stream())
+                .flatMap(position -> HomeContainers.open(level, npc.entity(), position, player, HomeArea.KITCHEN).stream())
                 .toList();
         if (!carriesRaw && stores.stream().noneMatch(store -> FoodTransfer.has(store, raw))) {
             return TaskStartResult.failed(SkillResultCode.NOTHING_TO_COOK);
@@ -175,7 +183,7 @@ final class CookTask implements NpcTask {
                 navigator.stop();
                 return;
             }
-            if (VanillaContainerAccess.resolveAccessible(originLevel, target, player).isEmpty()) {
+            if (HomeContainers.open(originLevel, npc.entity(), target, player, HomeArea.KITCHEN).isEmpty()) {
                 skipContainer(gameTime);
                 return;
             }
@@ -206,7 +214,7 @@ final class CookTask implements NpcTask {
             return;
         }
         closeContainer();
-        var container = VanillaContainerAccess.resolveAccessible(originLevel, target, player);
+        var container = HomeContainers.open(originLevel, npc.entity(), target, player, HomeArea.KITCHEN);
         if (container.isEmpty()) {
             gathering.inspected(false);
             return;
@@ -395,7 +403,11 @@ final class CookTask implements NpcTask {
         return state.hasProperty(AbstractFurnaceBlock.LIT) && state.getValue(AbstractFurnaceBlock.LIT);
     }
 
+    /** The furnace there, if it is still one she may use: in her kitchen (ADR 021), checked each time. */
     private AbstractFurnaceBlockEntity furnaceAt(BlockPos position) {
+        if (!HomeContainers.mayUseFurnace(originLevel, npc.entity(), position, player, HomeArea.KITCHEN)) {
+            return null;
+        }
         return VanillaContainerAccess.resolveFurnace(originLevel, position, player).orElse(null);
     }
 
