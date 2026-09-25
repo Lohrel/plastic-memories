@@ -69,7 +69,7 @@ final class HybridDecisionEngineTest {
     void aRequestOffersTheRoutersGroup() {
         List<SkillId> offered = offeredFor(answers(Map.of("WORK", 0.9)), answers(Map.of("FOOD", 0.9)), FRIEND);
 
-        assertEquals(List.of(SkillId.COOK, SkillId.GIVE_FOOD, SkillId.SHARE_MEAL, SkillId.EAT), offered);
+        assertEquals(List.of(SkillId.COOK, SkillId.GIVE_FOOD, SkillId.EAT), offered);
     }
 
     @Test

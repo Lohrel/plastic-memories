@@ -16,9 +16,9 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Server-side GIVE_FOOD skill: bring the requesting player some food they can eat now. Also
- * SHARE_MEAL, which fetches the same way but ends with the NPC sitting down by the player and
- * eating one plain meal of their own.
+ * Server-side GIVE_FOOD skill: bring the requesting player some food they can eat now. Also EAT when
+ * neither of them has food at hand (EatTask): she fetches a meal the same way, then sits down by the
+ * player and eats it.
  *
  * <p>If the NPC already carries food it walks straight to the player. Otherwise it visits nearby
  * containers one by one (MOVING -> EXAMINING), takes food from the first one that has some
@@ -36,7 +36,7 @@ final class GiveFoodTask implements NpcTask {
     enum Purpose {
         /** Hand the player food. */
         DELIVER,
-        /** Sit with the player and eat. */
+        /** Fetch a meal, then sit with the player and eat it. */
         SHARE
     }
 
@@ -117,7 +117,7 @@ final class GiveFoodTask implements NpcTask {
     }
 
     private SkillId skill() {
-        return purpose == Purpose.SHARE ? SkillId.SHARE_MEAL : SkillId.GIVE_FOOD;
+        return purpose == Purpose.SHARE ? SkillId.EAT : SkillId.GIVE_FOOD;
     }
 
     /** Eating together is company: asked for something else, she puts the food down. */

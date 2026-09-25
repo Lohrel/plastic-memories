@@ -191,9 +191,9 @@ final class WeightedDecisionEngineTest {
     void multiWordTriggersWork() {
         DecisionResult result = new WeightedDecisionEngine().decide(new DecisionRequest(
                 state(40, NpcMood.CONTENT, 80, Optional.empty(), NpcDisposition.NEUTRAL),
-                "How are you today?", List.of(SkillId.SHOW_MOOD, SkillId.COOK))).join();
+                "Would you eat with me tonight?", List.of(SkillId.EAT, SkillId.COOK))).join();
 
-        assertEquals(SkillId.SHOW_MOOD, result.intent().choice());
+        assertEquals(SkillId.EAT, result.intent().choice());
     }
 
     @Test

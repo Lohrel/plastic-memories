@@ -11,14 +11,15 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Server-side EAT skill: she eats something herself. What the player holds out comes first ("here,
- * eat this"), then what she carries; she does not go looking for food. Nothing is used up until she
- * has eaten it, and then only if it is still where it came from: the player may have put it away.
+ * Server-side EAT skill (ADR 023): she eats, alone or with the player, sat down beside them. What the
+ * player holds out comes first ("here, eat this"), then what she carries; with neither, she fetches a
+ * meal from a chest first (GiveFoodTask). Nothing is used up until she has eaten it, and then only if
+ * it is still where it came from: the player may have put it away.
  */
 final class EatTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 30;
-    private static final int MEAL_TICKS = 20 * 4;
-    /** Handed over at arm's length. */
+    private static final int MEAL_TICKS = 20 * 8;
+    /** At arm's length: to take what is held out, or to eat beside the player. */
     private static final double HANDING_DISTANCE_SQUARED = 2.5 * 2.5;
     private static final double MOVEMENT_SPEED = 0.65;
 
@@ -29,6 +30,7 @@ final class EatTask implements NpcTask {
     private final long deadline;
     private final NpcNavigator navigator;
     private final NpcMeal meal;
+    private final NpcSeat seat;
     /** The player held food out when asking, so she goes to them for it. */
     private final boolean offered;
     /** Whether what she is eating is from the player's hand, rather than her own. */
@@ -43,13 +45,15 @@ final class EatTask implements NpcTask {
         this.deadline = originLevel.getGameTime() + MAX_DURATION_TICKS;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
         this.meal = new NpcMeal(npc, originLevel);
+        this.seat = new NpcSeat(npc.entity());
         this.offered = offered;
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
         boolean offered = FoodTransfer.MEAL.test(player.getMainHandItem());
         if (!offered && !FoodTransfer.has(npc.inventory(), FoodTransfer.MEAL)) {
-            return TaskStartResult.failed(SkillResultCode.NO_FOOD);
+            // Nothing at hand: a meal from a chest, eaten with the player.
+            return GiveFoodTask.start(player, npc, requestId, GiveFoodTask.Purpose.SHARE);
         }
         return TaskStartResult.started(new EatTask(player, npc, requestId, offered));
     }
@@ -76,7 +80,8 @@ final class EatTask implements NpcTask {
             finish(SkillResultCode.NO_PATH);
             return true;
         }
-        if (offered && npc.entity().distanceToSqr(player) > HANDING_DISTANCE_SQUARED) {
+        // Beside the player: to take what they hold out, or to eat with them.
+        if (npc.entity().distanceToSqr(player) > HANDING_DISTANCE_SQUARED) {
             navigator.walkTo(player, gameTime);
             if (navigator.cannotReach() || navigator.stuck(gameTime)) {
                 finish(SkillResultCode.NO_PATH);
@@ -92,6 +97,7 @@ final class EatTask implements NpcTask {
             finish(SkillResultCode.NO_FOOD);
             return true;
         }
+        seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
         meal.begin(food, gameTime, MEAL_TICKS);
         return false;
     }
@@ -152,6 +158,7 @@ final class EatTask implements NpcTask {
     public void abortQuietly() {
         if (!finished) {
             meal.end();
+            seat.stand();
             navigator.stop();
             finished = true;
         }
@@ -159,6 +166,7 @@ final class EatTask implements NpcTask {
 
     private void finish(SkillResultCode result) {
         meal.end();
+        seat.stand();
         navigator.stop();
         finished = true;
         PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, SkillId.EAT, result));

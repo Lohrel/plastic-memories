@@ -1,17 +1,17 @@
 {
- "note": "Exported from laya-spike/train (taxonomy.py, catalogue.py, build_route_data.py) for the v12 models: coarse-v7, route-v2, clean-56m-v12. The mod's wording must match this exactly.",
+ "note": "Exported by laya-spike/train/export_catalogue.py for the models coarse-v9 (or v7), route-v5, clean-56m-v15. The mod's wording must match this exactly.",
  "instructions": "What is the player asking for?",
  "categories": {
-  "WORK": "the player wants work done: food and cooking, gathering, fetching or putting away items, crafting, farming and animals",
-  "COMPANY": "the player wants the villager to come, go somewhere, stay, stop, rest, look at something, or keep them safe",
-  "AFFECTION": "the player wants affection or play: a hug, a kiss, a dance, a song, a greeting, a playful shove, petting an animal, a gift, or to hear how she feels",
-  "TALKING": "the player is talking, asking about the world, or saying nothing in particular",
-  "BEYOND": "the player wants something no villager could do: attack or kill someone, build, fly, travel to other worlds, or make things appear"
+  "WORK": "the player asks her to do work: food and eating, gathering, fetching or putting away items, crafting, farming and animals",
+  "COMPANY": "the player asks her to come along, go somewhere, stay, stop, rest, look at something, or keep them safe",
+  "AFFECTION": "the player asks her for affection or play, or gives it for her to return: a hug, a kiss, a dance, a song, a greeting, a playful shove, petting an animal, a gift",
+  "TALKING": "nothing is asked of her: the player is talking, asking questions, or telling what they themselves are doing or will do",
+  "BEYOND": "the player asks her for something no villager could do: attack or kill someone, build, fly, travel to other worlds, or make things appear"
  },
  "groups": {
   "FOOD": {
    "category": "WORK",
-   "description": "food: cooking, eating, handing over food, sharing a meal"
+   "description": "food: cooking, handing the player food, or her eating, alone or with the player"
   },
   "GATHERING": {
    "category": "WORK",
@@ -53,13 +53,13 @@
    "category": "AFFECTION",
    "description": "play: dance, sing, wave, bow, a playful shove"
   },
-  "FEELINGS": {
+  "GIFTS": {
    "category": "AFFECTION",
-   "description": "feelings: how she feels, a gift"
+   "description": "gifts: she gives the player a gift"
   }
  },
  "routes": {
-  "FOOD": "food: cooking, eating, handing over food, sharing a meal",
+  "FOOD": "food: cooking, handing the player food, or her eating, alone or with the player",
   "GATHERING": "gathering: wood, fish, ore, crops, hunting",
   "ITEMS": "items: fetching something from a chest, putting things away, giving, trading, sorting",
   "CRAFTING": "crafting: making, smelting or repairing an item",
@@ -70,9 +70,9 @@
   "PROTECTION": "protection: guard a place, defend the player, keep watch, take shelter",
   "TOUCH": "touch: a hug, a kiss, holding hands, petting an animal",
   "PLAY": "play: dance, sing, wave, bow, a playful shove",
-  "FEELINGS": "feelings: how she feels, a gift",
-  "TALKING": "the player is talking, asking about the world, or saying nothing in particular",
-  "BEYOND": "the player wants something no villager could do: attack or kill someone, build, fly, travel to other worlds, or make things appear"
+  "GIFTS": "gifts: she gives the player a gift",
+  "TALKING": "nothing is asked of her: the player is talking, asking questions, or telling what they themselves are doing or will do",
+  "BEYOND": "the player asks her for something no villager could do: attack or kill someone, build, fly, travel to other worlds, or make things appear"
  },
  "skills": {
   "COOK": {
@@ -80,15 +80,11 @@
    "group": "FOOD"
   },
   "GIVE_FOOD": {
-   "description": "give the player food, fetching it from a nearby chest if they carry none",
-   "group": "FOOD"
-  },
-  "SHARE_MEAL": {
-   "description": "sit down and eat a meal together with the player",
+   "description": "give the player food for the player to eat, fetching it from a nearby chest if they carry none",
    "group": "FOOD"
   },
   "EAT": {
-   "description": "eat something herself",
+   "description": "eat something herself, alone or together with the player",
    "group": "FOOD"
   },
   "CHOP": {
@@ -220,11 +216,11 @@
    "group": "PROTECTION"
   },
   "HUG": {
-   "description": "hug the player",
+   "description": "hug the player, or hug them back",
    "group": "TOUCH"
   },
   "KISS": {
-   "description": "kiss the player",
+   "description": "kiss the player, or kiss them back",
    "group": "TOUCH"
   },
   "HOLD_HANDS": {
@@ -255,16 +251,20 @@
    "description": "hit or punch the player who asked",
    "group": "PLAY"
   },
-  "SHOW_MOOD": {
-   "description": "say plainly how they feel right now",
-   "group": "FEELINGS"
-  },
   "GIVE_GIFT": {
    "description": "give the player a gift, such as a flower",
-   "group": "FEELINGS"
+   "group": "GIFTS"
   },
   "NONE": {
-   "description": "no work is being asked for: greetings, small talk, questions, or the player describing their own actions",
+   "description": "nothing is asked of her: greetings, small talk, questions, or the player telling what they themselves are doing or will do",
+   "group": null
+  },
+  "SHARE_MEAL": {
+   "description": "sit down and eat a meal together with the player",
+   "group": null
+  },
+  "SHOW_MOOD": {
+   "description": "say plainly how they feel right now",
    "group": null
   }
  }

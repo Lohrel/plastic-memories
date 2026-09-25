@@ -22,7 +22,7 @@ These are multi-stage tasks: walk somewhere, do something for a while, come back
 | Skill | Criteria text (what the decision engine sees) | Trigger words | Effort | Needs | Status |
 | --- | --- | --- | --- | --- | --- |
 | `COOK` | cook raw food at a furnace and bring the cooked meal to the player | cook, roast, grill, prepare a meal | 0.7 | raw food, fuel and a furnace in reach | **implemented** |
-| `GIVE_FOOD` | give the player food, fetching it from a nearby chest if they carry none | bring food, something to eat, hand me food | 0.4 | food in reach or a nearby container | **implemented** |
+| `GIVE_FOOD` | give the player food for the player to eat, fetching it from a nearby chest if they carry none | bring food, something to eat, hand me food | 0.4 | food in reach or a nearby container | **implemented** |
 | `CHOP` | cut down trees, gather wood or logs | wood, log, timber, chop, axe, firewood | 0.6 | a tree within 128 blocks of her whose logs the player could break: the one the player looks at (trunk or crown) first, else the nearest she can walk to (block by block within 16 blocks, beyond that trees standing in the open, at most 32 blocks up or down); fells it whole and brings the wood back | **implemented** |
 | `HARVEST` | farm: harvest crops, wheat, or replant a field | harvest, crop, wheat, farm, field | 0.6 | a hoe, a farm nearby | planned |
 | `FISH` | catch fish at a river or lake | fish, fishing, river, lake, rod | 0.5 | open water nearby | **implemented** |
@@ -58,15 +58,13 @@ Two extra gates apply here:
 | Skill | Criteria text | Trigger words | Effort | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
 | `WAVE` | wave or greet the player | wave, hello, hi, greet | 0.0 | none | **implemented** |
-| `HUG` | hug the player | hug, embrace, hold me | 0.1 | relationship above neutral; steps right up to the player and holds for 5 s | **implemented** |
-| `KISS` | kiss the player | kiss | 0.2 | high relationship, or married; steps right up to the player and holds for 5 s | **implemented** |
+| `HUG` | hug the player, or hug them back | hug, embrace, hold me | 0.1 | relationship above neutral; steps right up to the player and holds for 5 s | **implemented** |
+| `KISS` | kiss the player, or kiss them back | kiss | 0.2 | high relationship, or married; steps right up to the player and holds for 5 s | **implemented** |
 | `DANCE` | dance, celebrate | dance, celebrate, party | 0.2 | none | **implemented** |
 | `PUNCH_PLAYER` | hit or punch the player who asked | punch, hit me, fight me, spar | 0.3 | only the requesting player; a playful shove, knockback only, no real damage; off when the server disables it | **implemented** |
 | `SIT` | sit down, take a seat | sit, seat, rest here | 0.1 | none | **implemented** |
-| `SHOW_MOOD` | say plainly how they feel right now | how are you, mood, feeling | 0.0 | none | **implemented** |
 | `PET_ANIMAL` | pet or stroke an animal, a dog, a cat | pet the, pet my, stroke the | 0.1 | an animal within 16 blocks: the one the player looks at, else their own pet, else the nearest; 6 s, hearts, the animal holds still | **implemented** |
-| `SHARE_MEAL` | sit down and eat a meal together with the player | eat together, eat with me, share a meal | 0.2 | plain food (no effects) carried or in a nearby container the player may open; sits by the player and eats one item over 8 s; the item is only used up if the meal is finished | **implemented** |
-| `EAT` | eat something herself | (model only) | 0.1 | plain food held out in the player's main hand (walks over to take it), else her own; eats one over 4 s, only used up if the meal is finished (and not at all from a creative player's hand); never searches containers | **implemented** |
+| `EAT` | eat something herself, alone or together with the player | eat together, eat with me, share a meal | 0.1 | plain food held out in the player's main hand (walks over to take it), else her own, else a meal fetched from a nearby container the player may open; sits down beside the player and eats one over 8 s; only used up if the meal is finished (and not at all from a creative player's hand) | **implemented** |
 
 `PUNCH_PLAYER` is the one with teeth, so it is deliberately narrow: it can only ever target the player who asked for it, it applies knockback rather than damage, and it obeys the server's own combat rules. It cannot be pointed at anyone else.
 
@@ -84,6 +82,10 @@ someone left behind, and so do `STOP` and `WAIT`, so whatever is started from af
 far (`SkillReach`). How far a task then takes her is the task's own: `CHOP` goes up to 128 blocks for a
 tree, planning its paths that far only while it runs (`FarWalking`).
 
+## Retired
+
+`SHOW_MOOD` and `SHARE_MEAL` were taken out on 2026-09-25 (ADR 023): "how are you?" is conversation, which the reply answers, and sharing a meal is `EAT`. They keep their place in `SkillId`, whose order results are sent by, and are never offered or run.
+
 ## Not skills
 
 Deliberately absent, because the model must never produce them:
@@ -97,4 +99,4 @@ Deliberately absent, because the model must never produce them:
 
 `CHOP` and `HARVEST` first: they exercise the same shape as `COOK` (go somewhere, work, come back) and give the decision engine real requests to classify. `FOLLOW` and `WAIT` next, as they are cheap and used constantly. The social group after that, as one batch, since they share an implementation.
 
-`STOP`, `BATH`, `LOOK_THERE`, `SHOW_ME`, `WATCH_SKY`, `PET_ANIMAL`, `SHARE_MEAL` and `EAT` have seed phrasings from v9 of the skill model on, but no real play lines yet, so expect them to be recognised less reliably than the older skills until playtests add some. `/plasticmemories do <skill>` runs any skill directly for testing.
+`STOP`, `BATH`, `LOOK_THERE`, `SHOW_ME`, `WATCH_SKY`, `PET_ANIMAL` and `EAT` have seed phrasings from v9 of the skill model on, but no real play lines yet, so expect them to be recognised less reliably than the older skills until playtests add some. `/plasticmemories do <skill>` runs any skill directly for testing.

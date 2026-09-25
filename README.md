@@ -13,9 +13,9 @@ Built for NeoForge 1.21.1, on top of MCA Reborn's villagers.
 
 | | |
 | --- | --- |
-| **Work** | cook raw food at a furnace, fetch food from a chest, chop a tree, fish, share a meal with you |
+| **Work** | cook raw food at a furnace, fetch food from a chest, chop a tree, fish, eat (with you, what you hold out or her own) |
 | **Company** | follow you at your pace, wait where you point, stop, come and look at you, look at what you point at, show you the way around the village, sit down, watch the sky with you, take a bath |
-| **Affection and play** | wave, hug, kiss, dance, a playful shove, pet an animal, tell you how they feel |
+| **Affection and play** | wave, hug, kiss, dance, a playful shove, pet an animal |
 
 Everything happens in the world with real items, real paths and real permissions. A chest you
 couldn't open, they can't either. With no fuel, no water nearby or nothing raw to cook, the task

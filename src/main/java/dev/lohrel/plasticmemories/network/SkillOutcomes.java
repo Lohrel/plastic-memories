@@ -22,7 +22,7 @@ public final class SkillOutcomes {
     private static String reason(SkillId skill, SkillResultCode result) {
         return switch (result) {
             case NO_FOOD -> skill == SkillId.EAT
-                    ? "you have nothing to eat, and the player is not holding out any food"
+                    ? "there is nothing to eat: the player is not holding any out, you have none, and no chest nearby has any"
                     : "there is no food, neither on you nor in any chest nearby";
             case NO_PATH -> "you cannot find a way to get there";
             case NPC_BUSY -> "you are already in the middle of something";
@@ -30,7 +30,9 @@ public final class SkillOutcomes {
             case OUT_OF_RANGE -> "the player is too far away from you";
             case INVENTORY_FULL -> "the player has no room left to carry anything";
             case INTERRUPTED -> "something interrupted you";
-            case NO_CONTAINER -> "there is no chest with food anywhere nearby";
+            case NO_CONTAINER -> skill == SkillId.EAT
+                    ? "there is nothing to eat: the player is not holding any out, you have none, and there is no chest nearby"
+                    : "there is no chest with food anywhere nearby";
             case NPC_INVENTORY_FULL -> "your hands are too full to carry anything more";
             case NO_FURNACE -> "there is no furnace you can reach nearby";
             case NO_FUEL -> "there is nothing to burn, on you or in any chest nearby";

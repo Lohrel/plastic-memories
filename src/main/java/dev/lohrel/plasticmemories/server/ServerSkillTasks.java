@@ -127,7 +127,6 @@ public final class ServerSkillTasks {
         return switch (skill) {
             case COOK -> CookTask.start(player, npc, requestId);
             case GIVE_FOOD -> GiveFoodTask.start(player, npc, requestId, GiveFoodTask.Purpose.DELIVER);
-            case SHARE_MEAL -> GiveFoodTask.start(player, npc, requestId, GiveFoodTask.Purpose.SHARE);
             case EAT -> EatTask.start(player, npc, requestId);
             case LOOK_THERE -> TaskStartResult.started(LookTask.start(player, npc, requestId));
             case PET_ANIMAL -> PetTask.start(player, npc, requestId);
@@ -139,7 +138,7 @@ public final class ServerSkillTasks {
             case BATH -> BathTask.start(player, npc, requestId);
             case FOLLOW -> TaskStartResult.started(FollowTask.start(player, npc, requestId));
             case WAIT -> TaskStartResult.started(WaitTask.start(player, npc, requestId));
-            case WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD, FACE_PLAYER, WATCH_SKY ->
+            case WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, FACE_PLAYER, WATCH_SKY ->
                     SocialTask.start(player, npc, skill, requestId);
             default -> TaskStartResult.failed(SkillResultCode.UNSUPPORTED_SKILL);
         };

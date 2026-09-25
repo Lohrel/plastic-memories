@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 final class CatalogueContractTest {
     private static JsonObject catalogue() throws Exception {
         try (var reader = new InputStreamReader(
-                CatalogueContractTest.class.getResourceAsStream("/decision/catalogue_v12.json"), StandardCharsets.UTF_8)) {
+                CatalogueContractTest.class.getResourceAsStream("/decision/catalogue_v15.json"), StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
         }
     }

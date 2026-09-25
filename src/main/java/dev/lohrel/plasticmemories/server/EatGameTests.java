@@ -57,6 +57,7 @@ public final class EatGameTests {
                         "she did not eat her apple"));
     }
 
+    /** Nothing held out, nothing on her, no chest about: she has nowhere to get a meal, and says so. */
     @GameTest(template = "empty")
     public static void saysSoWhenThereIsNothingToEat(GameTestHelper helper) {
         floor(helper);
@@ -64,7 +65,8 @@ public final class EatGameTests {
         ServerPlayer player = playerBeside(helper);
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = EatTask.start(player, new PlasticNpcHandle(npc), 1L);
-            helper.assertTrue(start.failure() == SkillResultCode.NO_FOOD, "expected NO_FOOD, got " + start.failure());
+            helper.assertTrue(start.failure() == SkillResultCode.NO_CONTAINER,
+                    "expected NO_CONTAINER, got " + (start.started() ? "STARTED" : start.failure()));
             helper.succeed();
         });
     }
@@ -105,11 +107,44 @@ public final class EatGameTests {
         });
     }
 
+    /** She eats with the player (ADR 023): her own food, she walks over, sits by them, and gets up after. */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT_TICKS)
+    public static void sheEatsBesideThePlayer(GameTestHelper helper) {
+        floor(helper);
+        eat(helper, playerAt(helper, NPC.east(5)), (npc, player) -> npc.inventory().setItem(0, new ItemStack(Items.APPLE, 2)),
+                (npc, player) -> {
+                    helper.assertTrue(npc.inventory().getItem(0).getCount() == 1, "she did not eat her apple");
+                    helper.assertTrue(npc.entity().distanceToSqr(player) < 3.0 * 3.0, "she ate away from the player");
+                    helper.assertTrue(!npc.entity().isPassenger(), "she is still sitting");
+                });
+    }
+
+    /** Nothing held out and nothing on her: she fetches a meal from the chest first. */
+    @GameTest(template = "empty")
+    public static void withNothingAtHandSheFetchesAMeal(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.west(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = EatTask.start(player, new PlasticNpcHandle(npc), 1L);
+            helper.assertTrue(start.started() && start.task() instanceof GiveFoodTask,
+                    "she did not set off for the chest: " + (start.started() ? start.task() : start.failure()));
+            helper.succeed();
+        });
+    }
+
     /** Sets the scene, asks her to eat, runs the task to its end, then checks. */
     private static void eat(GameTestHelper helper, BiConsumer<PlasticNpcHandle, ServerPlayer> setUp,
                             BiConsumer<PlasticNpcHandle, ServerPlayer> check) {
+        eat(helper, playerBeside(helper), setUp, check);
+    }
+
+    private static void eat(GameTestHelper helper, ServerPlayer player, BiConsumer<PlasticNpcHandle, ServerPlayer> setUp,
+                            BiConsumer<PlasticNpcHandle, ServerPlayer> check) {
         PlasticNpcHandle npc = new PlasticNpcHandle(helper.spawn(NpcEntities.NPC.get(), NPC));
-        ServerPlayer player = playerBeside(helper);
         setUp.accept(npc, player);
         // Registered now: the test's timeline cannot take a new tick callback while it runs one.
         NpcTask[] task = new NpcTask[1];
@@ -130,9 +165,13 @@ public final class EatGameTests {
 
     /** A fake player of its own (tests run side by side), two blocks from her. */
     private static ServerPlayer playerBeside(GameTestHelper helper) {
+        return playerAt(helper, NPC.east(2));
+    }
+
+    private static ServerPlayer playerAt(GameTestHelper helper, BlockPos position) {
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(),
                 new GameProfile(UUID.randomUUID(), "eat-test"));
-        Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.east(2)));
+        Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(position));
         player.moveTo(at.x, at.y, at.z);
         return player;
     }

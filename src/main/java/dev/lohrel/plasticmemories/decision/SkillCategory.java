@@ -16,14 +16,17 @@ import java.util.Map;
  * (CatalogueContractTest checks it against the training catalogue).
  */
 public enum SkillCategory {
-    WORK("the player wants work done: food and cooking, gathering, fetching or putting "
-            + "away items, crafting, farming and animals"),
-    COMPANY("the player wants the villager to come, go somewhere, stay, stop, rest, look at "
+    // Each says who acts (ADR 023): a request is something asked of her; what the player tells of
+    // their own doings asks nothing, and is TALKING.
+    WORK("the player asks her to do work: food and eating, gathering, fetching or putting away "
+            + "items, crafting, farming and animals"),
+    COMPANY("the player asks her to come along, go somewhere, stay, stop, rest, look at "
             + "something, or keep them safe"),
-    AFFECTION("the player wants affection or play: a hug, a kiss, a dance, a song, a greeting, "
-            + "a playful shove, petting an animal, a gift, or to hear how she feels"),
-    TALKING("the player is talking, asking about the world, or saying nothing in particular"),
-    BEYOND("the player wants something no villager could do: attack or kill someone, build, "
+    AFFECTION("the player asks her for affection or play, or gives it for her to return: a hug, a "
+            + "kiss, a dance, a song, a greeting, a playful shove, petting an animal, a gift"),
+    TALKING("nothing is asked of her: the player is talking, asking questions, or telling what they "
+            + "themselves are doing or will do"),
+    BEYOND("the player asks her for something no villager could do: attack or kill someone, build, "
             + "fly, travel to other worlds, or make things appear");
 
     private final String description;

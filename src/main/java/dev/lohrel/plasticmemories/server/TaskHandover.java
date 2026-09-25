@@ -47,8 +47,8 @@ final class TaskHandover {
             case STOP -> running == Running.NOTHING ? Action.START : Action.CANCEL_FIRST;
             // A glance never takes an NPC away from anything, including its own work.
             case FACE_PLAYER, LOOK_THERE -> running == Running.NOTHING && available ? Action.START : Action.GLANCE;
-            // Said in passing ("how are you?", a wave): she turns to answer, and carries on.
-            case SHOW_MOOD, WAVE -> running == Running.NOTHING && available ? Action.START : Action.GLANCE;
+            // A wave in passing: she turns to wave back, and carries on.
+            case WAVE -> running == Running.NOTHING && available ? Action.START : Action.GLANCE;
             // Waiting takes the NPC for as long as the player likes, so it needs one that is free.
             case WAIT -> !available ? Action.REFUSE : switch (running) {
                 case NOTHING -> Action.START;

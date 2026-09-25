@@ -199,8 +199,9 @@ in chat. Requests made in conversation are only reported with `/plasticmemories 
 - `do show_me library`, `do show_me onde fica o ferreiro`, `do show_me your house`: she walks to the
   lectern, the smithing block or her own bed, stops to wait when you fall 10 blocks behind, and
   swings an arm at the place on arrival.
-- `do share_meal` with bread in a nearby chest: she fetches one, sits by you and eats it (crumbs,
-  chewing, a burp). A golden apple is never eaten. Asking for anything mid-meal leaves the bread with her.
+- `do eat` with bread in a nearby chest and nothing held out or carried: she fetches one, sits by you
+  and eats it (crumbs, chewing, a burp). Holding bread out, she takes one from your hand instead. A
+  golden apple is never eaten. Asking for anything mid-meal leaves the bread with her.
 
 ## Multiplayer warning and protocol
 

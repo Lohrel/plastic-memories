@@ -82,7 +82,6 @@ final class SocialTask implements NpcTask {
             case WAVE -> new Gesture(6.0 * 6.0, 30, ParticleTypes.HAPPY_VILLAGER, 5, false, false, true, false);
             case DANCE -> new Gesture(5.0 * 5.0, 70, ParticleTypes.NOTE, 4, false, false, true, false);
             case SIT -> new Gesture(6.0 * 6.0, 20 * 30, null, 0, false, true, false, false);
-            case SHOW_MOOD -> new Gesture(8.0 * 8.0, 20, null, 0, false, false, false, false);
             // Sat beside the player, a minute of looking up together.
             case WATCH_SKY -> new Gesture(2.5 * 2.5, 20 * 60, null, 0, false, true, false, true);
             default -> null;

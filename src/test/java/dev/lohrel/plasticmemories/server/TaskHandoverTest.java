@@ -47,16 +47,15 @@ final class TaskHandoverTest {
     }
 
     /**
-     * "How are you?" or a wave, asked while she works or walks with you, is said in passing: she
-     * turns to answer and carries on, rather than dropping the axe for it.
+     * A wave, asked while she works or walks with you, is in passing: she turns to wave back and
+     * carries on, rather than dropping the axe for it.
      */
     @Test
-    void whatIsSaidInPassingTakesHerFromNothing() {
+    void aWaveInPassingTakesHerFromNothing() {
         for (Running running : new Running[] {Running.WORK, Running.COMPANY}) {
-            assertEquals(Action.GLANCE, TaskHandover.of(SkillId.SHOW_MOOD, running, true));
             assertEquals(Action.GLANCE, TaskHandover.of(SkillId.WAVE, running, true));
         }
-        assertEquals(Action.START, TaskHandover.of(SkillId.SHOW_MOOD, Running.NOTHING, true));
+        assertEquals(Action.START, TaskHandover.of(SkillId.WAVE, Running.NOTHING, true));
     }
 
     @Test

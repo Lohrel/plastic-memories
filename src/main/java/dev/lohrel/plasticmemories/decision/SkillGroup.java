@@ -12,8 +12,8 @@ import java.util.List;
  * five skills, so with "nothing" beside them the skill model never chooses among more than six.
  */
 public enum SkillGroup {
-    FOOD(SkillCategory.WORK, "food: cooking, eating, handing over food, sharing a meal",
-            List.of(SkillId.COOK, SkillId.GIVE_FOOD, SkillId.SHARE_MEAL, SkillId.EAT)),
+    FOOD(SkillCategory.WORK, "food: cooking, handing the player food, or her eating, alone or with the player",
+            List.of(SkillId.COOK, SkillId.GIVE_FOOD, SkillId.EAT)),
     GATHERING(SkillCategory.WORK, "gathering: wood, fish, ore, crops, hunting",
             List.of(SkillId.CHOP, SkillId.FISH, SkillId.PROSPECT, SkillId.HARVEST, SkillId.HUNT)),
     ITEMS(SkillCategory.WORK, "items: fetching something from a chest, putting things away, giving, trading, "
@@ -35,8 +35,8 @@ public enum SkillGroup {
             List.of(SkillId.HUG, SkillId.KISS, SkillId.HOLD_HANDS, SkillId.PET_ANIMAL)),
     PLAY(SkillCategory.AFFECTION, "play: dance, sing, wave, bow, a playful shove",
             List.of(SkillId.DANCE, SkillId.SING, SkillId.WAVE, SkillId.BOW, SkillId.PUNCH_PLAYER)),
-    FEELINGS(SkillCategory.AFFECTION, "feelings: how she feels, a gift",
-            List.of(SkillId.SHOW_MOOD, SkillId.GIVE_GIFT));
+    GIFTS(SkillCategory.AFFECTION, "gifts: she gives the player a gift",
+            List.of(SkillId.GIVE_GIFT));
 
     private final SkillCategory category;
     private final String description;

@@ -14,7 +14,7 @@ final class SkillCategoryTest {
     void everySkillBelongsToExactlyOneKind() {
         for (SkillId skill : SkillId.values()) {
             long kinds = List.of(SkillCategory.values()).stream().filter(kind -> kind.holds(skill)).count();
-            assertEquals(1, kinds, skill + " belongs to " + kinds + " kinds");
+            assertEquals(SkillId.retired().contains(skill) ? 0 : 1, kinds, skill + " belongs to " + kinds + " kinds");
         }
         assertTrue(SkillCategory.TALKING.holds(SkillId.NONE));
     }
@@ -42,5 +42,13 @@ final class SkillCategoryTest {
     @Test
     void beyondHoldsNoSkill() {
         assertEquals(List.of(), SkillCategory.BEYOND.narrow(List.of(SkillId.values())));
+    }
+
+    /** A retired skill is never one the server runs. */
+    @Test
+    void retiredSkillsAreNeverRun() {
+        for (SkillId skill : SkillId.retired()) {
+            assertTrue(!SkillId.implemented().contains(skill), skill + " is retired but still implemented");
+        }
     }
 }

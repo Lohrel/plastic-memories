@@ -12,7 +12,7 @@ final class SkillResultMessages {
             case STARTED -> started(skill);
             case SUCCESS -> success(skill);
             case NO_FOOD -> skill == SkillId.EAT
-                    ? "No food: the NPC has none, and you are not holding any out."
+                    ? "No food: you are not holding any out, the NPC has none, and no container nearby has any."
                     : "No food: neither the NPC nor any container nearby has any.";
             case NO_PATH -> "The NPC could not get there.";
             case NPC_BUSY -> "The NPC is busy.";
@@ -26,7 +26,9 @@ final class SkillResultMessages {
             case INVENTORY_FULL -> "Your inventory is full.";
             case PERMISSION_DENIED -> "Permission denied.";
             case INTERRUPTED -> interrupted(skill);
-            case NO_CONTAINER -> "No reachable food container was found nearby.";
+            case NO_CONTAINER -> skill == SkillId.EAT
+                    ? "No food: you are not holding any out, the NPC has none, and there is no container nearby."
+                    : "No reachable food container was found nearby.";
             case NO_FURNACE -> "No furnace the NPC could reach was found nearby.";
             case NO_FUEL -> "Nothing to burn: the furnace needs fuel.";
             case NOTHING_TO_COOK -> "Nothing raw to cook was found nearby.";
@@ -52,9 +54,8 @@ final class SkillResultMessages {
             case WATCH_SKY -> "The NPC comes to sit with you.";
             case PET_ANIMAL -> "The NPC goes over to the animal.";
             case SHOW_ME -> "The NPC leads the way.";
-            case SHARE_MEAL -> "The NPC goes to get something to eat.";
-            case EAT -> "The NPC has a bite to eat.";
-            case HUG, KISS, WAVE, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD, FACE_PLAYER -> "The NPC turns to you.";
+            case EAT -> "The NPC comes to eat with you.";
+            case HUG, KISS, WAVE, PUNCH_PLAYER, DANCE, SIT, FACE_PLAYER -> "The NPC turns to you.";
             case CHOP -> "The NPC goes to cut wood.";
             case FISH -> "The NPC goes to fish.";
             default -> "The NPC has started.";
@@ -74,7 +75,7 @@ final class SkillResultMessages {
             case WATCH_SKY -> "The NPC gets up again.";
             case PET_ANIMAL -> "The NPC gives the animal a last pat.";
             case SHOW_ME -> "Here it is.";
-            case SHARE_MEAL, EAT -> "The NPC finishes eating.";
+            case EAT -> "The NPC finishes eating.";
             case FACE_PLAYER -> "The NPC is paying attention.";
             case WAVE -> "The NPC waves at you.";
             case HUG -> "The NPC hugs you.";
@@ -82,7 +83,6 @@ final class SkillResultMessages {
             case PUNCH_PLAYER -> "The NPC gives you a playful shove.";
             case DANCE -> "The NPC dances.";
             case SIT -> "The NPC settles down beside you.";
-            case SHOW_MOOD -> "The NPC tells you how they feel.";
             default -> "Done.";
         };
     }

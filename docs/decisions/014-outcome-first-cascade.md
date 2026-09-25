@@ -113,7 +113,8 @@ three models of about 45 MB each and one shared tokenizer.
 **Updated (2026-09-25).** Retrained on 20 or more lines per skill written in the player's own style
 (the training project's RESULTS.md has every measurement). Shipped: gate v7 (unchanged), router v4,
 skills v14. On the play set, now 179 lines, Python reads 0.944 against 0.899 before, and the mod
-0.950 against 0.911.
+0.950 against 0.911. ADR 023 then rewords the options to say who acts, retires SHOW_MOOD and folds
+SHARE_MEAL into EAT.
 
 ### 3. Skills take bounded arguments (proposed)
 

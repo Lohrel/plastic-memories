@@ -6,7 +6,8 @@ import java.util.Set;
 /**
  * Every skill an NPC can be asked for, as listed in docs/SKILLS.md. Only the ones in
  * {@link #implemented()} can actually run; the rest exist so a request for them is recognised and
- * answered with "not yet" instead of being mistaken for something else.
+ * answered with "not yet" instead of being mistaken for something else, except the {@link #retired()}
+ * ones, which are never offered at all.
  *
  * <p>Skill results are sent by ordinal, so constants may be appended but never reordered or
  * removed without a protocol bump: an older client would read a different skill entirely.
@@ -19,8 +20,8 @@ import java.util.Set;
 public enum SkillId {
     // The wording matters: it is what the model reads as the "nothing was asked for" option, and
     // narration is named because players write half their turns as narration.
-    NONE(Set.of(), 0.0, -100, "no work is being asked for: greetings, small talk, questions, "
-            + "or the player describing their own actions"),
+    NONE(Set.of(), 0.0, -100, "nothing is asked of her: greetings, small talk, questions, or the player "
+            + "telling what they themselves are doing or will do"),
 
     // Work: multi-stage tasks with pathing, tools and inventory.
     // Cooking and fetching are different jobs: one stands at a furnace, the other opens a chest.
@@ -56,14 +57,15 @@ public enum SkillId {
 
     // Social: an animation, a sound and a line. The relationship gates are enforced, not implied.
     WAVE(Set.of("wave at me", "say hello", "greet me"), 0.0, -80, "wave or greet the player"),
-    HUG(Set.of("hug me", "give me a hug", "hold me"), 0.1, 20, "hug the player"),
-    KISS(Set.of("kiss me", "give me a kiss"), 0.2, 70, "kiss the player"),
+    HUG(Set.of("hug me", "give me a hug", "hold me"), 0.1, 20, "hug the player, or hug them back"),
+    KISS(Set.of("kiss me", "give me a kiss"), 0.2, 70, "kiss the player, or kiss them back"),
     DANCE(Set.of("dance for me", "do a dance", "let's celebrate"), 0.2, 0, "dance, celebrate"),
     PUNCH_PLAYER(Set.of("punch me", "hit me", "fight me", "spar with me"), 0.3, -20,
             "hit or punch the player who asked"),
     SIT(Set.of("sit down", "take a seat", "have a seat"), 0.1, -100, "sit down, take a seat"),
-    SHOW_MOOD(Set.of("how are you", "how do you feel", "what's your mood", "are you alright"),
-            0.0, -80, "say plainly how they feel right now"),
+    // Retired (ADR 023): "how are you?" is conversation, which the reply answers. Kept for its place:
+    // results are sent by ordinal.
+    SHOW_MOOD(Set.of(), 0.0, -80, "say plainly how they feel right now"),
 
     // Items.
     GIVE_ITEM(Set.of("give me that", "hand it over", "pass me", "share some"), 0.3, 0,
@@ -74,7 +76,7 @@ public enum SkillId {
     GIVE_FOOD(Set.of("bring food", "bring me food", "give me food", "something to eat",
             "get me food", "i need food", "hand me food", "share your food", "fetch me food",
             "anything to eat"), 0.4, -100,
-            "give the player food, fetching it from a nearby chest if they carry none"),
+            "give the player food for the player to eat, fetching it from a nearby chest if they carry none"),
     // Stopping is not waiting somewhere: it ends whatever the NPC was doing, right where they are.
     STOP(Set.of("stop it", "stop that", "stop following", "cut it out", "never mind",
             "forget it", "that's enough"), 0.0, -100, "stop whatever you are doing right now"),
@@ -90,15 +92,16 @@ public enum SkillId {
             "pet or stroke an animal, a dog, a cat"),
     SHOW_ME(Set.of("show me the way", "take me to", "lead me to", "show me where", "show me around",
             "lead the way"), 0.3, -100, "show the player the way somewhere, lead them to a place"),
-    SHARE_MEAL(Set.of("eat together", "eat with me", "share a meal", "have lunch with me",
-            "have dinner with me", "join me for dinner"), 0.2, -20,
-            "sit down and eat a meal together with the player"),
+    // Retired (ADR 023): sharing a meal is her eating, with the player (EAT). Kept for its place.
+    SHARE_MEAL(Set.of(), 0.2, -20, "sit down and eat a meal together with the player"),
 
     // Added with the catalogue (ADR 014), appended because results are sent by ordinal. Those not built
     // yet are offered to the model with their group, so a request for one is read for what it is and
     // answered in character as not yet possible, never mistaken for another skill. No triggers: only
-    // the model picks them. EAT has been built since.
-    EAT(Set.of(), 0.1, -100, "eat something herself"),
+    // the model picks them. EAT has been built since, and took SHARE_MEAL's triggers when that was
+    // folded into it (ADR 023).
+    EAT(Set.of("eat together", "eat with me", "share a meal", "have lunch with me", "have dinner with me",
+            "join me for dinner"), 0.1, -100, "eat something herself, alone or together with the player"),
     FETCH_ITEM(Set.of(), 0.3, 0, "bring the player a particular item from a chest or storage"),
     STORE_ITEM(Set.of(), 0.3, 0, "put items away in a chest"),
     SORT_CHEST(Set.of(), 0.4, 0, "sort or tidy up a chest"),
@@ -161,11 +164,16 @@ public enum SkillId {
         return description;
     }
 
+    /** Skills taken out of the catalogue (ADR 023): kept for their place in the order, never offered or run. */
+    public static Set<SkillId> retired() {
+        return Set.of(SHOW_MOOD, SHARE_MEAL);
+    }
+
     /** The skills the server can actually run today. */
     public static List<SkillId> implemented() {
         return List.of(COOK, GIVE_FOOD, CHOP, FISH, FOLLOW, WAIT, STOP, FACE_PLAYER,
-                WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, SHOW_MOOD, BATH,
-                LOOK_THERE, WATCH_SKY, PET_ANIMAL, SHOW_ME, SHARE_MEAL, EAT);
+                WAVE, HUG, KISS, PUNCH_PLAYER, DANCE, SIT, BATH,
+                LOOK_THERE, WATCH_SKY, PET_ANIMAL, SHOW_ME, EAT);
     }
 
     /**
@@ -187,6 +195,6 @@ public enum SkillId {
     /** Skills that happen between two people rather than out in the world. */
     public boolean social() {
         return this == WAVE || this == HUG || this == KISS || this == PUNCH_PLAYER
-                || this == DANCE || this == SIT || this == SHOW_MOOD;
+                || this == DANCE || this == SIT;
     }
 }
