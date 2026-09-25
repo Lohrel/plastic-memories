@@ -1,0 +1,58 @@
+package dev.lohrel.plasticmemories.npc;
+
+import dev.lohrel.plasticmemories.home.HomeArea;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * What she knows of her home, in words for the dialogue model (ADR 025): told as fact, so "is there
+ * anything to eat?" is answered truthfully and she can offer to fetch it. Items are named by the
+ * client's own game; one it does not know is left out, never named by the server.
+ */
+public final class HomeFacts {
+    private HomeFacts() {
+    }
+
+    /** @param name the item's name in the player's language, if this game knows the item */
+    /**
+     * What she carries and whose home it is come first: a list too long for the prompt is cut at a
+     * sentence (PromptBuilder), and what is cut is then the end of the areas, never these.
+     *
+     * @param name the item's name in the player's language, if this game knows the item
+     */
+    public static String describe(HomeContents contents, Function<String, Optional<String>> name) {
+        if (contents.access() == HomeContents.Access.UNKNOWN) {
+            return "";
+        }
+        String carried = "You carry " + list(contents.carried(), name).orElse("nothing") + ".";
+        return switch (contents.access()) {
+            case NO_HOME -> carried + " You have no home of your own, so no chests to take things from.";
+            case STRANGER -> carried + " The player does not live in your home: what it holds is not theirs.";
+            default -> (carried + " " + areas(contents, name)).strip();
+        };
+    }
+
+    private static String areas(HomeContents contents, Function<String, Optional<String>> name) {
+        StringBuilder facts = new StringBuilder();
+        for (HomeArea area : HomeArea.values()) {
+            List<HomeContents.Stack> stacks = contents.areas().get(area);
+            if (stacks == null) {
+                continue;
+            }
+            String where = area.name().toLowerCase(Locale.ROOT);
+            facts.append(list(stacks, name).map(items -> "In your " + where + ": " + items + ". ")
+                    .orElse("Your " + where + " holds nothing. "));
+        }
+        return facts.toString();
+    }
+
+    private static Optional<String> list(List<HomeContents.Stack> stacks, Function<String, Optional<String>> name) {
+        String items = stacks.stream()
+                .flatMap(stack -> name.apply(stack.itemId()).map(named -> stack.count() + " " + named).stream())
+                .collect(Collectors.joining(", "));
+        return items.isEmpty() ? Optional.empty() : Optional.of(items);
+    }
+}

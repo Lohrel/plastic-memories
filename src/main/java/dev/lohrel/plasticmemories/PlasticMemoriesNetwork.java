@@ -39,7 +39,8 @@ public final class PlasticMemoriesNetwork {
     // 12: expressions (ADR 019): a synced face on the NPC and the expression request.
     // 13: nineteen skills appended (recognised, not built yet): skill ids are sent by ordinal.
     // 15: NO_HOME and NOT_A_MEMBER result codes (ADR 021): she opens chests only in her home, for its people.
-    private static final String PROTOCOL_VERSION = "15";
+    // 16: the NPC state carries what she carries and her home holds (ADR 025), not whether she could cook.
+    private static final String PROTOCOL_VERSION = "16";
 
     private PlasticMemoriesNetwork() {
     }

@@ -71,6 +71,32 @@ final class PromptBuilderTest {
         assertTrue(system.contains("never write the player's lines"), system);
     }
 
+    /** ADR 025: what her home holds is told as fact, apart from the decision's direction. */
+    @Test
+    void whatSheKnowsOfHerHomeIsToldAsFact() {
+        ProviderRequest request = builder.build(settings, "John", ConversationMemory.empty(), "Is there food?",
+                "The player is making conversation, not asking you to do anything.",
+                NpcProfile.create("", "", "", ""), ImportedPromptContext.empty(), PromptPersona.DEFAULT, true,
+                "In your kitchen: 12 Apple.");
+
+        String system = request.messages().get(0).content();
+        assertTrue(system.contains("In your kitchen: 12 Apple."), system);
+        assertTrue(system.indexOf("In your kitchen") < system.indexOf("Reply with one short turn"), system);
+    }
+
+    /** Facts past their budget are cut at a sentence, not dropped: the first ones are the essentials. */
+    @Test
+    void longFactsAreCutAtASentenceNotDropped() {
+        String facts = "You carry 2 Bread. " + "In your storage: " + "64 Oak Planks, ".repeat(200) + "64 Stone.";
+        ProviderRequest request = builder.build(settings, "John", ConversationMemory.empty(), "Hi",
+                "The player is making conversation, not asking you to do anything.",
+                NpcProfile.create("", "", "", ""), ImportedPromptContext.empty(), PromptPersona.DEFAULT, true, facts);
+
+        String system = request.messages().get(0).content();
+        assertTrue(system.contains("You carry 2 Bread."), system);
+        assertFalse(system.contains("64 Stone."), "the part past the budget is cut");
+    }
+
     @Test
     void appendsRememberedHistoryThenThePlayerMessageInOrder() {
         ConversationMemory memory = ConversationMemory.empty()

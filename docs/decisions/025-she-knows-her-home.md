@@ -68,6 +68,23 @@ may open it, the count is capped, and everything is checked again just before ea
 021). She walks there, takes the items, brings them and hands them over; the result ("brought 8 of
 12", "no apples in the storage") is told in her reply, as every task's since ADR 014.
 
+## As built
+
+- *Step 1 (2026-09-25):* what she knows. `HomeKnowledge` (server) counts her pack and the containers
+  of each marked area she may open for the player asking (members only; no claim-mod event, nothing
+  moved); `HomeContents` travels in the NPC state (ids and counts, 15 kinds a list, read strictly by
+  the client, which drops anything that is not an item id); `HomeFacts` words it with the client's own
+  item names, in a "what you know, as fact" section of her prompt, apart from the direction (whose
+  512-character budget a list must never overflow). `AmountAsked` (the count by rule, eight
+  languages) and `ItemAsked` (the item among what is there, by its names in the game's language and
+  English, until v15's item question) are built and tested, not wired yet: they come with FETCH_ITEM.
+  From the independent review: her pack and whose home it is come first, and a list past the
+  prompt's budget is cut at a sentence, not dropped; item names are one line of at most 64
+  characters (a server's resource pack can rename items), read on the client's own thread; counts
+  are capped, not dropped; Chinese and Japanese numerals count only before a counter (一緒に is
+  "together"). Known limits of reading by rule, until the model does it: "at 5 o'clock" reads 5,
+  "15 minutes" 15, "10k" 10; "cooked beef" finds raw beef where the cooked one is called Steak.
+
 ## Consequences
 
 - Needs ADR 021 step 4 (the home and area item) first.

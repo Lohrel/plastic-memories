@@ -21,6 +21,8 @@ public final class PromptBuilder {
     private static final int MAX_NPC_NAME_LENGTH = 128;
     private static final int MAX_PLAYER_MESSAGE_LENGTH = 512;
     private static final int MAX_DIRECTION_LENGTH = 512;
+    /** Four areas and her pack, fifteen kinds each, named: room enough, and a bound on the prompt. */
+    private static final int MAX_FACTS_LENGTH = 2_048;
 
     /** Same, with SillyTavern's default player name ("User") and no persona description. */
     public ProviderRequest build(
@@ -62,7 +64,26 @@ public final class PromptBuilder {
             ImportedPromptContext importedContext,
             PromptPersona persona,
             boolean spoken) {
+        return build(settings, npcName, memory, playerMessage, direction, profile, importedContext, persona, spoken, "");
+    }
+
+    /**
+     * @param facts what she knows of her home (ADR 025), told as fact apart from the direction: the
+     *              direction has its own budget, and a list of items must never push a decision out
+     */
+    public ProviderRequest build(
+            ProviderSettings settings,
+            String npcName,
+            ConversationMemory memory,
+            String playerMessage,
+            String direction,
+            NpcProfile profile,
+            ImportedPromptContext importedContext,
+            PromptPersona persona,
+            boolean spoken,
+            String facts) {
         Objects.requireNonNull(persona, "persona");
+        Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(direction, "direction");
         Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(npcName, "npcName");
@@ -83,6 +104,10 @@ public final class PromptBuilder {
         importedContext.card().ifPresent(card -> appendCard(system, card));
         appendLore(system, lore, LorebookPlacement.AFTER_CHARACTER);
         appendPersona(system, persona);
+        String known = withinBudget(facts, MAX_FACTS_LENGTH);
+        if (!known.isBlank()) {
+            system.append("\nWhat you know, as fact: ").append(known).append("\n");
+        }
         appendResponseRules(system, direction);
 
         // Imported text is written for SillyTavern, full of {{user}}/{{char}}; our own text has no macros.
@@ -209,6 +234,15 @@ public final class PromptBuilder {
     /** Remembered replies are kept as she wrote them, gestures included, on one line each. */
     static String formatRememberedReply(String dialogue) {
         return dialogue.lines().map(String::strip).reduce((left, right) -> left + " " + right).orElse("...");
+    }
+
+    /** The text whole if it fits; else cut after its last sentence that does, never mid-sentence. */
+    static String withinBudget(String text, int maximumLength) {
+        if (text.length() <= maximumLength) {
+            return text;
+        }
+        int end = text.lastIndexOf(". ", maximumLength - 1);
+        return end < 0 ? "" : text.substring(0, end + 1);
     }
 
     private static boolean isBounded(String value, int maximumLength) {

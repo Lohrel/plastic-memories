@@ -55,6 +55,7 @@ import dev.lohrel.plasticmemories.npc.NpcDisposition;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import dev.lohrel.plasticmemories.npc.NpcNames;
+import dev.lohrel.plasticmemories.npc.HomeFacts;
 import dev.lohrel.plasticmemories.npc.NpcSnapshot;
 import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.persona.PersonaStore;
@@ -261,28 +262,34 @@ public final class ConversationOrchestrator {
                 // not. The wait is a tick or two; she is already walking while she finds the words.
                 .thenCompose(turn -> requestSkillFor(turn, convTarget.npcId(), message)
                         .thenApply(server -> new DecidedTurn(turn.context(), turn.decision(), server)))
-                .thenCompose(turn -> {
-                    if (turn.decision().compliance().choice() == Compliance.IGNORE) {
-                        // Being ignored costs nothing: no request is made at all (ADR 011).
-                        return CompletableFuture.completedFuture(new Turn(turn, null));
-                    }
-                    var providerRequest = promptBuilder.build(
-                            settings.orElseThrow(),
-                            convTarget.name(),
-                            memory,
-                            message,
-                            sinceLastTurn(convTarget.npcId()) + DecisionDirection.describe(
-                                    turn.decision(), turn.context().snapshot().state(),
-                                    SkillId.implemented().contains(turn.decision().intent().choice()),
-                                    scene.forSkill(turn.decision().intent().choice(), message),
-                                    turn.server()),
-                            turn.context().profileResponse().result() == NpcProfileResultCode.SUCCESS
-                                    ? turn.context().profileResponse().profile()
-                                    : NpcProfile.empty(),
-                            importedLore,
-                            persona);
-                    return provider.reply(providerRequest).thenApply(reply -> new Turn(turn, reply));
-                })
+                // Item names come from the client's game, read on its own thread (ADR 025).
+                .thenCompose(turn -> CompletableFuture.supplyAsync(
+                                () -> HomeFacts.describe(turn.context().snapshot().home(), ClientItemNames::name),
+                                Minecraft.getInstance())
+                        .thenCompose(facts -> {
+                            if (turn.decision().compliance().choice() == Compliance.IGNORE) {
+                                // Being ignored costs nothing: no request is made at all (ADR 011).
+                                return CompletableFuture.completedFuture(new Turn(turn, null));
+                            }
+                            var providerRequest = promptBuilder.build(
+                                    settings.orElseThrow(),
+                                    convTarget.name(),
+                                    memory,
+                                    message,
+                                    sinceLastTurn(convTarget.npcId()) + DecisionDirection.describe(
+                                            turn.decision(), turn.context().snapshot().state(),
+                                            SkillId.implemented().contains(turn.decision().intent().choice()),
+                                            scene.forSkill(turn.decision().intent().choice(), message),
+                                            turn.server()),
+                                    turn.context().profileResponse().result() == NpcProfileResultCode.SUCCESS
+                                            ? turn.context().profileResponse().profile()
+                                            : NpcProfile.empty(),
+                                    importedLore,
+                                    persona,
+                                    true,
+                                    facts);
+                            return provider.reply(providerRequest).thenApply(reply -> new Turn(turn, reply));
+                        }))
                 // Back to the main thread: chat, memory and packets must not be touched from the HTTP thread.
                 .whenComplete((turn, error) -> Minecraft.getInstance().execute(() -> {
                     requestPending = false;
