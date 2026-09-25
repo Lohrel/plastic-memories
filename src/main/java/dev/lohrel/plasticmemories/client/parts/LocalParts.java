@@ -86,15 +86,18 @@ public final class LocalParts {
     }
 
     /**
-     * Removes the part's file, as when it is renamed; looks wearing it keep it (they name it by its
-     * pixels). Only a name as saved: "hat " is not "hat", and must never delete it.
+     * Removes the part's file, by its exact name ("hat " is not "hat"); looks and presets wearing it
+     * keep it, since they name it by its pixels.
      */
     public static void delete(String layer, String name) throws IOException {
         requireLayer(layer);
-        if (!savedName(name)) {
-            throw new IllegalArgumentException("Not a part name: " + name);
-        }
-        Files.deleteIfExists(folder(layer).resolve(name + ".png"));
+        PartFiles.delete(folder(layer), name);
+    }
+
+    /** Gives a part a new name; refused if another part has that name. */
+    public static void rename(String layer, String from, String to) throws IOException {
+        requireLayer(layer);
+        PartFiles.rename(folder(layer), from, to);
     }
 
     /** A name exactly as save() writes it: valid, and nothing to strip. */

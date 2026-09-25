@@ -22,6 +22,7 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -179,10 +180,27 @@ public final class NpcAppearanceScreen extends Screen {
                         : PartPixels.isDrawnId(part) ? names.getOrDefault(part, "Drawn part") + " (drawn)"
                         : pretty(part)))
                 .withValues(values).withInitialValue(current)
-                .create(x, y, w - 44, 20, Component.literal(label), (button, part) -> change(withPart(look, field, part))));
+                .create(x, y, w - 66, 20, Component.literal(label), (button, part) -> change(withPart(look, field, part))));
         control(Button.builder(Component.literal("Draw"), button -> draw(field, names))
-                .bounds(x + w - 42, y, 42, 20).build());
+                .bounds(x + w - 64, y, 42, 20).build());
+        // The library only manages files on this computer, so it opens even for a look that cannot be changed.
+        addRenderableWidget(Button.builder(Component.literal("…"), button -> openLibrary(field))
+                .tooltip(Tooltip.create(Component.literal("Your " + layer + " parts: "
+                        + (canEdit ? "use, edit, rename, delete" : "edit, rename, delete"))))
+                .bounds(x + w - 20, y, 20, 20).build());
         return y + 24;
+    }
+
+    private void openLibrary(Field field) {
+        String layer = layerOf(field);
+        minecraft.setScreen(new NpcPartLibraryScreen(this, layer, canEdit,
+                id -> {
+                    ownPartsStale = true;
+                    change(withPart(look, field, id));
+                },
+                part -> openEditor(minecraft.screen, field, part.pixels(), part.name()),
+                () -> openEditor(minecraft.screen, field, blank(field), null),
+                () -> ownPartsStale = true));
     }
 
     /** Opens the part editor on this layer, starting from the part worn now (or a plain skin, for the skin). */
@@ -194,14 +212,31 @@ public final class NpcAppearanceScreen extends Screen {
             case HAIR -> look.hair();
             default -> look.clothes();
         };
-        byte[] start = current.isEmpty()
-                ? (field == Field.SKIN ? NpcSkins.pixelsOf("skin/" + AppearanceParts.SKINS.get(0)) : null)
+        byte[] start = current.isEmpty() ? blank(field)
                 : PartPixels.isDrawnId(current) ? DrawnParts.local(current).orElse(null)
                 : NpcSkins.pixelsOf(layer + "/" + current);
-        minecraft.setScreen(new NpcPartEditorScreen(this, npc, preview, look, layer, start, names.get(current),
+        openEditor(this, field, start, names.get(current));
+    }
+
+    /** Where a new drawing starts: a plain skin for the skin, an empty canvas for the rest. */
+    private static byte[] blank(Field field) {
+        return field == Field.SKIN ? NpcSkins.pixelsOf("skin/" + AppearanceParts.SKINS.get(0)) : null;
+    }
+
+    /**
+     * Saving puts the drawing on the NPC being dressed, whichever screen the editor goes back to; for
+     * a look this player may not change, it is only kept as a part.
+     */
+    private void openEditor(Screen back, Field field, byte[] start, String startName) {
+        minecraft.setScreen(new NpcPartEditorScreen(back, npc, preview, look, layerOf(field), start, startName,
                 id -> {
                     ownPartsStale = true;
-                    change(withPart(look, field, id));
+                    if (canEdit) {
+                        change(withPart(look, field, id));
+                    } else {
+                        status = Component.literal("Saved as a part on this computer; only someone who may "
+                                + "dress this NPC can put it on.");
+                    }
                 }));
     }
 
