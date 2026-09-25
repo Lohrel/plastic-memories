@@ -68,7 +68,10 @@ thread. Private dialogue stays on the client. Pathfinding never digs or builds t
    256 logs, joined to wood that is not its own (below its foot, beyond 8 blocks, at ground level
    beyond its trunk, or standing on the ground away from it: a building), or if any of its blocks is
    off limits to the asking player. In dense same-species groves this leaves more trees standing
-   than FallingTree would fell; safe over sorry.* *She looks for a tree up to 128 blocks around her
+   than FallingTree would fell; safe over sorry. The crown falls a moment after the trunk
+   (FallingLeaves): the leaves the game would let decay, those left with no log in reach, are broken
+   at once, dropping their saplings and apples; a crown grown into a neighbour's is held by that tree
+   and stays, as in the game.* *She looks for a tree up to 128 blocks around her
    (the one the player looks at first; block by block within 16 blocks, beyond that trees standing in
    the open, chunk by chunk and only in chunks already running), with a longer path reach for that
    task alone. FOLLOW, WAIT and STOP can be asked from 64 blocks, other skills from 32. EAT: she eats

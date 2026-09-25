@@ -21,7 +21,7 @@ final class NpcAppearanceTest {
     @Test
     void slidersStayWithinTheirRanges() {
         NpcAppearance wild = new NpcAppearance(9.0f, 0.1f, "light", "brown", "short_brown", "tunic",
-                false, true, 50.0f, Sex.FEMALE);
+                false, true, 50.0f, Sex.FEMALE, "a_wetsuit");
 
         assertEquals(NpcAppearance.MAX_HEIGHT, wild.height());
         assertEquals(NpcAppearance.MIN_BUILD, wild.build());
@@ -35,12 +35,13 @@ final class NpcAppearanceTest {
 
         assertEquals("", odd.skin());
         assertEquals("", odd.hair());
+        assertEquals("", odd.withBathwear("no_such_wetsuit").bathwear());
     }
 
     @Test
     void survivesBeingSavedWithTheWorld() {
         NpcAppearance look = new NpcAppearance(1.05f, 1.1f, "tan", "green", "long_black", "dress",
-                true, true, 1.2f, Sex.FEMALE);
+                true, true, 1.2f, Sex.FEMALE, "robe");
         CompoundTag saved = look.save();
 
         assertEquals(NpcAppearance.VERSION, saved.getInt("version"));
@@ -50,7 +51,7 @@ final class NpcAppearanceTest {
     @Test
     void crossesTheNetworkIntact() {
         NpcAppearance look = new NpcAppearance(0.9f, 1.2f, "dark", "blue", "bun_red", "overalls",
-                false, false, 1.0f, Sex.MALE);
+                false, false, 1.0f, Sex.MALE, "robe");
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         NpcAppearance.write(buffer, look);
 
@@ -68,18 +69,35 @@ final class NpcAppearanceTest {
     @Test
     void layersStackSkinThenEyesThenHairThenClothes() {
         NpcAppearance look = new NpcAppearance(1f, 1f, "tan", "green", "long_black", "dress",
-                false, true, 1f, Sex.FEMALE);
+                false, true, 1f, Sex.FEMALE, "");
 
         assertEquals(List.of("skin/tan", "eyes/green", "hair/long_black", "clothes/dress"), look.layers(false));
     }
 
-    /** In the bath the towel is worn instead of the clothes, never nothing. */
+    /** In the bath the towel is worn instead of the clothes, never nothing, unless other bath wear was chosen. */
     @Test
     void theTowelReplacesTheClothesInTheBath() {
         NpcAppearance look = new NpcAppearance(1f, 1f, "tan", "", "bun_red", "tunic",
-                false, false, 1f, Sex.MALE);
+                false, false, 1f, Sex.MALE, "");
 
         assertEquals(List.of("skin/tan", "hair/bun_red", "clothes/towel"), look.layers(true));
+        assertEquals(List.of("skin/tan", "hair/bun_red", "clothes/robe"), look.withBathwear("robe").layers(true));
+    }
+
+    /** An NPC saved before bath wear existed bathes in the towel, as it always did. */
+    @Test
+    void aLookSavedWithoutBathWearKeepsTheTowel() {
+        CompoundTag old = NpcAppearance.DEFAULT.withSkin("tan").save();
+        old.remove("Bathwear");
+
+        assertEquals("", NpcAppearance.load(old).bathwear());
+    }
+
+    /** Bath wear is a drawn part like any other: uploaded before a save, and checked by the server. */
+    @Test
+    void drawnBathWearIsAmongTheLooksDrawnParts() {
+        String drawn = PartPixels.idOf(new byte[PartPixels.BYTES]);
+        assertEquals(List.of(drawn), AppearanceParts.drawn(NpcAppearance.DEFAULT.withBathwear(drawn)));
     }
 
     /** What a broken or hostile client might send. */
@@ -95,6 +113,7 @@ final class NpcAppearanceTest {
         buffer.writeBoolean(true);
         buffer.writeFloat(Float.NEGATIVE_INFINITY);
         buffer.writeVarInt(99);
+        buffer.writeUtf("../../towel");
 
         NpcAppearance read = NpcAppearance.read(buffer);
 
@@ -102,6 +121,7 @@ final class NpcAppearanceTest {
         assertEquals(NpcAppearance.MAX_BUILD, read.build());
         assertEquals(NpcAppearance.MIN_CHEST, read.chestSize());
         assertEquals(Sex.UNSPECIFIED, read.sex());
+        assertEquals("", read.bathwear());
     }
 
     @Test

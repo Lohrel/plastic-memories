@@ -41,17 +41,18 @@ final class NpcPartServerPayloadHandlerTest {
 
     /**
      * A look's parts are uploaded one after another, each as soon as the last is answered: on a
-     * single-player world that is well within one tick, so all four must get in. A fifth waits.
+     * single-player world that is well within one tick, so all five (four layers, the bath wear) must
+     * get in. A sixth waits.
      */
     @Test
     void allOfALooksPartsMayArriveInOneTick() {
         NpcPartServerPayloadHandler.reset();
         UUID player = UUID.randomUUID();
-        for (long id = 1; id <= 4; id++) {
+        for (long id = 1; id <= 5; id++) {
             assertEquals(NpcProfileResultCode.SUCCESS, NpcPartServerPayloadHandler.admitUpload(player, id, 100));
         }
-        assertEquals(NpcProfileResultCode.RATE_LIMITED, NpcPartServerPayloadHandler.admitUpload(player, 5, 100));
-        assertEquals(NpcProfileResultCode.SUCCESS, NpcPartServerPayloadHandler.admitUpload(player, 6, 101));
-        assertEquals(NpcProfileResultCode.REPLAYED, NpcPartServerPayloadHandler.admitUpload(player, 6, 102));
+        assertEquals(NpcProfileResultCode.RATE_LIMITED, NpcPartServerPayloadHandler.admitUpload(player, 6, 100));
+        assertEquals(NpcProfileResultCode.SUCCESS, NpcPartServerPayloadHandler.admitUpload(player, 7, 101));
+        assertEquals(NpcProfileResultCode.REPLAYED, NpcPartServerPayloadHandler.admitUpload(player, 7, 102));
     }
 }

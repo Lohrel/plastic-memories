@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * Brings a whole tree down at once (ADR 021), top first, on the asking player's authority: every block
  * is checked first (BreakPermission), and if any is off limits nothing is cut, so no part of a tree is
  * left hanging over a claim's edge. The wood goes into her bag; what does not fit falls at the foot.
- * Leaves are left to fall on their own, as they do.
+ * The crown falls a moment later (FallingLeaves).
  */
 final class TreeFelling {
     /** @param cut what went into her bag, one entry per block; @param refused whether some block was off limits */
@@ -51,6 +51,7 @@ final class TreeFelling {
                 }
             }
         }
+        FallingLeaves.after(level, player, standing);
         return new Felled(cut, false);
     }
 }

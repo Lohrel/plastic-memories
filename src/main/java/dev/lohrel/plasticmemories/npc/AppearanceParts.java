@@ -29,7 +29,7 @@ public final class AppearanceParts {
 
     /** Every drawn part a look uses. */
     public static List<String> drawn(NpcAppearance look) {
-        return Stream.of(look.skin(), look.eyes(), look.hair(), look.clothes())
+        return Stream.of(look.skin(), look.eyes(), look.hair(), look.clothes(), look.bathwear())
                 .filter(PartPixels::isDrawnId).distinct().toList();
     }
 }

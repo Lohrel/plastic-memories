@@ -7,10 +7,12 @@ import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcProfileResultCode;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.NpcNames;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -72,6 +74,8 @@ public final class NpcAppearanceServerPayloadHandler {
                     npc.appearance(), false);
             return;
         }
+        // Not a name (blank, too long, formatting codes): she keeps the one she has.
+        NpcNames.clean(payload.name()).ifPresent(name -> npc.setCustomName(Component.literal(name)));
         respond(player, payload.npcId(), payload.requestId(), NpcProfileResultCode.SUCCESS, npc.appearance(), true);
     }
 

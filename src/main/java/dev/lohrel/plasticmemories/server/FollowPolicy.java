@@ -22,9 +22,13 @@ final class FollowPolicy {
      */
     private static final double LOST_SQUARED = (SkillReach.FOLLOW + 16) * (SkillReach.FOLLOW + 16);
 
-    /** The pace a villager's own brain uses for an errand, near enough a player's walk. */
-    static final double WALKING = 0.6;
-    static final double RUNNING = 0.9;
+    // On the ground a mob pushes with the square of its speed setting, times her base speed of 0.5 (the
+    // game uses the one value for both how hard and how far). A player pushes 0.1 walking, 0.13
+    // sprinting, 0.03 sneaking; these match them.
+    static final double WALKING = 0.63;
+    static final double RUNNING = 0.72;
+    /** Fallen behind: a little faster than any player runs (0.16, 1.2 times a sprint), or she never closes the gap. */
+    static final double CATCHING_UP = 0.8;
     static final double CREEPING = 0.35;
 
     /** What the player is doing with their feet, as far as the server can tell. */
@@ -46,7 +50,7 @@ final class FollowPolicy {
     /** The speed to walk at: the player's own pace, unless the NPC has to catch up first. */
     static double speed(double distanceSquared, Gait gait) {
         if (distanceSquared > FALLEN_BEHIND_SQUARED) {
-            return RUNNING;
+            return CATCHING_UP;
         }
         return switch (gait) {
             case SNEAKING -> CREEPING;

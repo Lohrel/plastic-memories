@@ -8,6 +8,7 @@ import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance.Sex;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.NpcNames;
 import dev.lohrel.plasticmemories.npc.PartPixels;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,13 +16,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.DoubleConsumer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -33,12 +35,17 @@ import net.minecraft.network.chat.Component;
 public final class NpcAppearanceScreen extends Screen {
     /** An NPC's height in blocks at 100%, as its hitbox has it. */
     private static final float PREVIEW_HEIGHT = 1.8f;
+    /** Spacing of the controls' rows. */
+    private static final int ROW = 22;
     private final Screen parent;
     private final PlasticNpc npc;
     private final boolean canEdit;
-    private final Function<NpcAppearance, CompletableFuture<String>> save;
+    private final BiFunction<NpcAppearance, String, CompletableFuture<String>> save;
     private final AppearancePresets presets;
     private NpcAppearance look;
+    /** Her name as typed; sent with the look only if it was changed (she may have been renamed meanwhile). */
+    private String name;
+    private final String originalName;
     /** The player's own parts by layer: read when the screen opens, and again after a drawing is saved. */
     private final Map<String, List<LocalParts.LocalPart>> ownParts = new HashMap<>();
     private boolean ownPartsStale = true;
@@ -51,11 +58,15 @@ public final class NpcAppearanceScreen extends Screen {
     private Button saveButton;
 
     public NpcAppearanceScreen(Screen parent, PlasticNpc npc, NpcAppearance look, boolean canEdit,
-                               AppearancePresets presets, Function<NpcAppearance, CompletableFuture<String>> save) {
-        super(Component.literal("Appearance: " + npc.getName().getString()));
+                               AppearancePresets presets,
+                               BiFunction<NpcAppearance, String, CompletableFuture<String>> save) {
+        // Her name has its own box, and may change while the screen is open.
+        super(Component.literal("Appearance"));
         this.parent = parent;
         this.npc = npc;
         this.look = look;
+        this.name = npc.getName().getString();
+        this.originalName = name;
         this.canEdit = canEdit;
         this.save = save;
         this.presets = presets;
@@ -80,36 +91,48 @@ public final class NpcAppearanceScreen extends Screen {
         }
         int column = Math.max(width / 2 - 20, 150);
         int w = Math.min(200, width - column - 16);
+        EditBox nameBox = new EditBox(font, column, 8, w, 20, Component.literal("Name"));
+        // A name tag allows longer names: never cut one just by opening the screen.
+        nameBox.setMaxLength(Math.max(NpcNames.MAX_LENGTH, name.length()));
+        nameBox.setValue(name);
+        nameBox.setResponder(typed -> {
+            name = typed;
+            status = Component.literal("Not saved yet");
+        });
+        nameBox.setTooltip(Tooltip.create(Component.literal("Her name")));
+        control(nameBox);
         int y = 34;
+        // Rows 22 apart, Sex and Arms side by side: the whole column fits a 1080p screen at GUI scale 4.
         control(CycleButton.<Sex>builder(sex -> Component.literal(capitalised(sex.name())))
                 .withValues(Sex.values()).withInitialValue(look.sex())
-                .create(column, y, w, 20, Component.literal("Sex"), (button, sex) -> {
+                .create(column, y, w / 2 - 2, 20, Component.literal("Sex"), (button, sex) -> {
                     change(look.withSex(sex));
                     refreshControls = true;
                 }));
-        y += 24;
+        control(CycleButton.<Boolean>builder(slim -> Component.literal(slim ? "Slim" : "Wide"))
+                .withValues(List.of(false, true)).withInitialValue(look.slimArms())
+                .create(column + w / 2 + 2, y, w / 2 - 2, 20, Component.literal("Arms"),
+                        (button, slim) -> change(copy(look, look.skin(), look.eyes(), look.hair(), look.clothes(),
+                                slim, look.chest(), look.chestSize()))));
+        y += ROW;
         control(new Slider(column, y, w, "Height", look.height(), NpcAppearance.MIN_HEIGHT, NpcAppearance.MAX_HEIGHT,
                 value -> change(with(look, Field.HEIGHT, value))));
-        y += 24;
+        y += ROW;
         control(new Slider(column, y, w, "Build", look.build(), NpcAppearance.MIN_BUILD, NpcAppearance.MAX_BUILD,
                 value -> change(with(look, Field.BUILD, value))));
-        y += 24;
+        y += ROW;
         y = part(column, y, w, "Skin", AppearanceParts.SKINS, look.skin(), "game default", Field.SKIN);
         y = part(column, y, w, "Eyes", AppearanceParts.EYES, look.eyes(), "none", Field.EYES);
         y = part(column, y, w, "Hair", AppearanceParts.HAIR, look.hair(), "none", Field.HAIR);
         y = part(column, y, w, "Clothes", AppearanceParts.CLOTHES, look.clothes(), "none", Field.CLOTHES);
-        control(CycleButton.<Boolean>builder(slim -> Component.literal(slim ? "Slim" : "Wide"))
-                .withValues(List.of(false, true)).withInitialValue(look.slimArms())
-                .create(column, y, w, 20, Component.literal("Arms"),
-                        (button, slim) -> change(copy(look, look.skin(), look.eyes(), look.hair(), look.clothes(),
-                                slim, look.chest(), look.chestSize()))));
-        y += 24;
+        // Worn instead of the clothes in the bath; drawn in the clothes folder, like clothes.
+        y = part(column, y, w, "Bath", AppearanceParts.CLOTHES, look.bathwear(), "towel", Field.BATHWEAR);
         control(CycleButton.onOffBuilder(look.chest())
                 .create(column, y, w / 2 - 2, 20, Component.literal("Chest"),
                         (button, shown) -> change(look.withChest(shown))));
         control(new Slider(column + w / 2 + 2, y, w / 2 - 2, "Size", look.chestSize(), NpcAppearance.MIN_CHEST,
                 NpcAppearance.MAX_CHEST, value -> change(with(look, Field.CHEST_SIZE, value))));
-        y += 30;
+        y += ROW + 4;
         int quarter = (w - 6) / 4;
         addRenderableWidget(Button.builder(Component.literal("Presets"), button -> minecraft.setScreen(
                         new NpcPresetsScreen(this, presets, look, chosen -> {
@@ -144,10 +167,14 @@ public final class NpcAppearanceScreen extends Screen {
         status = Component.literal("Saving…");
         // Answered on the game thread (ConversationOrchestrator). The field, not a local: the screen
         // may have been rebuilt meanwhile, with a new button.
-        save.apply(look).whenComplete((outcome, failure) -> {
+        boolean renaming = !name.equals(originalName);
+        // The server keeps her name when the new one cannot be one; say so rather than just "Saved".
+        String keptName = renaming && NpcNames.clean(name).isEmpty()
+                ? " Her name was kept: a name is 1 to " + NpcNames.MAX_LENGTH + " plain characters." : "";
+        save.apply(look, renaming ? name : "").whenComplete((outcome, failure) -> {
             saving = false;
             saveButton.active = canEdit;
-            status = Component.literal(failure == null ? outcome : "Not saved: something went wrong, try again.");
+            status = Component.literal(failure == null ? outcome + keptName : "Not saved: something went wrong, try again.");
         });
     }
 
@@ -188,7 +215,7 @@ public final class NpcAppearanceScreen extends Screen {
                 .tooltip(Tooltip.create(Component.literal("Your " + layer + " parts: "
                         + (canEdit ? "use, edit, rename, delete" : "edit, rename, delete"))))
                 .bounds(x + w - 20, y, 20, 20).build());
-        return y + 24;
+        return y + ROW;
     }
 
     private void openLibrary(Field field) {
@@ -208,6 +235,7 @@ public final class NpcAppearanceScreen extends Screen {
         String layer = layerOf(field);
         String current = switch (field) {
             case SKIN -> look.skin();
+            case BATHWEAR -> look.bathwear();
             case EYES -> look.eyes();
             case HAIR -> look.hair();
             default -> look.clothes();
@@ -218,9 +246,13 @@ public final class NpcAppearanceScreen extends Screen {
         openEditor(this, field, start, names.get(current));
     }
 
-    /** Where a new drawing starts: a plain skin for the skin, an empty canvas for the rest. */
+    /** Where a new drawing starts: a plain skin for the skin, the towel for bath wear, empty for the rest. */
     private static byte[] blank(Field field) {
-        return field == Field.SKIN ? NpcSkins.pixelsOf("skin/" + AppearanceParts.SKINS.get(0)) : null;
+        return switch (field) {
+            case SKIN -> NpcSkins.pixelsOf("skin/" + AppearanceParts.SKINS.get(0));
+            case BATHWEAR -> NpcSkins.pixelsOf("clothes/" + AppearanceParts.TOWEL);
+            default -> null;
+        };
     }
 
     /**
@@ -258,7 +290,8 @@ public final class NpcAppearanceScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        // At the left: the name box takes the top of the right-hand column.
+        graphics.drawString(font, title, 16, 14, 0xFFFFFF);
         int right = Math.max(width / 2 - 30, 140);
         int top = 30;
         int bottom = height - 54;
@@ -297,16 +330,19 @@ public final class NpcAppearanceScreen extends Screen {
         super.removed();
     }
 
-    private enum Field { HEIGHT, BUILD, CHEST_SIZE, SKIN, EYES, HAIR, CLOTHES }
+    private enum Field { HEIGHT, BUILD, CHEST_SIZE, SKIN, EYES, HAIR, CLOTHES, BATHWEAR }
 
     private static NpcAppearance with(NpcAppearance l, Field field, double value) {
         float v = (float) value;
         return new NpcAppearance(field == Field.HEIGHT ? v : l.height(), field == Field.BUILD ? v : l.build(),
                 l.skin(), l.eyes(), l.hair(), l.clothes(), l.slimArms(), l.chest(),
-                field == Field.CHEST_SIZE ? v : l.chestSize(), l.sex());
+                field == Field.CHEST_SIZE ? v : l.chestSize(), l.sex(), l.bathwear());
     }
 
     private static NpcAppearance withPart(NpcAppearance l, Field field, String part) {
+        if (field == Field.BATHWEAR) {
+            return l.withBathwear(part);
+        }
         return copy(l, field == Field.SKIN ? part : l.skin(), field == Field.EYES ? part : l.eyes(),
                 field == Field.HAIR ? part : l.hair(), field == Field.CLOTHES ? part : l.clothes(),
                 l.slimArms(), l.chest(), l.chestSize());
@@ -314,7 +350,8 @@ public final class NpcAppearanceScreen extends Screen {
 
     private static NpcAppearance copy(NpcAppearance l, String skin, String eyes, String hair, String clothes,
                                       boolean slim, boolean chest, float chestSize) {
-        return new NpcAppearance(l.height(), l.build(), skin, eyes, hair, clothes, slim, chest, chestSize, l.sex());
+        return new NpcAppearance(l.height(), l.build(), skin, eyes, hair, clothes, slim, chest, chestSize, l.sex(),
+                l.bathwear());
     }
 
     private static String pretty(String part) {

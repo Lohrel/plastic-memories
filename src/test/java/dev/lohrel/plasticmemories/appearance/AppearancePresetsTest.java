@@ -24,7 +24,7 @@ final class AppearancePresetsTest {
     @Test
     void aSavedPresetComesBackWithEverySetting() throws Exception {
         NpcAppearance look = new NpcAppearance(0.5f, 1.2f, "tan", "blue", "bun_red", "dress", true, true, 1.3f,
-                NpcAppearance.Sex.FEMALE);
+                NpcAppearance.Sex.FEMALE, "robe");
         presets().save("Little Mia", look);
 
         List<AppearancePreset> saved = presets().list();

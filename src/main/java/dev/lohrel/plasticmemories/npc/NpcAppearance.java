@@ -21,7 +21,8 @@ public record NpcAppearance(
         boolean slimArms,
         boolean chest,
         float chestSize,
-        Sex sex) {
+        Sex sex,
+        String bathwear) {
 
     public static final int VERSION = 1;
     /** Down to 40%, about a child's size. */
@@ -33,7 +34,7 @@ public record NpcAppearance(
     public static final float MIN_CHEST = 0.6f;
     public static final float MAX_CHEST = 1.4f;
     public static final NpcAppearance DEFAULT =
-            new NpcAppearance(1.0f, 1.0f, "", "", "", "", false, false, 1.0f, Sex.UNSPECIFIED);
+            new NpcAppearance(1.0f, 1.0f, "", "", "", "", false, false, 1.0f, Sex.UNSPECIFIED, "");
 
     public enum Sex {
         UNSPECIFIED, FEMALE, MALE
@@ -48,6 +49,8 @@ public record NpcAppearance(
         hair = AppearanceParts.known(AppearanceParts.HAIR, hair);
         clothes = AppearanceParts.known(AppearanceParts.CLOTHES, clothes);
         sex = sex == null ? Sex.UNSPECIFIED : sex;
+        // Empty is the towel; any clothes, built in or drawn, can be worn in the bath instead.
+        bathwear = AppearanceParts.known(AppearanceParts.CLOTHES, bathwear);
     }
 
     /** Whether anyone has dressed this NPC; if not, it wears one of the game's default skins. */
@@ -56,8 +59,9 @@ public record NpcAppearance(
     }
 
     /**
-     * The parts to stack, bottom first, as paths under textures/npc/. In the bath the towel is worn
-     * instead of the clothes: the base skin's underclothes stay underneath either way.
+     * The parts to stack, bottom first, as paths under textures/npc/. In the bath the bath wear (the
+     * towel, unless other was chosen) is worn instead of the clothes: the base skin's underclothes stay
+     * underneath either way.
      */
     public List<String> layers(boolean bathing) {
         List<String> layers = new ArrayList<>();
@@ -69,7 +73,7 @@ public record NpcAppearance(
             layers.add("hair/" + hair);
         }
         if (bathing) {
-            layers.add("clothes/" + AppearanceParts.TOWEL);
+            layers.add("clothes/" + (bathwear.isEmpty() ? AppearanceParts.TOWEL : bathwear));
         } else if (!clothes.isEmpty()) {
             layers.add("clothes/" + clothes);
         }
@@ -77,21 +81,26 @@ public record NpcAppearance(
     }
 
     public NpcAppearance withSkin(String part) {
-        return new NpcAppearance(height, build, part, eyes, hair, clothes, slimArms, chest, chestSize, sex);
+        return new NpcAppearance(height, build, part, eyes, hair, clothes, slimArms, chest, chestSize, sex, bathwear);
     }
 
     public NpcAppearance withHair(String part) {
-        return new NpcAppearance(height, build, skin, eyes, part, clothes, slimArms, chest, chestSize, sex);
+        return new NpcAppearance(height, build, skin, eyes, part, clothes, slimArms, chest, chestSize, sex, bathwear);
     }
 
     public NpcAppearance withChest(boolean shown) {
-        return new NpcAppearance(height, build, skin, eyes, hair, clothes, slimArms, shown, chestSize, sex);
+        return new NpcAppearance(height, build, skin, eyes, hair, clothes, slimArms, shown, chestSize, sex, bathwear);
     }
 
     /** Choosing a sex also sets the chest to that sex's usual default, which can then be changed. */
     public NpcAppearance withSex(Sex chosen) {
         return new NpcAppearance(height, build, skin, eyes, hair, clothes, slimArms, chosen == Sex.FEMALE,
-                chestSize, chosen);
+                chestSize, chosen, bathwear);
+    }
+
+    /** What she wears in the bath; empty for the towel. */
+    public NpcAppearance withBathwear(String part) {
+        return new NpcAppearance(height, build, skin, eyes, hair, clothes, slimArms, chest, chestSize, sex, part);
     }
 
     public CompoundTag save() {
@@ -107,6 +116,7 @@ public record NpcAppearance(
         tag.putBoolean("Chest", chest);
         tag.putFloat("ChestSize", chestSize);
         tag.putString("Sex", sex.name());
+        tag.putString("Bathwear", bathwear);
         return tag;
     }
 
@@ -121,7 +131,9 @@ public record NpcAppearance(
                 tag.getString("Skin"), tag.getString("Eyes"), tag.getString("Hair"), tag.getString("Clothes"),
                 tag.getBoolean("SlimArms"), tag.getBoolean("Chest"),
                 tag.contains("ChestSize") ? tag.getFloat("ChestSize") : 1.0f,
-                sexNamed(tag.getString("Sex")));
+                sexNamed(tag.getString("Sex")),
+                // Absent in looks saved before bath wear existed: the towel, as before.
+                tag.getString("Bathwear"));
     }
 
     /** Part names are short (a drawn part's is 34); the cap keeps a hostile packet from sending a novel. */
@@ -138,6 +150,7 @@ public record NpcAppearance(
         buffer.writeBoolean(look.chest);
         buffer.writeFloat(look.chestSize);
         buffer.writeVarInt(look.sex.ordinal());
+        buffer.writeUtf(look.bathwear, MAX_PART_NAME);
     }
 
     public static NpcAppearance read(FriendlyByteBuf buffer) {
@@ -151,9 +164,10 @@ public record NpcAppearance(
         boolean chest = buffer.readBoolean();
         float chestSize = buffer.readFloat();
         int sex = buffer.readVarInt();
+        String bathwear = buffer.readUtf(MAX_PART_NAME);
         Sex[] sexes = Sex.values();
         return new NpcAppearance(height, build, skin, eyes, hair, clothes, slimArms, chest, chestSize,
-                sex >= 0 && sex < sexes.length ? sexes[sex] : Sex.UNSPECIFIED);
+                sex >= 0 && sex < sexes.length ? sexes[sex] : Sex.UNSPECIFIED, bathwear);
     }
 
     private static Sex sexNamed(String name) {

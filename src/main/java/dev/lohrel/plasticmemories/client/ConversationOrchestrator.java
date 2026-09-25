@@ -53,6 +53,7 @@ import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
+import dev.lohrel.plasticmemories.npc.NpcNames;
 import dev.lohrel.plasticmemories.npc.NpcSnapshot;
 import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.persona.PersonaStore;
@@ -762,7 +763,7 @@ public final class ConversationOrchestrator {
             }
             minecraft.setScreen(new NpcAppearanceScreen(minecraft.screen, npc, answer.appearance(), answer.canEdit(),
                     new AppearancePresets(configDirectory().resolve("appearance").resolve("presets.json")),
-                    look -> saveAppearance(selected.npcId(), look)));
+                    (look, name) -> saveAppearance(selected.npcId(), look, name)));
         }));
         return 1;
     }
@@ -771,14 +772,14 @@ public final class ConversationOrchestrator {
      * Sends the look; the future says, for the editor's status line, how it went. Drawn parts the look
      * uses go first, one at a time, so the server has them all when the look arrives (ADR 018).
      */
-    private CompletableFuture<String> saveAppearance(UUID npcId, NpcAppearance look) {
+    private CompletableFuture<String> saveAppearance(UUID npcId, NpcAppearance look, String name) {
         CompletableFuture<String> uploads = CompletableFuture.completedFuture(null);
         for (String part : AppearanceParts.drawn(look)) {
             uploads = uploads.thenCompose(failed -> failed != null
                     ? CompletableFuture.completedFuture(failed) : uploadPart(npcId, part));
         }
         return uploads.thenCompose(failed -> failed != null
-                ? CompletableFuture.completedFuture(failed) : sendLook(npcId, look));
+                ? CompletableFuture.completedFuture(failed) : sendLook(npcId, look, name));
     }
 
     /** Null when the server has the part; otherwise what went wrong. A part not on this computer is left to the server. */
@@ -799,16 +800,27 @@ public final class ConversationOrchestrator {
         return outcome;
     }
 
-    private CompletableFuture<String> sendLook(UUID npcId, NpcAppearance look) {
+    private CompletableFuture<String> sendLook(UUID npcId, NpcAppearance look, String name) {
         long requestId = nextRequestId.getAndIncrement();
         CompletableFuture<String> outcome = new CompletableFuture<>();
         PendingNpcRequests.APPEARANCES.expect(npcId, requestId).orTimeout(3, TimeUnit.SECONDS)
-                .whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> outcome.complete(
-                        error != null ? "Not saved: no answer from the server."
-                                : answer.result() == NpcProfileResultCode.SUCCESS ? "Saved"
-                                : "Not saved: " + appearanceResultMessage(answer.result()))));
-        PacketDistributor.sendToServer(new NpcAppearanceUpdatePayload(npcId, requestId, look));
+                .whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> {
+                    boolean saved = error == null && answer.result() == NpcProfileResultCode.SUCCESS;
+                    if (saved) {
+                        renameTarget(npcId, name);
+                    }
+                    outcome.complete(error != null ? "Not saved: no answer from the server."
+                            : saved ? "Saved" : "Not saved: " + appearanceResultMessage(answer.result()));
+                }));
+        PacketDistributor.sendToServer(new NpcAppearanceUpdatePayload(npcId, requestId, look, name));
         return outcome;
+    }
+
+    /** A conversation with her carries on under her new name: in the chat and in what she is told. */
+    private void renameTarget(UUID npcId, String name) {
+        NpcNames.clean(name).ifPresent(renamed -> conversation.target()
+                .filter(target -> target.npcId().equals(npcId))
+                .ifPresent(target -> conversation.enter(new ConversationTarget(npcId, renamed))));
     }
 
     private static String appearanceResultMessage(NpcProfileResultCode result) {

@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -29,6 +30,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class TreeFellingGameTests {
     private static final BlockPos TREE = new BlockPos(24, 1, 20);
+    /** Long enough for freshly placed leaves to learn how far their log is. */
+    private static final int SETTLE = 10;
 
     private TreeFellingGameTests() {
     }
@@ -198,6 +201,48 @@ public final class TreeFellingGameTests {
         helper.assertTrue(NearbyTreeLocator.trees(helper.getLevel(), npc, 18).contains(helper.absolutePos(foot)),
                 "the far tree was not found, or not by its foot");
         helper.succeed();
+    }
+
+    /**
+     * The crown does not float once the trunk is gone: its leaves fall a moment later (FallingLeaves),
+     * once the game has spread the news that no log holds them. Leaves a player placed stay.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void theCrownFallsWithTheTree(GameTestHelper helper) {
+        floor(helper);
+        tree(helper, TREE, 4);
+        BlockPos placed = TREE.above(4).north(2);
+        helper.setBlock(placed, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+
+        // Settled first, as a grown tree is: the leaves know how far their log is.
+        helper.runAfterDelay(SETTLE, () -> fell(helper, TreeShape.of(helper.getLevel(), helper.absolutePos(TREE))
+                .orElseThrow()));
+        helper.runAfterDelay(SETTLE + 60, () -> {
+            helper.assertBlockNotPresent(Blocks.OAK_LEAVES, TREE.above(4));
+            helper.assertBlockNotPresent(Blocks.OAK_LEAVES, TREE.above(4).east());
+            helper.assertBlockPresent(Blocks.OAK_LEAVES, placed);
+            helper.succeed();
+        });
+    }
+
+    /** A neighbour's crown grown into the felled one keeps its own trunk: its leaves all stay. */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aNeighboursCrownStays(GameTestHelper helper) {
+        floor(helper);
+        tree(helper, TREE, 4);
+        BlockPos neighbour = TREE.east(3);
+        tree(helper, neighbour, 4);
+
+        helper.runAfterDelay(SETTLE, () -> fell(helper, TreeShape.of(helper.getLevel(), helper.absolutePos(TREE))
+                .orElseThrow()));
+        helper.runAfterDelay(SETTLE + 60, () -> {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    helper.assertBlockPresent(Blocks.OAK_LEAVES, neighbour.above(4).offset(dx, 0, dz));
+                }
+            }
+            helper.succeed();
+        });
     }
 
     private static SimpleContainer fell(GameTestHelper helper, TreeShape.Tree tree) {

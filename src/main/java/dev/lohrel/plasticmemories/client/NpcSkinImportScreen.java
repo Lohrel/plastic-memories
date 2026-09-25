@@ -261,7 +261,7 @@ public final class NpcSkinImportScreen extends Screen {
 
     private NpcAppearance previewLook() {
         return new NpcAppearance(look.height(), look.build(), look.skin(), look.eyes(), look.hair(), look.clothes(),
-                slim, look.chest(), look.chestSize(), look.sex());
+                slim, look.chest(), look.chestSize(), look.sex(), look.bathwear());
     }
 
     private static String pretty(String name) {
@@ -676,7 +676,7 @@ public final class NpcSkinImportScreen extends Screen {
             }
             NpcAppearance imported = new NpcAppearance(look.height(), look.build(), ids.get(Layer.SKIN),
                     ids.get(Layer.EYES), ids.get(Layer.HAIR), ids.get(Layer.CLOTHES), slim, look.chest(),
-                    look.chestSize(), look.sex());
+                    look.chestSize(), look.sex(), look.bathwear());
             presets.save(name, imported);
             apply.accept(imported);
             minecraft.setScreen(parent);

@@ -20,10 +20,11 @@ public final class NpcPartServerPayloadHandler {
     /** Refuses a replayed upload; the pace is FetchBudget's, below. */
     static final PlayerRequestLimiter UPLOAD_IDS = new PlayerRequestLimiter(0);
     /**
-     * A look's parts (four at most) go one after another, each as soon as the last is answered, which
-     * on a single-player world is well within one tick: all of them get in, a flood does not.
+     * A look's parts (five at most: four layers and the bath wear) go one after another, each as soon
+     * as the last is answered, which on a single-player world is well within one tick: all of them get
+     * in, a flood does not.
      */
-    static final FetchBudget UPLOADS = new FetchBudget(4);
+    static final FetchBudget UPLOADS = new FetchBudget(5);
     /** A few fetches per tick per player (clients send one per tick); 16 KB each. */
     static final FetchBudget FETCHES = new FetchBudget(4);
 

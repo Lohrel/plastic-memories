@@ -64,7 +64,9 @@ The server checks every change (permission, ranges, parts that exist), as it doe
 
 Sex is to become part of NpcState, so skills and dialogue can use it (not built yet). The first
 use, built: during BATH the clothes
-layer is swapped for a towel, and back when the bath ends.
+layer is swapped for her bath wear, and back when the bath ends. Bath wear is its own slot in the
+look (2026-09-25): the towel unless other clothes, built in or drawn, are chosen. It is an optional
+field (`Bathwear`), so looks saved before it keep the towel.
 
 ### Parts
 

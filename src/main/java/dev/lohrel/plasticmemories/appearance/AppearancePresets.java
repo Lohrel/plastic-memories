@@ -131,6 +131,7 @@ public final class AppearancePresets {
         json.addProperty("chest", look.chest());
         json.addProperty("chestSize", look.chestSize());
         json.addProperty("sex", look.sex().name());
+        json.addProperty("bathwear", look.bathwear());
     }
 
     /** Missing fields take the default's value; NpcAppearance checks the rest. */
@@ -151,7 +152,7 @@ public final class AppearancePresets {
                 json.has("slimArms") && json.get("slimArms").getAsBoolean(),
                 json.has("chest") && json.get("chest").getAsBoolean(),
                 json.has("chestSize") ? json.get("chestSize").getAsFloat() : d.chestSize(),
-                sex);
+                sex, text(json, "bathwear"));
     }
 
     private static String text(JsonObject json, String field) {
