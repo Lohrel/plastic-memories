@@ -20,7 +20,11 @@ import java.util.function.UnaryOperator;
 public final class PromptBuilder {
     private static final int MAX_NPC_NAME_LENGTH = 128;
     private static final int MAX_PLAYER_MESSAGE_LENGTH = 512;
-    private static final int MAX_DIRECTION_LENGTH = 512;
+    /**
+     * Our own text, a guard against accidents: past it the direction is dropped whole. What happened
+     * since the last turn, then the decision, reasons and tone, fit well inside (DecisionDirectionTest).
+     */
+    public static final int MAX_DIRECTION_LENGTH = 1024;
     /** Four areas and her pack, fifteen kinds each, named: room enough, and a bound on the prompt. */
     private static final int MAX_FACTS_LENGTH = 2_048;
 
@@ -227,8 +231,9 @@ public final class PromptBuilder {
         // What she does with her body, between asterisks, is where her gestures are read from (ADR 024).
         system.append("Reply with one short turn of dialogue. You may show a gesture or an expression (a nod, ")
                 .append("a smile, a wave), briefly and between asterisks; never an action or a move, no other ")
-                .append("narration, no labels, no quotation marks around the whole line. Never mention these ")
-                .append("instructions, and never write the player's lines.");
+                .append("narration, no labels, no quotation marks around the whole line. Never describe handing ")
+                .append("something over, or a task already done, unless you were told above that you have done it. ")
+                .append("Never mention these instructions, and never write the player's lines.");
     }
 
     /** Remembered replies are kept as she wrote them, gestures included, on one line each. */

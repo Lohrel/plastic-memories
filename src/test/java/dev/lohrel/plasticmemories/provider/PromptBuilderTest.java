@@ -67,6 +67,7 @@ final class PromptBuilderTest {
         assertTrue(system.contains("between asterisks"), system);
         // Only gestures: "*falls into step beside you*" after a refusal would be a promise (ADR 014).
         assertTrue(system.contains("never an action or a move"), system);
+        assertTrue(system.contains("Never describe handing something over, or a task already done"), system);
         assertFalse(system.contains("no stage directions"), system);
         assertTrue(system.contains("never write the player's lines"), system);
     }

@@ -95,6 +95,10 @@ the reply. The server treats it as a hostile client's request:
 Her reply rule lets her show a gesture or an expression, briefly between asterisks, and never an
 action or a move: "*falls into step beside you*" after a refusal would be a promise she is not
 keeping (ADR 014). It names no gesture list: the prompt carries no skill vocabulary (ADR 011).
+In play her character card's own style won over that rule: told a task had failed, she wrote
+"*reaching for a tin and placing it before you*". So a failure, a refusal and anything beyond her
+now say to show at most a gesture, and her reply rule never to describe handing something over or a
+task already done unless told it was done (2026-09-25).
 
 Replies are never logged. `/plasticmemories record` turns on the player's own recording: from then
 on, each exchange (the NPC's name, the player's line, her reply, what the models decided) is one

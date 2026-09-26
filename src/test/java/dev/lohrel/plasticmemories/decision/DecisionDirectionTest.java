@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcState;
+import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.Map;
 import java.util.Optional;
@@ -190,6 +191,42 @@ final class DecisionDirectionTest {
         assertTrue(direction.contains("there is no shallow water nearby"), direction);
         assertTrue(direction.contains("do not pretend"), direction);
         assertFalse(direction.contains("setting off"), direction);
+    }
+
+    /**
+     * Play, 2026-09-25: told she had no home to take food from, she wrote "*reaching for a tin and placing
+     * it before you* Here." A failure, a refusal and "beyond her" forbid acting it out, asterisks too.
+     */
+    @Test
+    void whatDidNotHappenIsNotActedOut() {
+        String failed = agreed(SkillId.GIVE_FOOD, ServerAnswer.failed(
+                "you have no home of your own, and you do not take things from chests that are not yours"));
+        String refused = DecisionDirection.describe(decision(Compliance.REFUSE, SkillId.CHOP, Tone.NEUTRAL),
+                state(-60, NpcMood.MISERABLE, 10, Optional.empty(), false), true);
+
+        assertTrue(failed.contains("handing anything over"), failed);
+        assertTrue(failed.contains("a gesture between asterisks is fine"), failed);
+        assertTrue(refused.contains("do not act it out"), refused);
+        assertTrue(refused.contains("at most a gesture"), "a shake of the head is still hers: " + refused);
+    }
+
+    /**
+     * The prompt drops a direction past its budget whole. The worst case: what failed since the last
+     * turn in front (ConversationOrchestrator), then a hostile failure or refusal of the longest skill.
+     */
+    @Test
+    void theLongestDirectionFitsItsBudget() {
+        String reason = "you have no home of your own, and you do not take things from chests that are not yours";
+        int longest = 0;
+        for (SkillId skill : SkillId.values()) {
+            String since = DecisionDirection.since(skill, ServerAnswer.failed(reason)) + " ";
+            longest = Math.max(longest, (since + DecisionDirection.describe(decision(Compliance.OBEY, skill, Tone.HOSTILE),
+                    state(70, NpcMood.HAPPY, 90, Optional.empty(), false), true, "", Optional.of(ServerAnswer.failed(reason))))
+                    .length());
+            longest = Math.max(longest, (since + DecisionDirection.describe(decision(Compliance.REFUSE, skill, Tone.HOSTILE),
+                    state(-60, NpcMood.MISERABLE, 10, Optional.empty(), true), true)).length());
+        }
+        assertTrue(longest <= PromptBuilder.MAX_DIRECTION_LENGTH, "longest direction: " + longest);
     }
 
     /** No answer from the server in time: nothing is claimed either way. */

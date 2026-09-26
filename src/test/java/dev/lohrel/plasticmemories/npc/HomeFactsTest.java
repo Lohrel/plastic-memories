@@ -58,7 +58,7 @@ final class HomeFactsTest {
         HomeContents contents = new HomeContents(HomeContents.Access.MEMBER,
                 List.of(new HomeContents.Stack("othermod:mystery", 3)), Map.of());
 
-        assertEquals("You carry nothing.", HomeFacts.describe(contents, HomeFactsTest::name).strip());
+        assertTrue(HomeFacts.describe(contents, HomeFactsTest::name).startsWith("You carry nothing."));
     }
 
     /** What she carries and whose home it is come first, so a long list is what gets cut, never them. */
@@ -71,5 +71,18 @@ final class HomeFactsTest {
         String facts = HomeFacts.describe(contents, HomeFactsTest::name);
 
         assertTrue(facts.startsWith("You carry 2 Bread."), facts);
+    }
+
+    /** Play, 2026-09-25: with no home she described "rice, miso, pickled radishes" on her shelf. */
+    @Test
+    void whatIsNotThereIsNotToBeInvented() {
+        String homeless = HomeFacts.describe(new HomeContents(HomeContents.Access.NO_HOME, List.of(), Map.of()),
+                HomeFactsTest::name);
+        String member = HomeFacts.describe(new HomeContents(HomeContents.Access.MEMBER, List.of(),
+                Map.of(HomeArea.KITCHEN, List.of(new HomeContents.Stack("minecraft:apple", 3)))), HomeFactsTest::name);
+
+        assertTrue(homeless.contains("no kitchen, pantry or chests"), homeless);
+        assertTrue(member.contains("only what is listed below"), member);
+        assertTrue(member.indexOf("only what is listed") < member.indexOf("In your kitchen"), "the guard comes before the list");
     }
 }
