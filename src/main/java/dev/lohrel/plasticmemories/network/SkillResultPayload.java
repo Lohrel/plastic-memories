@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.network;
 
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.skill.ItemOrder;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.UUID;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -8,8 +9,12 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/** Server -> client: how a skill request turned out. The skill is named so the message can be. */
-public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result)
+/**
+ * Server -> client: how a skill request turned out. The skill is named so the message can be.
+ *
+ * @param amount for a fetch (ADR 025), how many she is bringing (STARTED) or brought (SUCCESS); else 0
+ */
+public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result, int amount)
         implements CustomPacketPayload {
     public static final Type<SkillResultPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(PlasticMemories.MOD_ID, "skill_result"));
@@ -19,10 +24,25 @@ public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, Skil
                 buffer.writeLong(payload.requestId());
                 buffer.writeEnum(payload.skill());
                 buffer.writeEnum(payload.result());
+                buffer.writeVarInt(payload.amount());
             },
             buffer -> new SkillResultPayload(buffer.readUUID(), buffer.readLong(),
                     read(buffer.readVarInt(), SkillId.values(), SkillId.NONE),
-                    read(buffer.readVarInt(), SkillResultCode.values(), SkillResultCode.INVALID_REQUEST)));
+                    read(buffer.readVarInt(), SkillResultCode.values(), SkillResultCode.INVALID_REQUEST),
+                    amount(buffer.readVarInt())));
+
+    public SkillResultPayload {
+        amount = amount(amount);
+    }
+
+    public SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result) {
+        this(npcId, requestId, skill, result, 0);
+    }
+
+    /** A count from the server is a number she will say: out of range, it is no count at all. */
+    static int amount(int amount) {
+        return amount < 0 || amount > ItemOrder.MAX_COUNT ? 0 : amount;
+    }
 
     /**
      * Enums travel by ordinal, so a server with skills this build has never heard of would index

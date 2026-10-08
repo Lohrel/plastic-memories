@@ -99,4 +99,37 @@ final class FoodTransferTest {
         assertEquals(1, pockets.getItem(0).getCount(), "the golden apple is left alone");
         assertTrue(FoodTransfer.takeOne(new SimpleContainer(2), FoodTransfer.MEAL).isEmpty());
     }
+
+    /** Twelve apples asked for, kept in stacks of five: she takes from as many stacks as it needs. */
+    @Test
+    void takesUpToTheCountFromSeveralStacks() {
+        SimpleContainer chest = new SimpleContainer(new ItemStack(Items.APPLE, 5), new ItemStack(Items.STONE, 64),
+                new ItemStack(Items.APPLE, 5), new ItemStack(Items.APPLE, 5));
+        SimpleContainer pockets = new SimpleContainer(9);
+
+        FoodTransfer.Result taken = FoodTransfer.moveUpTo(
+                chest, pockets, pockets.getContainerSize(), 12, stack -> stack.is(Items.APPLE));
+
+        assertEquals(FoodTransferPlan.Result.READY, taken.result());
+        assertEquals(12, taken.quantity());
+        assertEquals(3, FoodTransfer.count(chest, stack -> stack.is(Items.APPLE)));
+        assertEquals(12, FoodTransfer.count(pockets, stack -> stack.is(Items.APPLE)));
+    }
+
+    /** Fewer there than asked: all there is. Room for fewer: what fits, and the rest stays put. */
+    @Test
+    void takesWhatThereIsAndWhatFits() {
+        SimpleContainer chest = new SimpleContainer(new ItemStack(Items.APPLE, 3));
+        SimpleContainer pockets = new SimpleContainer(9);
+        assertEquals(3, FoodTransfer.moveUpTo(chest, pockets, 9, 12, stack -> stack.is(Items.APPLE)).quantity());
+
+        SimpleContainer full = new SimpleContainer(new ItemStack(Items.APPLE, 60), new ItemStack(Items.STONE, 64));
+        SimpleContainer more = new SimpleContainer(new ItemStack(Items.APPLE, 10));
+        FoodTransfer.Result fitted = FoodTransfer.moveUpTo(more, full, 2, 10, stack -> stack.is(Items.APPLE));
+        assertEquals(4, fitted.quantity());
+        assertEquals(6, more.getItem(0).getCount(), "what did not fit is still there");
+
+        assertEquals(FoodTransferPlan.Result.NO_FOOD,
+                FoodTransfer.moveUpTo(new SimpleContainer(2), pockets, 9, 4, stack -> stack.is(Items.APPLE)).result());
+    }
 }

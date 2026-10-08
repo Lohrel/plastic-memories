@@ -22,7 +22,7 @@ These are multi-stage tasks: walk somewhere, do something for a while, come back
 | Skill | Criteria text (what the decision engine sees) | Trigger words | Effort | Needs | Status |
 | --- | --- | --- | --- | --- | --- |
 | `COOK` | cook raw food at a furnace and bring the cooked meal to the player | cook, roast, grill, prepare a meal | 0.7 | raw food, fuel and a furnace in reach | **implemented** |
-| `GIVE_FOOD` | give the player food, fetching it from a nearby chest if they carry none | bring food, something to eat, hand me food | 0.4 | food in reach or a nearby container | **implemented** |
+| `GIVE_FOOD` | give the player food, fetching it from a nearby chest if they carry none | bring food, something to eat, hand me food | 0.4 | food she carries, else her home's kitchen; the food named and the count said, among what is there (ADR 025), else any food, four | **implemented** |
 | `CHOP` | cut down trees, gather wood or logs | wood, log, timber, chop, axe, firewood | 0.6 | a tree within 128 blocks of her whose logs the player could break: the one the player looks at (trunk or crown) first, else the nearest she can walk to (block by block within 16 blocks, beyond that trees standing in the open, at most 32 blocks up or down); fells it whole and brings the wood back | **implemented** |
 | `HARVEST` | farm: harvest crops, wheat, or replant a field | harvest, crop, wheat, farm, field | 0.6 | a hoe, a farm nearby | planned |
 | `FISH` | catch fish at a river or lake | fish, fishing, river, lake, rod | 0.5 | open water nearby | **implemented** |
@@ -74,6 +74,7 @@ Two extra gates apply here:
 
 | Skill | Criteria text | Trigger words | Effort | Needs | Status |
 | --- | --- | --- | --- | --- | --- |
+| `FETCH_ITEM` | bring the player a particular item from a chest or storage | (model only) | 0.3 | the item named, among what she carries and what her home holds where its kind is kept (food: kitchen; armour: bedroom; the rest: storage); the count said, else one tool, weapon or piece of armour and four of anything else; brings what there is and she can carry (ADR 025) | **implemented** |
 | `GIVE_ITEM` | give the player something they are carrying | give, hand me, pass, share | 0.3 | the item, and space in the player's inventory | planned |
 | `TRADE` | buy or sell goods, barter, do business | trade, buy, sell, barter, deal | 0.3 | a profession that trades | planned |
 

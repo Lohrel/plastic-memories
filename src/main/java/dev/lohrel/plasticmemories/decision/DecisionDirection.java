@@ -85,7 +85,8 @@ public final class DecisionDirection {
     public static String since(SkillId skill, ServerAnswer later) {
         String task = skill.description().replace("herself", "yourself");
         return switch (later.kind()) {
-            case DONE -> "Since you last spoke, you finished what you set off to do: " + task + ".";
+            case DONE -> "Since you last spoke, you finished what you set off to do: " + task + "."
+                    + note(later);
             case FAILED -> "Since you last spoke, you had set off to " + task + ", but you could not: "
                     + later.reason() + ".";
             default -> "";
@@ -99,14 +100,16 @@ public final class DecisionDirection {
                 direction.append("You have agreed to ").append(task)
                         .append(", and you are already setting off to do it. Write the words of "
                                 + "someone doing it: grumble about it if that is who you are, but "
-                                + "do not refuse and do not say you will not.");
+                                + "do not refuse and do not say you will not.")
+                        .append(note(server));
                 if (!scene.isBlank()) {
                     direction.append(' ').append(scene);
                 }
             }
             case DONE -> {
                 direction.append("You have just done it: ").append(task)
-                        .append(". Write the words of someone who did it, as they do it.");
+                        .append(". Write the words of someone who did it, as they do it.")
+                        .append(note(server));
                 if (!scene.isBlank()) {
                     direction.append(' ').append(scene);
                 }
@@ -119,6 +122,15 @@ public final class DecisionDirection {
                     .append(", but it is not settled whether you can: do not say you have started or "
                             + "that you are doing it, only that you are willing.");
         }
+    }
+
+    /** What she should know about a task that started or is done, as a sentence of its own; else empty. */
+    private static String note(ServerAnswer answer) {
+        if (answer.reason().isEmpty()) {
+            return "";
+        }
+        String note = answer.reason();
+        return " " + Character.toUpperCase(note.charAt(0)) + note.substring(1) + ".";
     }
 
     private static java.util.Optional<String> tone(Tone tone) {

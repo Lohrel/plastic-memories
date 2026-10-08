@@ -48,6 +48,12 @@ final class ContainerSearchProgress {
         advance();
     }
 
+    /** Every container seen and fewer found than wanted: she brings what she found. */
+    void carryWhatWasFound() {
+        requirePhase(Phase.EXHAUSTED);
+        phase = Phase.CARRYING;
+    }
+
     void pathFailed() {
         requirePhase(Phase.MOVING);
         advance();

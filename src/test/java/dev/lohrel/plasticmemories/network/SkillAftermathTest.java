@@ -3,7 +3,11 @@ package dev.lohrel.plasticmemories.network;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.lohrel.plasticmemories.home.HomeArea;
+import dev.lohrel.plasticmemories.skill.Fetching;
+import dev.lohrel.plasticmemories.skill.ItemOrder;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -84,7 +88,7 @@ final class SkillAftermathTest {
         SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7302L, SkillId.COOK, SkillResultCode.NO_FURNACE));
         SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7301L, SkillId.CHOP, SkillResultCode.SUCCESS));
 
-        assertEquals(new SkillAftermath.Later(SkillId.CHOP, SkillResultCode.SUCCESS), SkillAftermath.take(npc).orElseThrow());
+        assertEquals(new SkillAftermath.Later(SkillId.CHOP, SkillResultCode.SUCCESS, 0, Optional.empty()), SkillAftermath.take(npc).orElseThrow());
     }
 
     /** "Look at that!" while she works takes nothing from her: the work's end is still news. */
@@ -110,5 +114,28 @@ final class SkillAftermathTest {
         SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7201L, SkillId.WAVE, SkillResultCode.SUCCESS));
 
         assertTrue(SkillAftermath.take(npc).isEmpty());
+    }
+
+    /** A fetch that ends later is told with what was fetched and how many she brought. */
+    @Test
+    void aFetchIsToldWithWhatAndHowMany() {
+        UUID npc = UUID.randomUUID();
+        Fetching apples = new Fetching(Optional.of(new ItemOrder("minecraft:apple", 12)), "Apple",
+                Optional.of(HomeArea.KITCHEN), 12, true);
+        SkillAftermath.track(npc, 7101L, SkillId.GIVE_FOOD, Optional.of(apples));
+
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7101L, SkillId.GIVE_FOOD, SkillResultCode.SUCCESS, 8));
+
+        SkillAftermath.Later later = SkillAftermath.take(npc).orElseThrow();
+        assertEquals(8, later.amount());
+        assertEquals(Optional.of(apples), later.fetching());
+    }
+
+    /** A count from the server is a number, not a promise: out of range is no count at all. */
+    @Test
+    void anAmountOutOfRangeIsNone() {
+        assertEquals(0, SkillResultPayload.amount(-5));
+        assertEquals(0, SkillResultPayload.amount(ItemOrder.MAX_COUNT + 1));
+        assertEquals(8, SkillResultPayload.amount(8));
     }
 }

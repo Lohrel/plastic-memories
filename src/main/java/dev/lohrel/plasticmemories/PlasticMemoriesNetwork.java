@@ -40,7 +40,8 @@ public final class PlasticMemoriesNetwork {
     // 13: nineteen skills appended (recognised, not built yet): skill ids are sent by ordinal.
     // 15: NO_HOME and NOT_A_MEMBER result codes (ADR 021): she opens chests only in her home, for its people.
     // 16: the NPC state carries what she carries and her home holds (ADR 025), not whether she could cook.
-    private static final String PROTOCOL_VERSION = "16";
+    // 17: fetch orders (ADR 025): an item and a count in the skill detail, NO_ITEM, and a count in the result.
+    private static final String PROTOCOL_VERSION = "17";
 
     private PlasticMemoriesNetwork() {
     }

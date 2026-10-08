@@ -19,11 +19,11 @@ public final class SkillClientPayloadHandler {
      * request id. Later answers for the same request (the task ending) find nobody waiting.
      */
     static void settle(SkillResultPayload payload) {
-        if (PendingNpcRequests.SKILL_RESULTS.complete(payload.npcId(), payload.requestId(), payload.result())) {
+        if (PendingNpcRequests.SKILL_RESULTS.complete(payload.npcId(), payload.requestId(), payload)) {
             SkillAftermath.answered(payload.npcId(), payload.requestId(), payload.result());
         } else {
             // Nobody waiting: the task ended after its reply. Worth telling her next time.
-            SkillAftermath.record(payload.npcId(), payload.requestId(), payload.result());
+            SkillAftermath.record(payload.npcId(), payload.requestId(), payload.result(), payload.amount());
         }
     }
 

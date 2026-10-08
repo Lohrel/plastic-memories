@@ -102,12 +102,20 @@ public final class SkillServerPayloadHandler {
         FLOOD_GUARD.clear();
     }
 
-    /** Only SHOW_ME takes an argument, and only a place this build knows by name. */
+    /**
+     * SHOW_ME takes a place this build knows by name; FETCH_ITEM an item that exists and a count, and
+     * GIVE_FOOD a food and a count, or a count alone (ADR 025). Nothing else takes an argument.
+     */
     static boolean validDetail(SkillId skill, String detail) {
         if (detail.isEmpty()) {
             return true;
         }
-        return skill == SkillId.SHOW_ME && Place.parse(detail).isPresent();
+        return switch (skill) {
+            case SHOW_ME -> Place.parse(detail).isPresent();
+            case FETCH_ITEM -> BringOrder.item(detail).isPresent();
+            case GIVE_FOOD -> BringOrder.food(detail).isPresent();
+            default -> false;
+        };
     }
 
     /** Unknown names are rejected, never guessed: the client may be any version, or hostile. */

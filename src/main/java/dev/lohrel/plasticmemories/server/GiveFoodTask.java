@@ -1,35 +1,36 @@
 package dev.lohrel.plasticmemories.server;
 
-import dev.lohrel.plasticmemories.home.HomeArea;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Server-side GIVE_FOOD skill: bring the requesting player some food they can eat now. Also
- * SHARE_MEAL, which fetches the same way but ends with the NPC sitting down by the player and
- * eating one plain meal of their own.
+ * Server-side GIVE_FOOD and FETCH_ITEM skills: bring the requesting player what they asked for (ADR
+ * 025), any food or one item, as many as asked. Also SHARE_MEAL, which fetches the same way but ends
+ * with the NPC sitting down by the player and eating one plain meal of their own.
  *
- * <p>If the NPC already carries food it walks straight to the player. Otherwise it visits nearby
- * containers one by one (MOVING -> EXAMINING), takes food from the first one that has some
- * (CARRYING), then walks back and hands it over. Every tick re-checks that the player, NPC and
- * permissions are still valid, because anything can change while the task runs.
+ * <p>If the NPC already carries enough it walks straight to the player. Otherwise it visits the
+ * containers of the one area of its home where such things are kept, one by one (MOVING ->
+ * EXAMINING), taking what it still needs from each, until it has enough or has seen them all
+ * (CARRYING), then walks back and hands over what it has. Every tick re-checks that the player, NPC
+ * and permissions are still valid, because anything can change while the task runs.
  */
 final class GiveFoodTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 120; // Hard 2-minute cap for the whole task.
     private static final int TARGET_INTERACTION_TICKS = 60;
-    static final int MAX_DELIVERY_QUANTITY = 4;
     private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
     private static final double MOVEMENT_SPEED = 0.65;
     private static final int MEAL_TICKS = 20 * 8;
@@ -47,15 +48,19 @@ final class GiveFoodTask implements NpcTask {
     private final long requestId;
     private final long deadline;
     private final List<BlockPos> containerTargets;
-    /** Null when the NPC already had food, so there is no container search. */
+    /** Null when she brings only what she carries, so there is no container search. */
     private final ContainerSearchProgress containerProgress;
     private final NpcNavigator navigator;
     private final Purpose purpose;
+    private final SkillId skill;
+    private final BringOrder order;
+    /** How many she set off to bring: what she carried, and what she knew was in the chests. */
+    private final int amount;
     private final NpcSeat seat;
     /** The food is only taken from the NPC when the meal is finished. */
     private final NpcMeal meal;
     private BlockPos openedContainerPosition;
-    // These two pick the failure code when every container is used up: NO_FOOD beats NO_PATH beats NO_CONTAINER.
+    // These two pick the failure code when every container is used up: none there beats NO_PATH beats NO_CONTAINER.
     private boolean reachedContainer;
     private boolean failedContainerPath;
     private boolean finished;
@@ -68,7 +73,10 @@ final class GiveFoodTask implements NpcTask {
             long deadline,
             List<BlockPos> containerTargets,
             ContainerSearchProgress containerProgress,
-            Purpose purpose) {
+            Purpose purpose,
+            SkillId skill,
+            BringOrder order,
+            int amount) {
         this.player = player;
         this.npc = npc;
         this.originLevel = originLevel;
@@ -78,35 +86,70 @@ final class GiveFoodTask implements NpcTask {
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
         this.containerProgress = containerProgress;
         this.purpose = purpose;
+        this.skill = skill;
+        this.order = order;
+        this.amount = amount;
         this.seat = new NpcSeat(npc.entity());
         this.meal = new NpcMeal(npc, originLevel);
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, Purpose purpose) {
+        return purpose == Purpose.SHARE
+                ? start(player, npc, requestId, SkillId.SHARE_MEAL, purpose, BringOrder.meal())
+                : start(player, npc, requestId, SkillId.GIVE_FOOD, purpose, BringOrder.anyFood(BringOrder.SOME));
+    }
+
+    /**
+     * GIVE_FOOD or FETCH_ITEM with the client's order (ADR 025). A fetch with no item is the client
+     * finding none of what was asked: she says why, as for any fetch.
+     */
+    static TaskStartResult fetch(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill, String detail) {
+        if (skill == SkillId.FETCH_ITEM && detail.isEmpty()) {
+            ServerLevel level = player.serverLevel();
+            return TaskStartResult.failed(HomeContainers.homeOf(level, npc.entity()).isEmpty() ? SkillResultCode.NO_HOME
+                    : !HomeContainers.belongs(level, npc.entity(), player) ? SkillResultCode.NOT_A_MEMBER
+                    : SkillResultCode.NO_ITEM);
+        }
+        Optional<BringOrder> order = skill == SkillId.FETCH_ITEM ? BringOrder.item(detail) : BringOrder.food(detail);
+        return order.map(bring -> start(player, npc, requestId, skill, Purpose.DELIVER, bring))
+                .orElse(TaskStartResult.failed(SkillResultCode.INVALID_REQUEST));
+    }
+
+    private static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill,
+                                         Purpose purpose, BringOrder order) {
         ServerLevel originLevel = player.serverLevel();
-        boolean npcHasFood = FoodTransfer.has(npc.inventory(), wanted(purpose));
-        if (!npcHasFood && HomeContainers.homeOf(originLevel, npc.entity()).isEmpty()) {
-            return TaskStartResult.failed(SkillResultCode.NO_HOME);
-        }
-        if (!npcHasFood && !HomeContainers.belongs(originLevel, npc.entity(), player)) {
-            return TaskStartResult.failed(SkillResultCode.NOT_A_MEMBER);
-        }
-        // Food is looked for in her kitchen only (ADR 025).
-        List<BlockPos> targets = npcHasFood
+        int carried = FoodTransfer.count(npc.inventory(), order.wanted());
+        boolean home = HomeContainers.homeOf(originLevel, npc.entity()).isPresent();
+        boolean member = home && HomeContainers.belongs(originLevel, npc.entity(), player);
+        // Only the area such things are kept in (ADR 025): food in the kitchen, and nowhere else.
+        List<BlockPos> targets = carried >= order.count() || !member
                 ? List.of()
-                : HomeContainers.containers(originLevel, npc.entity(), HomeArea.KITCHEN, player);
-        GiveFoodStartPlanner.Result start = GiveFoodStartPlanner.resolve(npcHasFood, targets.size());
-        if (start == GiveFoodStartPlanner.Result.NO_CONTAINER) {
-            return TaskStartResult.failed(SkillResultCode.NO_CONTAINER);
+                : HomeContainers.containers(originLevel, npc.entity(), order.area(), player);
+        // Counted now, so the first answer can say there are none, or fewer than asked (ADR 014, 022),
+        // rather than her setting off and finding out at the chest.
+        int there = 0;
+        ItemStack sample = ItemStack.EMPTY;
+        for (BlockPos position : targets) {
+            Optional<Container> store = HomeContainers.open(originLevel, npc.entity(), position, player, order.area());
+            if (store.isPresent()) {
+                there += FoodTransfer.count(store.get(), order.wanted());
+                if (sample.isEmpty()) {
+                    sample = first(store.get(), order.wanted());
+                }
+            }
+            if (there >= order.count() - carried) {
+                // Enough known of: the rest are not opened, nor their claim mods asked, until she is there.
+                break;
+            }
         }
-        // Looked for now, so the first answer can say there is none (ADR 014, 022), rather than her
-        // setting off and finding out at the chest.
-        if (!npcHasFood && targets.stream()
-                .flatMap(position -> HomeContainers.open(originLevel, npc.entity(), position, player, HomeArea.KITCHEN).stream())
-                .noneMatch(store -> FoodTransfer.has(store, wanted(purpose)))) {
-            return TaskStartResult.failed(SkillResultCode.NO_FOOD);
+        int room = sample.isEmpty() ? 0 : FoodTransfer.room(npc.inventory(), sample);
+        GiveFoodStartPlanner.Plan plan = GiveFoodStartPlanner.resolve(
+                order.count(), carried, home, member, targets.size(), there, room, order.noneThere(),
+                skill == SkillId.FETCH_ITEM);
+        if (plan.result() == GiveFoodStartPlanner.Result.FAILED) {
+            return TaskStartResult.failed(plan.failure());
         }
-        ContainerSearchProgress progress = start == GiveFoodStartPlanner.Result.SEARCH_CONTAINERS
+        ContainerSearchProgress progress = plan.result() == GiveFoodStartPlanner.Result.SEARCH_CONTAINERS
                 ? new ContainerSearchProgress(targets.size(), TARGET_INTERACTION_TICKS)
                 : null;
         return TaskStartResult.started(new GiveFoodTask(
@@ -117,15 +160,23 @@ final class GiveFoodTask implements NpcTask {
                 originLevel.getGameTime() + MAX_DURATION_TICKS,
                 targets,
                 progress,
-                purpose));
+                purpose,
+                skill,
+                order,
+                plan.amount()), plan.amount());
     }
 
-    private static Predicate<ItemStack> wanted(Purpose purpose) {
-        return purpose == Purpose.SHARE ? FoodTransfer.MEAL : FoodTransfer.FOOD;
+    private static ItemStack first(Container container, Predicate<ItemStack> wanted) {
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            if (wanted.test(container.getItem(slot))) {
+                return container.getItem(slot);
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
-    private SkillId skill() {
-        return purpose == Purpose.SHARE ? SkillId.SHARE_MEAL : SkillId.GIVE_FOOD;
+    private int held() {
+        return FoodTransfer.count(npc.inventory(), order.wanted());
     }
 
     /** Eating together is company: asked for something else, she puts the food down. */
@@ -167,7 +218,7 @@ final class GiveFoodTask implements NpcTask {
         } else if (containerProgress.phase() == ContainerSearchProgress.Phase.EXAMINING) {
             tickExaminingContainer(gameTime);
         } else {
-            finish(containerExhaustionResult());
+            finishIfContainersExhausted();
         }
         return finished;
     }
@@ -215,7 +266,7 @@ final class GiveFoodTask implements NpcTask {
                 navigator.stop();
                 return;
             }
-            var resolved = HomeContainers.open(level, npc.entity(), target, player, HomeArea.KITCHEN);
+            var resolved = HomeContainers.open(level, npc.entity(), target, player, order.area());
             if (resolved.isEmpty()) {
                 skipCurrentContainer(false);
                 return;
@@ -254,33 +305,36 @@ final class GiveFoodTask implements NpcTask {
 
         // Look the container up again: it may have been broken, locked or emptied during the wait.
         closeContainer();
-        var liveContainer = HomeContainers.open(originLevel, npc.entity(), target, player, HomeArea.KITCHEN);
+        var liveContainer = HomeContainers.open(originLevel, npc.entity(), target, player, order.area());
         if (liveContainer.isEmpty()) {
             containerProgress.inspected(false);
             finishIfContainersExhausted();
             return;
         }
-        FoodTransfer.Result transfer = FoodTransfer.move(
-                liveContainer.orElseThrow(),
-                npc.inventory(),
-                npc.inventory().getContainerSize(),
-                purpose == Purpose.SHARE ? 1 : MAX_DELIVERY_QUANTITY,
-                wanted(purpose));
-        if (transfer.result() == FoodTransferPlan.Result.READY) {
-            containerProgress.inspected(true);
-            return;
-        }
-        if (transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL) {
+        int still = amount - held();
+        FoodTransfer.Result transfer = still <= 0
+                ? new FoodTransfer.Result(FoodTransferPlan.Result.READY, 0)
+                : FoodTransfer.moveUpTo(liveContainer.orElseThrow(), npc.inventory(),
+                        npc.inventory().getContainerSize(), still, order.wanted());
+        if (transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL && held() == 0) {
             finish(SkillResultCode.NPC_INVENTORY_FULL);
             return;
         }
-        // No food here, try the next container.
+        // Took fewer than she still needed though some are left here: her hands are full.
+        boolean handsFull = transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL
+                || transfer.quantity() < still && FoodTransfer.has(liveContainer.orElseThrow(), order.wanted());
+        // Enough, or her hands are full: back to the player with what she has.
+        if (held() >= amount || handsFull) {
+            containerProgress.inspected(true);
+            return;
+        }
+        // Not here, or not enough here: try the next container.
         containerProgress.inspected(false);
         finishIfContainersExhausted();
     }
 
     private void tickDelivery(long gameTime) {
-        npc.holdItem(NpcHands.first(npc.inventory(), wanted(purpose)));
+        npc.holdItem(NpcHands.first(npc.inventory(), order.wanted()));
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             if (purpose == Purpose.SHARE) {
                 sitDownToEat(gameTime);
@@ -295,20 +349,23 @@ final class GiveFoodTask implements NpcTask {
         }
     }
 
-    /** Food that doesn't fit in the player's inventory stays with the NPC rather than being dropped. */
+    /**
+     * As many as she set off to bring, of only what was asked for. What doesn't fit in the player's
+     * inventory stays with the NPC rather than being dropped.
+     */
     private void deliver() {
         navigator.stop();
-        FoodTransfer.Result transfer = FoodTransfer.moveFood(
-                npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, MAX_DELIVERY_QUANTITY);
+        FoodTransfer.Result transfer = FoodTransfer.moveUpTo(
+                npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, amount, order.wanted());
         // What vanilla's own /give does: the tick only pushes the menu the player has open, so an
         // item dropped into their inventory behind an open screen would not reach them.
         player.containerMenu.broadcastChanges();
         if (transfer.result() == FoodTransferPlan.Result.NO_FOOD) {
-            finish(SkillResultCode.NO_FOOD);
+            finish(order.noneThere());
         } else if (transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL) {
             finish(SkillResultCode.INVENTORY_FULL);
         } else {
-            finish(SkillResultCode.SUCCESS);
+            finish(SkillResultCode.SUCCESS, transfer.quantity());
         }
     }
 
@@ -364,15 +421,21 @@ final class GiveFoodTask implements NpcTask {
         finishIfContainersExhausted();
     }
 
+    /** Every container seen: back with what she found, or why there is nothing. */
     private void finishIfContainersExhausted() {
-        if (containerProgress.phase() == ContainerSearchProgress.Phase.EXHAUSTED) {
+        if (containerProgress.phase() != ContainerSearchProgress.Phase.EXHAUSTED) {
+            return;
+        }
+        if (held() > 0) {
+            containerProgress.carryWhatWasFound();
+        } else {
             finish(containerExhaustionResult());
         }
     }
 
     private SkillResultCode containerExhaustionResult() {
         if (reachedContainer) {
-            return SkillResultCode.NO_FOOD;
+            return order.noneThere();
         }
         return failedContainerPath ? SkillResultCode.NO_PATH : SkillResultCode.NO_CONTAINER;
     }
@@ -392,12 +455,17 @@ final class GiveFoodTask implements NpcTask {
     }
 
     private void finish(SkillResultCode result) {
+        finish(result, 0);
+    }
+
+    /** @param brought how many she handed over, for a fetch that succeeded */
+    private void finish(SkillResultCode result, int brought) {
         meal.end();
         seat.stand();
         closeContainer();
         navigator.stop();
         finished = true;
-        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, skill(), result));
+        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, skill, result, brought));
     }
 
 }

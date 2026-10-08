@@ -15,8 +15,8 @@ public final class PendingNpcRequests<T> {
     public static final PendingNpcRequests<NpcProfileResponse> PROFILES = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcAppearanceResponse> APPEARANCES = new PendingNpcRequests<>();
     public static final PendingNpcRequests<NpcPartUploadResultPayload> PART_UPLOADS = new PendingNpcRequests<>();
-    /** A skill request's first answer, which the NPC's reply waits for (ADR 014). */
-    public static final PendingNpcRequests<SkillResultCode> SKILL_RESULTS = new PendingNpcRequests<>();
+    /** A skill request's first answer, which the NPC's reply waits for (ADR 014), with its count (ADR 025). */
+    public static final PendingNpcRequests<SkillResultPayload> SKILL_RESULTS = new PendingNpcRequests<>();
 
     private final ConcurrentHashMap<Long, Pending<T>> pending = new ConcurrentHashMap<>();
 

@@ -27,5 +27,7 @@ public enum SkillResultCode {
     /** She has no home, and takes nothing from any chest (ADR 021). */
     NO_HOME,
     /** Asked by someone who does not belong to her home: its things are not theirs (ADR 021). */
-    NOT_A_MEMBER
+    NOT_A_MEMBER,
+    /** None of the item asked for is in its area of her home, nor on her (ADR 025). */
+    NO_ITEM
 }

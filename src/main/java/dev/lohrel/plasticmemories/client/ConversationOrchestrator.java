@@ -55,6 +55,7 @@ import dev.lohrel.plasticmemories.npc.NpcDisposition;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import dev.lohrel.plasticmemories.npc.NpcNames;
+import dev.lohrel.plasticmemories.npc.HomeContents;
 import dev.lohrel.plasticmemories.npc.HomeFacts;
 import dev.lohrel.plasticmemories.npc.NpcSnapshot;
 import dev.lohrel.plasticmemories.npc.NpcState;
@@ -64,6 +65,8 @@ import dev.lohrel.plasticmemories.provider.OpenAiCompatibleProvider;
 import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.provider.PromptPersona;
 import dev.lohrel.plasticmemories.provider.ProviderSettingsStore;
+import dev.lohrel.plasticmemories.skill.Fetching;
+import dev.lohrel.plasticmemories.skill.ItemOrders;
 import dev.lohrel.plasticmemories.skill.ModelReplyParser;
 import dev.lohrel.plasticmemories.skill.Place;
 import dev.lohrel.plasticmemories.skill.SkillId;
@@ -463,24 +466,40 @@ public final class ConversationOrchestrator {
         if (!decision.actsOnSkill() || !SkillId.implemented().contains(skill)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        String detail = detailFor(skill, message);
-        long requestId = nextRequestId.getAndIncrement();
-        // How it ends later is told on the next turn (SkillAftermath).
-        SkillAftermath.track(npcId, requestId, skill);
-        // Waiting before sending, so even an instant answer finds someone to hand it to.
-        CompletableFuture<Optional<ServerAnswer>> answer = PendingNpcRequests.SKILL_RESULTS.expect(npcId, requestId)
-                .orTimeout(SKILL_ANSWER_SECONDS, TimeUnit.SECONDS)
-                .handle((result, error) -> Optional.of(error != null
-                        ? ServerAnswer.noAnswer()
-                        : SkillOutcomes.answer(skill, result)));
-        Minecraft.getInstance().execute(() -> PacketDistributor.sendToServer(
-                new SkillRequestPayload(npcId, requestId, skill.name(), detail)));
-        return answer;
+        // Which item and how many, among what she knows is there, named by the client's own game on
+        // its own thread (ADR 025); the packet is sent from there too.
+        return CompletableFuture.supplyAsync(
+                        () -> ItemOrders.read(skill, message, turn.context().snapshot().home(), ClientItemCatalogue.INSTANCE),
+                        Minecraft.getInstance())
+                .thenCompose(fetching -> {
+                    if (skill == SkillId.FETCH_ITEM && unknown(turn.context().snapshot().home())) {
+                        // What her home holds was not told in time: "none of it there" would be a guess.
+                        return CompletableFuture.completedFuture(Optional.of(ServerAnswer.noAnswer()));
+                    }
+                    String detail = fetching.map(Fetching::detail).orElseGet(() -> detailFor(skill, message));
+                    long requestId = nextRequestId.getAndIncrement();
+                    // How it ends later is told on the next turn (SkillAftermath).
+                    SkillAftermath.track(npcId, requestId, skill, fetching);
+                    // Waiting before sending, so even an instant answer finds someone to hand it to.
+                    CompletableFuture<Optional<ServerAnswer>> answer = PendingNpcRequests.SKILL_RESULTS
+                            .expect(npcId, requestId)
+                            .orTimeout(SKILL_ANSWER_SECONDS, TimeUnit.SECONDS)
+                            .handle((result, error) -> Optional.of(error != null
+                                    ? ServerAnswer.noAnswer()
+                                    : SkillOutcomes.answer(skill, result.result(), result.amount(), fetching)));
+                    Minecraft.getInstance().execute(() -> PacketDistributor.sendToServer(
+                            new SkillRequestPayload(npcId, requestId, skill.name(), detail)));
+                    return answer;
+                });
+    }
+
+    private static boolean unknown(HomeContents home) {
+        return home.access() == HomeContents.Access.UNKNOWN;
     }
 
     /**
-     * The one bounded argument a skill takes, read from what the player said: which place to show
-     * them. Only the place's name goes to the server, never the words it was read from.
+     * The one bounded argument a skill takes besides an item order, read from what the player said:
+     * which place to show them. Only the place's name goes to the server, never the words it was read from.
      */
     private static String detailFor(SkillId skill, String message) {
         return skill == SkillId.SHOW_ME ? Place.of(message).name() : "";
@@ -747,7 +766,29 @@ public final class ConversationOrchestrator {
                     + skill.name().toLowerCase(Locale.ROOT) + "."));
             return 0;
         }
-        sendSkillRequest(target.orElseThrow().npcId(), skill, detailFor(skill, words), true);
+        UUID npcId = target.orElseThrow().npcId();
+        if (!words.isBlank() && (skill == SkillId.GIVE_FOOD || skill == SkillId.FETCH_ITEM)) {
+            // Which item is read from what she knows, so what she knows is asked for first (ADR 025).
+            SkillId fetch = skill;
+            long stateRequestId = nextRequestId.getAndIncrement();
+            stateInbox.expect(npcId, stateRequestId)
+                    .completeOnTimeout(NpcSnapshot.unknown(), 3, TimeUnit.SECONDS)
+                    .thenAcceptAsync(snapshot -> {
+                        if (fetch == SkillId.FETCH_ITEM && unknown(snapshot.home())) {
+                            showLocal(Component.literal("[Plastic Memories] The NPC did not say what her home holds; try again."));
+                            return;
+                        }
+                        sendSkillRequest(npcId, fetch, ItemOrders.read(fetch, words, snapshot.home(),
+                                ClientItemCatalogue.INSTANCE).map(Fetching::detail).orElse(""), true);
+                    }, Minecraft.getInstance())
+                    .exceptionally(error -> {
+                        LOGGER.warn("Plastic Memories: the fetch request could not be sent", error);
+                        return null;
+                    });
+            PacketDistributor.sendToServer(new NpcStateRequestPayload(npcId, stateRequestId));
+            return 1;
+        }
+        sendSkillRequest(npcId, skill, detailFor(skill, words), true);
         return 1;
     }
 
@@ -1048,7 +1089,8 @@ public final class ConversationOrchestrator {
     /** How the last task ended, if it did since she last spoke, as the opening of the direction; else empty. */
     private static String sinceLastTurn(UUID npcId) {
         return SkillAftermath.take(npcId)
-                .map(later -> DecisionDirection.since(later.skill(), SkillOutcomes.answer(later.skill(), later.result())))
+                .map(later -> DecisionDirection.since(later.skill(),
+                        SkillOutcomes.answer(later.skill(), later.result(), later.amount(), later.fetching())))
                 .filter(sentence -> !sentence.isEmpty())
                 .map(sentence -> sentence + " ")
                 .orElse("");

@@ -47,4 +47,17 @@ final class CookContainerSearchProgressTest {
         assertEquals(ContainerSearchProgress.Phase.MOVING, progress.phase());
         assertEquals(0, progress.currentIndex().orElseThrow());
     }
+
+    /** Every container looked in, fewer found than asked: she brings what she found. */
+    @Test
+    void whatWasFoundIsCarriedOnceEveryContainerIsSeen() {
+        ContainerSearchProgress progress = new ContainerSearchProgress(1, 60);
+        progress.arrived(100L);
+        progress.inspected(false);
+        assertEquals(ContainerSearchProgress.Phase.EXHAUSTED, progress.phase());
+
+        progress.carryWhatWasFound();
+
+        assertEquals(ContainerSearchProgress.Phase.CARRYING, progress.phase());
+    }
 }

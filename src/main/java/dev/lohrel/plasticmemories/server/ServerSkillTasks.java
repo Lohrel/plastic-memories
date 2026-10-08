@@ -119,14 +119,15 @@ public final class ServerSkillTasks {
         // The old task's tool was for show; the new one takes up its own on its first tick.
         npc.holdItem(ItemStack.EMPTY);
         ACTIVE_TASKS.put(npc.id(), start.task());
-        respond(player, npc, skill, requestId, SkillResultCode.STARTED);
+        PacketDistributor.sendToPlayer(player,
+                new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount()));
     }
 
     private static TaskStartResult create(
             ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail) {
         return switch (skill) {
             case COOK -> CookTask.start(player, npc, requestId);
-            case GIVE_FOOD -> GiveFoodTask.start(player, npc, requestId, GiveFoodTask.Purpose.DELIVER);
+            case GIVE_FOOD, FETCH_ITEM -> GiveFoodTask.fetch(player, npc, requestId, skill, detail);
             case SHARE_MEAL -> GiveFoodTask.start(player, npc, requestId, GiveFoodTask.Purpose.SHARE);
             case EAT -> EatTask.start(player, npc, requestId);
             case LOOK_THERE -> TaskStartResult.started(LookTask.start(player, npc, requestId));

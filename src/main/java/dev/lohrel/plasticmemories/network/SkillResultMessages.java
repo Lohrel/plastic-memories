@@ -40,6 +40,7 @@ final class SkillResultMessages {
             case NPC_INVENTORY_FULL -> "The NPC has no room to carry anything.";
             case NO_HOME -> "The NPC has no home: she takes nothing from chests. Mark one with a Home Deed.";
             case NOT_A_MEMBER -> "You do not belong to the NPC's home: she takes nothing from it for you.";
+            case NO_ITEM -> "None of that in the NPC's home: food is kept in the kitchen, armour in the bedroom, the rest in storage.";
         };
     }
 
@@ -47,6 +48,7 @@ final class SkillResultMessages {
         return switch (skill) {
             case COOK -> "Cooking: the NPC is looking for something raw and a furnace.";
             case GIVE_FOOD -> "Fetching food: the NPC is looking for something to bring you.";
+            case FETCH_ITEM -> "Fetching: the NPC goes to get what you asked for.";
             case FOLLOW -> "The NPC is following you. Ask them to stop, or to wait somewhere.";
             case WAIT -> "The NPC goes to wait there.";
             case BATH -> "The NPC goes to take a bath.";
@@ -67,6 +69,7 @@ final class SkillResultMessages {
         return switch (skill) {
             case COOK, GIVE_FOOD -> "Food delivered.";
             case CHOP -> "Wood delivered.";
+            case FETCH_ITEM -> "Delivered.";
             case FISH -> "The catch is yours.";
             case FOLLOW -> "The NPC stops following you.";
             case WAIT -> "The NPC stops waiting.";

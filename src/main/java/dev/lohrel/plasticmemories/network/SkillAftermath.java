@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.network;
 
+import dev.lohrel.plasticmemories.skill.Fetching;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,11 +16,16 @@ public final class SkillAftermath {
     /** Far more requests than a conversation has open at once. */
     static final int MAX_TRACKED = 64;
 
-    /** How a task ended, for one NPC. */
-    public record Later(SkillId skill, SkillResultCode result) {
+    /**
+     * How a task ended, for one NPC.
+     *
+     * @param amount   for a fetch, how many she brought; else 0
+     * @param fetching for a fetch, what she went for (ADR 025)
+     */
+    public record Later(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching) {
     }
 
-    private record Asked(UUID npc, SkillId skill) {
+    private record Asked(UUID npc, SkillId skill, Optional<Fetching> fetching) {
     }
 
     /** News waiting to be told, and the request it came from (ids only ever grow). */
@@ -37,10 +43,15 @@ public final class SkillAftermath {
      * glances, over as they happen and taking her from nothing, are not tracked at all.
      */
     public static synchronized void track(UUID npc, long requestId, SkillId skill) {
+        track(npc, requestId, skill, Optional.empty());
+    }
+
+    /** @param fetching for a fetch, what she went for, so its end can say what she brought */
+    public static synchronized void track(UUID npc, long requestId, SkillId skill, Optional<Fetching> fetching) {
         if (skill.social() || skill.glance()) {
             return;
         }
-        TRACKED.put(requestId, new Asked(npc, skill));
+        TRACKED.put(requestId, new Asked(npc, skill, fetching));
         while (TRACKED.size() > MAX_TRACKED) {
             TRACKED.remove(TRACKED.keySet().iterator().next());
         }
@@ -67,13 +78,13 @@ public final class SkillAftermath {
     }
 
     /** A result after the first answer (nobody was waiting for it): kept if the request was tracked. */
-    static synchronized void record(UUID npc, long requestId, SkillResultCode result) {
+    static synchronized void record(UUID npc, long requestId, SkillResultCode result, int amount) {
         Asked asked = TRACKED.get(requestId);
         if (asked == null || !asked.npc().equals(npc) || result == SkillResultCode.STARTED) {
             return;
         }
         TRACKED.remove(requestId);
-        WAITING.put(npc, new News(requestId, new Later(asked.skill(), result)));
+        WAITING.put(npc, new News(requestId, new Later(asked.skill(), result, amount, asked.fetching())));
         while (WAITING.size() > MAX_TRACKED) {
             WAITING.remove(WAITING.keySet().iterator().next());
         }

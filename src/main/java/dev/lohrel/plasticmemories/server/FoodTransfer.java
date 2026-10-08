@@ -63,6 +63,36 @@ final class FoodTransfer {
         return new Result(FoodTransferPlan.Result.READY, inserted);
     }
 
+    /**
+     * Moves up to {@code maximumQuantity} wanted items, from as many stacks as it takes. READY when
+     * anything moved; otherwise why nothing did.
+     */
+    static Result moveUpTo(Container source, Container destination, int destinationSlots, int maximumQuantity,
+                           Predicate<ItemStack> wanted) {
+        int moved = 0;
+        Result last = new Result(FoodTransferPlan.Result.NO_FOOD, 0);
+        while (moved < maximumQuantity) {
+            last = move(source, destination, destinationSlots, maximumQuantity - moved, wanted);
+            if (last.result() != FoodTransferPlan.Result.READY) {
+                break;
+            }
+            moved += last.quantity();
+        }
+        return moved > 0 ? new Result(FoodTransferPlan.Result.READY, moved) : last;
+    }
+
+    /** How many wanted items the container holds. */
+    static int count(Container container, Predicate<ItemStack> wanted) {
+        int count = 0;
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            ItemStack stack = container.getItem(slot);
+            if (wanted.test(stack)) {
+                count += stack.getCount();
+            }
+        }
+        return count;
+    }
+
     static boolean hasFood(Container container) {
         return has(container, FOOD);
     }
@@ -96,6 +126,11 @@ final class FoodTransfer {
             candidates.add(new FoodCandidate(slot, stack.getCount(), wanted.test(stack)));
         }
         return candidates;
+    }
+
+    /** How many more of this item the container has room for. */
+    static int room(Container destination, ItemStack sample) {
+        return destinationCapacity(destination, destination.getContainerSize(), sample);
     }
 
     private static int destinationCapacity(Container destination, int destinationSlots, ItemStack sample) {

@@ -1,7 +1,10 @@
 package dev.lohrel.plasticmemories.network;
 
 import dev.lohrel.plasticmemories.decision.ServerAnswer;
+import dev.lohrel.plasticmemories.skill.Fetching;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.Locale;
+import java.util.Optional;
 
 /**
  * The server's first answer to a skill request, as the NPC's reply needs it (ADR 014). Failures are
@@ -12,11 +15,56 @@ public final class SkillOutcomes {
     }
 
     public static ServerAnswer answer(SkillId skill, SkillResultCode result) {
+        return answer(skill, result, 0, Optional.empty());
+    }
+
+    /**
+     * For a fetch (ADR 025), what she went for, where, and how many: told when there are fewer than
+     * asked as she sets off, how many she brought when she is done, and what was not there and where.
+     *
+     * @param amount how many she is bringing (STARTED) or brought (SUCCESS), from the server; 0 if unknown
+     */
+    public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching) {
+        if (fetching.isPresent()) {
+            Fetching fetch = fetching.get();
+            String things = fetch.itemName().isEmpty() ? "things to eat" : fetch.itemName();
+            switch (result) {
+                case STARTED -> {
+                    // Fewer may be all there is or all she can carry: she says what she brings, not
+                    // why, and quotes the player's number only if they said one.
+                    if (amount <= 0 || amount >= fetch.asked()) {
+                        return ServerAnswer.started();
+                    }
+                    return ServerAnswer.started("you can bring only " + amount + " " + things
+                            + (fetch.countSaid() ? ", not the " + fetch.asked() + " the player asked for" : ""));
+                }
+                case SUCCESS -> {
+                    return ServerAnswer.done(amount > 0 ? "you brought the player " + amount + " " + things : "");
+                }
+                case NO_ITEM -> {
+                    return ServerAnswer.failed(fetch.itemName().isEmpty() || fetch.area().isEmpty()
+                            ? "there is none of what the player asked for in your home, and you carry none"
+                            : "you looked in the " + where(fetch) + " and found no " + fetch.itemName()
+                                    + ", and you carry none");
+                }
+                case NO_CONTAINER -> {
+                    if (fetch.area().isPresent()) {
+                        return ServerAnswer.failed("there is no chest in your " + where(fetch));
+                    }
+                }
+                default -> {
+                }
+            }
+        }
         return switch (result) {
             case STARTED -> ServerAnswer.started();
             case SUCCESS -> ServerAnswer.done();
             default -> ServerAnswer.failed(reason(skill, result));
         };
+    }
+
+    private static String where(Fetching fetch) {
+        return fetch.area().orElseThrow().name().toLowerCase(Locale.ROOT);
     }
 
     private static String reason(SkillId skill, SkillResultCode result) {
@@ -38,6 +86,7 @@ public final class SkillOutcomes {
             case NO_HOME -> "you have no home of your own, and you do not take things from chests that are not yours";
             case NOT_A_MEMBER -> "the player does not live in your home, and its things are not yours to give away";
             case RELATIONSHIP_TOO_LOW -> "you do not know the player well enough for that";
+            case NO_ITEM -> "there is none of what the player asked for in your home, and you carry none";
             case NO_TARGET -> switch (skill) {
                 case BATH -> "there is no shallow water nearby to bathe in";
                 case PET_ANIMAL -> "there is no animal nearby to pet";

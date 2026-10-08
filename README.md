@@ -13,14 +13,15 @@ Built for NeoForge 1.21.1, on top of MCA Reborn's villagers.
 
 | | |
 | --- | --- |
-| **Work** | cook raw food at a furnace, fetch food from a chest, chop a tree, fish, share a meal with you |
+| **Work** | cook raw food at a furnace, bring you food or any item from her home (as many as you ask), chop a tree, fish, share a meal with you |
 | **Company** | follow you at your pace, wait where you point, stop, come and look at you, look at what you point at, show you the way around the village, sit down, watch the sky with you, take a bath |
 | **Affection and play** | wave, hug, kiss, dance, a playful shove, pet an animal, tell you how they feel |
 
 Everything happens in the world with real items, real paths and real permissions. A chest you
 couldn't open, they can't either, and they open none outside their own home: mark a home and its
 kitchen, storage, bedroom and bathroom with a **Home Deed** (paper and a wooden door), then
-right-click the NPC with it. Food and cooking come from the kitchen only. With no fuel, no water nearby or nothing raw to cook, the task
+right-click the NPC with it. Food and cooking come from the kitchen only, armour from the bedroom,
+everything else from storage; asked for 12 apples, she brings 12, or says there were only 8. With no fuel, no water nearby or nothing raw to cook, the task
 simply ends: nothing is conjured up to make it work. Affection is earned: the server checks the relationship before a hug
 or a kiss, whatever the client asks for.
 

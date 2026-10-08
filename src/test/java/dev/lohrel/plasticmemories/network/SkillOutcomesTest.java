@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.lohrel.plasticmemories.decision.ServerAnswer;
+import dev.lohrel.plasticmemories.home.HomeArea;
+import dev.lohrel.plasticmemories.skill.Fetching;
+import dev.lohrel.plasticmemories.skill.ItemOrder;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -51,23 +55,61 @@ final class SkillOutcomesTest {
     @Test
     void theFirstAnswerSettlesTheWaitingRequest() {
         UUID npc = UUID.randomUUID();
-        CompletableFuture<SkillResultCode> waiting = PendingNpcRequests.SKILL_RESULTS.expect(npc, 9001L);
+        CompletableFuture<SkillResultPayload> waiting = PendingNpcRequests.SKILL_RESULTS.expect(npc, 9001L);
 
         SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 9001L, SkillId.FOLLOW, SkillResultCode.STARTED));
         SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 9001L, SkillId.FOLLOW, SkillResultCode.SUCCESS));
 
-        assertEquals(SkillResultCode.STARTED, waiting.join());
+        assertEquals(SkillResultCode.STARTED, waiting.join().result());
     }
 
     @Test
     void anAnswerForAnotherNpcSettlesNothing() {
         UUID npc = UUID.randomUUID();
-        CompletableFuture<SkillResultCode> waiting = PendingNpcRequests.SKILL_RESULTS.expect(npc, 9002L);
+        CompletableFuture<SkillResultPayload> waiting = PendingNpcRequests.SKILL_RESULTS.expect(npc, 9002L);
 
         SkillClientPayloadHandler.settle(new SkillResultPayload(UUID.randomUUID(), 9002L, SkillId.FOLLOW,
                 SkillResultCode.STARTED));
 
         assertFalse(waiting.isDone());
         waiting.cancel(true);
+    }
+
+    private static Optional<Fetching> ingots(int asked) {
+        return Optional.of(new Fetching(Optional.of(new ItemOrder("minecraft:iron_ingot", asked)), "Iron Ingot",
+                Optional.of(HomeArea.STORAGE), asked, true));
+    }
+
+    /** ADR 025: she says what she looked for and where, not only that there was nothing. */
+    @Test
+    void aFetchSaysWhatWasNotThereAndWhere() {
+        String reason = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.NO_ITEM, 0, ingots(12)).reason();
+        assertTrue(reason.contains("Iron Ingot") && reason.contains("storage"), reason);
+        String unnamed = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.NO_ITEM, 0,
+                Optional.of(new Fetching(Optional.empty(), "", Optional.empty(), 4, false))).reason();
+        assertTrue(unnamed.contains("home"), unnamed);
+        assertTrue(SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.NO_CONTAINER, 0, ingots(4)).reason()
+                .contains("storage"));
+    }
+
+    /** "There were only 8": fewer than asked is said when she sets off, and how many when she is done. */
+    @Test
+    void fewerThanAskedIsSaid() {
+        ServerAnswer fewer = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 8, ingots(12));
+        assertEquals(ServerAnswer.Kind.STARTED, fewer.kind());
+        assertTrue(fewer.reason().contains("8") && fewer.reason().contains("12"), fewer.reason());
+
+        assertEquals("", SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 12, ingots(12)).reason());
+
+        // No number said: four by rule, and the reply must not tell the player they asked for four.
+        String unsaid = SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.STARTED, 2,
+                Optional.of(new Fetching(Optional.empty(), "", Optional.of(HomeArea.KITCHEN), 4, false))).reason();
+        assertTrue(unsaid.contains("only 2") && !unsaid.contains("4"), unsaid);
+        // Fewer than asked may be all she can carry, not all there is: she says what she brings, not why.
+        assertFalse(fewer.reason().contains("there are"), fewer.reason());
+
+        ServerAnswer done = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.SUCCESS, 8, ingots(12));
+        assertEquals(ServerAnswer.Kind.DONE, done.kind());
+        assertTrue(done.reason().contains("8 Iron Ingot"), done.reason());
     }
 }

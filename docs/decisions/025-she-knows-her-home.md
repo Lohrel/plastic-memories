@@ -84,6 +84,28 @@ may open it, the count is capped, and everything is checked again just before ea
   are capped, not dropped; Chinese and Japanese numerals count only before a counter (一緒に is
   "together"). Known limits of reading by rule, until the model does it: "at 5 o'clock" reads 5,
   "15 minutes" 15, "10k" 10; "cooked beef" finds raw beef where the cooked one is called Steak.
+- *Step 2 (2026-10-08):* FETCH_ITEM, and GIVE_FOOD for a named food. The client reads the order on
+  its own thread (`ItemOrders`, with `ClientItemCatalogue` naming items in the game's language and in
+  English from the id): candidates are what she carries and, per area, only the things whose kind is
+  kept there (`HomeArea.of`: food, kitchen; armour, bedroom; the rest, storage), food only from the
+  kitchen. The skill detail carries `ItemOrder` ("minecraft:apple 12", or "12" for any food), up to
+  128 characters; the server parses it strictly and checks the id against its own registry
+  (`BringOrder`). A fetch with nothing chosen is sent with no detail, and the server answers why:
+  NO_HOME, NOT_A_MEMBER or the new NO_ITEM. `GiveFoodTask` runs every fetch: the start counts what
+  she carries, what the area's containers hold and what she has room for (`GiveFoodStartPlanner`),
+  she goes from chest to chest until she has the amount, then hands over only what was asked for.
+  The result packet carries a count: how many she sets off to bring (STARTED, so "there were only 8"
+  is in the first reply) and how many she brought (SUCCESS, told on the next turn). Without a count,
+  "bring me food" still brings four of any food, now from as many kitchen chests as it takes.
+  From the independent review: an item she carries may be her home's (left over from a member's
+  fetch cut short), so with a home only its people may ask her for one; food she carries she still
+  shares. Fewer than asked is told as what she brings, not why (it may be all she can carry), and the
+  player's number is quoted only if they said one. An id too long for the packet is never ordered;
+  with what her home holds unknown, a fetch claims nothing. The start stops opening chests once it
+  knows of enough; horse and wolf armour are kept in storage.
+  Protocol 17. Known limits: a food named that is not in the kitchen is not recognised, so she
+  brings other food (v15's "none of these" answers it); an item she cannot name in the game's
+  language or by its id's words ("steak" for cooked beef) is not found.
 
 ## Consequences
 

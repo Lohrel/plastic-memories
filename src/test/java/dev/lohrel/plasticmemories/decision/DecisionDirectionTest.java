@@ -247,4 +247,26 @@ final class DecisionDirectionTest {
                 .contains("there is no furnace you can reach"));
         assertTrue(DecisionDirection.since(SkillId.CHOP, ServerAnswer.done()).contains("you finished"));
     }
+
+    /** ADR 025: "there were only 8 apples" is hers to say as she sets off, and how many she brought, later. */
+    @Test
+    void whatSheShouldKnowAboutATaskIsTold() {
+        String started = agreed(SkillId.FETCH_ITEM, ServerAnswer.started("there are only 8 Apple to bring, not 12"));
+        assertTrue(started.contains("setting off") && started.contains("only 8 Apple"), started);
+
+        String since = DecisionDirection.since(SkillId.FETCH_ITEM, ServerAnswer.done("you brought the player 8 Apple"));
+        assertTrue(since.contains("you finished") && since.contains("8 Apple"), since);
+    }
+
+    /** The longest fetch, a name of 64 characters both when she sets off and since: within budget. */
+    @Test
+    void theLongestFetchFitsItsBudget() {
+        String name = "x".repeat(64);
+        String since = DecisionDirection.since(SkillId.FETCH_ITEM, ServerAnswer.failed(
+                "you looked in the bathroom and found no " + name + ", and you carry none")) + " ";
+        String direction = since + DecisionDirection.describe(decision(Compliance.OBEY, SkillId.FETCH_ITEM, Tone.HOSTILE),
+                state(70, NpcMood.HAPPY, 90, Optional.empty(), false), true, "",
+                Optional.of(ServerAnswer.started("there are only 575 " + name + " to bring, not 576")));
+        assertTrue(direction.length() <= PromptBuilder.MAX_DIRECTION_LENGTH, "fetch direction: " + direction.length());
+    }
 }
