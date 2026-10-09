@@ -120,17 +120,25 @@ public final class FetchGameTests {
         refused(helper, HomeArea.STORAGE, chest, null, SkillId.FETCH_ITEM, "", SkillResultCode.NO_ITEM);
     }
 
-    @GameTest(template = "empty")
-    public static void aStrangerGetsNothingFromHerStorage(GameTestHelper helper) {
+    /** Whether the chest may be opened is the server's (ADR 027 §2): a stranger who could open it is helped. */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT_TICKS)
+    public static void aStrangerMayHaveHerFetchWhatTheyCouldOpen(GameTestHelper helper) {
         floor(helper);
         BlockPos chest = chest(helper, NPC.west(3), new ItemStack(Items.IRON_INGOT, 10));
-        refused(helper, HomeArea.STORAGE, chest, player(helper, "stranger"), SkillId.FETCH_ITEM,
-                "minecraft:iron_ingot 4", SkillResultCode.NOT_A_MEMBER);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        GameTestWorld.home(helper, npc, player(helper, "fetch-test"), HomeArea.STORAGE, chest.west(), chest.east());
+        ServerPlayer stranger = player(helper, "stranger");
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(stranger, new PlasticNpcHandle(npc), 1L, SkillId.FETCH_ITEM,
+                    "minecraft:iron_ingot 4");
+            helper.assertTrue(start.started(), "did not set off: " + start.failure());
+            helper.succeed();
+        });
     }
 
     /**
-     * Diamonds she still carries from a member's fetch that was cut short are her home's: a stranger who
-     * asks for them gets nothing.
+     * Diamonds she still carries from a member's fetch that was cut short are her home's: she does not hand
+     * them to a stranger, and with none in the chests there are none to bring.
      */
     @GameTest(template = "empty")
     public static void aStrangerGetsNothingSheCarriesForHerHome(GameTestHelper helper) {
@@ -143,25 +151,127 @@ public final class FetchGameTests {
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = GiveFoodTask.fetch(stranger, new PlasticNpcHandle(npc), 1L, SkillId.FETCH_ITEM,
                     "minecraft:diamond 64");
-            helper.assertTrue(start.failure() == SkillResultCode.NOT_A_MEMBER,
-                    "expected NOT_A_MEMBER, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.assertTrue(start.failure() == SkillResultCode.NO_ITEM,
+                    "expected NO_ITEM, got " + (start.started() ? "STARTED" : start.failure()));
             helper.assertTrue(npc.inventory().getItem(0).getCount() == 64, "the diamonds left her");
             helper.succeed();
         });
     }
 
+    /**
+     * What she carries is not part of a fetch, home or no home: diamonds she holds (perhaps fetched for
+     * someone else from a chest the asker could not open) are not handed to whoever asks for diamonds.
+     */
     @GameTest(template = "empty")
-    public static void withNoHomeThereIsNothingToFetch(GameTestHelper helper) {
+    public static void whatSheCarriesIsNotFetched(GameTestHelper helper) {
+        floor(helper);
+        chest(helper, NPC.west(3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        npc.inventory().setItem(0, new ItemStack(Items.DIAMOND, 64));
+        ServerPlayer anyone = player(helper, "fetch-test");
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(anyone, new PlasticNpcHandle(npc), 1L, SkillId.FETCH_ITEM,
+                    "minecraft:diamond 4");
+            helper.assertTrue(start.failure() == SkillResultCode.NO_ITEM,
+                    "expected NO_ITEM, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.assertTrue(npc.inventory().getItem(0).getCount() == 64, "the diamonds left her");
+            helper.succeed();
+        });
+    }
+
+    /**
+     * What she fetched for someone and could not hand over is theirs: given to them when they ask again,
+     * without a trip to the chest, and to nobody else.
+     */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT_TICKS)
+    public static void whatSheFetchedForYouStaysYours(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = chest(helper, NPC.west(3));
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer asker = player(helper, "fetch-test");
+        ServerPlayer other = player(helper, "other");
+        GameTestWorld.home(helper, entity, asker, HomeArea.STORAGE, chest.west(), chest.east());
+        PlasticNpcHandle npc = new PlasticNpcHandle(entity);
+        entity.inventory().setItem(0, new ItemStack(Items.IRON_INGOT, 4));
+        entity.heldFor().took(asker.getUUID(), new ItemStack(Items.IRON_INGOT, 4), entity.inventory());
+        NpcTask[] task = new NpcTask[1];
+        helper.onEachTick(() -> {
+            if (helper.getTick() < LANDING_TICKS) {
+                return;
+            }
+            if (task[0] == null) {
+                TaskStartResult refused = GiveFoodTask.fetch(other, npc, 1L, SkillId.FETCH_ITEM, "minecraft:iron_ingot 4");
+                helper.assertTrue(refused.failure() == SkillResultCode.NO_ITEM,
+                        "another player: expected NO_ITEM, got " + (refused.started() ? "STARTED" : refused.failure()));
+                TaskStartResult start = GiveFoodTask.fetch(asker, npc, 2L, SkillId.FETCH_ITEM, "minecraft:iron_ingot 4");
+                helper.assertTrue(start.started() && start.amount() == 4, "for them: " + start.failure() + " " + start.amount());
+                task[0] = start.task();
+            } else if (task[0].tick()) {
+                helper.assertTrue(count(asker, Items.IRON_INGOT) == 4, "they have " + count(asker, Items.IRON_INGOT));
+                helper.assertTrue(entity.heldFor().isEmpty(), "still held after handing over");
+                helper.succeed();
+            }
+        });
+    }
+
+    /** What she holds for someone is saved with her. */
+    @GameTest(template = "empty")
+    public static void whatSheHoldsForSomeoneIsSaved(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        UUID asker = UUID.randomUUID();
+        entity.inventory().setItem(0, new ItemStack(Items.IRON_INGOT, 4));
+        entity.heldFor().took(asker, new ItemStack(Items.IRON_INGOT, 4), entity.inventory());
+
+        net.minecraft.nbt.CompoundTag saved = entity.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        PlasticNpc loaded = NpcEntities.NPC.get().create(helper.getLevel());
+        loaded.load(saved);
+
+        helper.assertTrue(loaded.heldFor().allowance(asker, loaded.inventory(), false)
+                        .total(stack -> true) == 4,
+                "lost what she held for them");
+        helper.succeed();
+    }
+
+    /** She hands over the pickaxe she fetched, never the one of her own she already carried. */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT_TICKS)
+    public static void sheHandsOverWhatSheFetchedNotHerOwn(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = chest(helper, NPC.west(3), new ItemStack(Items.IRON_PICKAXE));
+        ItemStack hers = new ItemStack(Items.IRON_PICKAXE);
+        hers.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Hers"));
+        fetch(helper, HomeArea.STORAGE, chest, SkillId.FETCH_ITEM, "minecraft:iron_pickaxe 1", (player, npc) -> {
+            helper.assertTrue(count(player, Items.IRON_PICKAXE) == 1, "the player has " + count(player, Items.IRON_PICKAXE));
+            helper.assertTrue(!player.getInventory().hasAnyMatching(stack -> stack.has(
+                    net.minecraft.core.component.DataComponents.CUSTOM_NAME)), "her own pickaxe was handed over");
+        }, 1, npc -> npc.inventory().setItem(0, hers));
+    }
+
+    /** A chest with a block on its lid cannot be opened: in the way, not protected, and she says so. */
+    @GameTest(template = "empty")
+    public static void aBlockedChestIsInTheWay(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = chest(helper, NPC.west(3), new ItemStack(Items.IRON_INGOT, 10));
+        helper.setBlock(chest.above(), Blocks.STONE);
+        refused(helper, HomeArea.STORAGE, chest, null, SkillId.FETCH_ITEM, "minecraft:iron_ingot 4",
+                SkillResultCode.CONTAINERS_BLOCKED);
+    }
+
+    /** With no home she looks in the chests around her; nothing named is nothing to bring. */
+    @GameTest(template = "empty")
+    public static void withNoHomeSheLooksAroundHer(GameTestHelper helper) {
         floor(helper);
         chest(helper, NPC.west(3), new ItemStack(Items.IRON_INGOT, 10));
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
         ServerPlayer player = player(helper, "fetch-test");
         helper.runAfterDelay(LANDING_TICKS, () -> {
-            for (String detail : new String[] {"minecraft:iron_ingot 4", ""}) {
-                TaskStartResult start = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 1L, SkillId.FETCH_ITEM, detail);
-                helper.assertTrue(start.failure() == SkillResultCode.NO_HOME,
-                        "'" + detail + "': expected NO_HOME, got " + (start.started() ? "STARTED" : start.failure()));
-            }
+            TaskStartResult start = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 1L, SkillId.FETCH_ITEM,
+                    "minecraft:iron_ingot 4");
+            helper.assertTrue(start.started(), "did not set off: " + start.failure());
+            helper.assertTrue(start.amount() == 4, "promised " + start.amount());
+            TaskStartResult nothing = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 2L, SkillId.FETCH_ITEM, "");
+            helper.assertTrue(nothing.failure() == SkillResultCode.NO_ITEM,
+                    "expected NO_ITEM, got " + (nothing.started() ? "STARTED" : nothing.failure()));
             helper.succeed();
         });
     }
@@ -182,14 +292,29 @@ public final class FetchGameTests {
 
     private static void fetch(GameTestHelper helper, HomeArea area, BlockPos chest, SkillId skill, String detail,
                               java.util.function.BiConsumer<ServerPlayer, PlasticNpcHandle> check, int promised) {
-        fetch(helper, area, chest.west(), chest.east(), skill, detail, check, promised);
+        fetch(helper, area, chest.west(), chest.east(), skill, detail, check, promised, npc -> {
+        });
+    }
+
+    private static void fetch(GameTestHelper helper, HomeArea area, BlockPos chest, SkillId skill, String detail,
+                              java.util.function.BiConsumer<ServerPlayer, PlasticNpcHandle> check, int promised,
+                              java.util.function.Consumer<PlasticNpc> setUp) {
+        fetch(helper, area, chest.west(), chest.east(), skill, detail, check, promised, setUp);
     }
 
     /** Sets her home, asks, runs the task to its end, then checks; {@code promised} is the first answer's count. */
     private static void fetch(GameTestHelper helper, HomeArea area, BlockPos from, BlockPos to, SkillId skill,
                               String detail, java.util.function.BiConsumer<ServerPlayer, PlasticNpcHandle> check,
                               int promised) {
+        fetch(helper, area, from, to, skill, detail, check, promised, npc -> {
+        });
+    }
+
+    private static void fetch(GameTestHelper helper, HomeArea area, BlockPos from, BlockPos to, SkillId skill,
+                              String detail, java.util.function.BiConsumer<ServerPlayer, PlasticNpcHandle> check,
+                              int promised, java.util.function.Consumer<PlasticNpc> setUp) {
         PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        setUp.accept(entity);
         PlasticNpcHandle npc = new PlasticNpcHandle(entity);
         ServerPlayer player = player(helper, "fetch-test");
         GameTestWorld.home(helper, entity, player, area, from, to);

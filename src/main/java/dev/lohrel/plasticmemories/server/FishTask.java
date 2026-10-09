@@ -56,6 +56,7 @@ final class FishTask implements NpcTask {
     private final NpcNavigator navigator;
     private final BlockPos water;
     private final List<Item> caught = new ArrayList<>();
+    private int caughtCount;
     private long nextBite;
     private int casts;
     private boolean delivering;
@@ -154,6 +155,9 @@ final class FishTask implements NpcTask {
             int inserted = FoodTransfer.insertInto(npc.inventory(), loot);
             if (inserted > 0) {
                 caught.add(loot.getItem());
+                caughtCount += inserted;
+                // Held for the player who asked (ADR 027 §2) until it is theirs.
+                npc.heldFor().took(player.getUUID(), loot.copyWithCount(inserted), npc.inventory());
             }
             if (inserted < loot.getCount()) {
                 // Hands full: the rest lands on the bank rather than being quietly destroyed.
@@ -177,11 +181,11 @@ final class FishTask implements NpcTask {
 
     private void deliver() {
         navigator.stop();
-        int handed = 0;
-        for (Item item : List.copyOf(caught)) {
-            handed += FoodTransfer.move(npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, 64,
-                    stack -> stack.is(item)).quantity();
-        }
+        // What she caught for them and holds for them, no more: never a catch she holds for someone else.
+        int handed = FoodTransfer.moveAllowed(npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE,
+                caughtCount, stack -> caught.contains(stack.getItem()),
+                npc.heldFor().allowance(player.getUUID(), npc.inventory(), false),
+                given -> npc.heldFor().gave(player.getUUID(), given)).quantity();
         player.containerMenu.broadcastChanges();
         finish(handed > 0 ? SkillResultCode.SUCCESS : SkillResultCode.NO_TARGET);
     }

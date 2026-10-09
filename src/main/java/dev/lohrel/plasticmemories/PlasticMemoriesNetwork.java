@@ -41,7 +41,9 @@ public final class PlasticMemoriesNetwork {
     // 15: NO_HOME and NOT_A_MEMBER result codes (ADR 021): she opens chests only in her home, for its people.
     // 16: the NPC state carries what she carries and her home holds (ADR 025), not whether she could cook.
     // 17: fetch orders (ADR 025): an item and a count in the skill detail, NO_ITEM, and a count in the result.
-    private static final String PROTOCOL_VERSION = "17";
+    // 18: containers by the server's rules (ADR 027 §2): CONTAINERS_PROTECTED and CONTAINERS_BLOCKED, her home
+    //     AWAY in another world; NOT_A_MEMBER no longer sent.
+    private static final String PROTOCOL_VERSION = "18";
 
     private PlasticMemoriesNetwork() {
     }

@@ -41,6 +41,12 @@ final class HomeFactsTest {
     }
 
     @Test
+    void aHomeInAnotherWorldIsSaid() {
+        assertTrue(HomeFacts.describe(new HomeContents(HomeContents.Access.AWAY, List.of(), Map.of()), HomeFactsTest::name)
+                .contains("another world"));
+    }
+
+    @Test
     void noHomeAndAStrangerAreSaid() {
         assertTrue(HomeFacts.describe(new HomeContents(HomeContents.Access.NO_HOME, List.of(), Map.of()), HomeFactsTest::name)
                 .contains("no home"));
@@ -81,7 +87,7 @@ final class HomeFactsTest {
         String member = HomeFacts.describe(new HomeContents(HomeContents.Access.MEMBER, List.of(),
                 Map.of(HomeArea.KITCHEN, List.of(new HomeContents.Stack("minecraft:apple", 3)))), HomeFactsTest::name);
 
-        assertTrue(homeless.contains("no kitchen, pantry or chests"), homeless);
+        assertTrue(homeless.contains("until you look"), homeless);
         assertTrue(member.contains("only what is listed below"), member);
         assertTrue(member.indexOf("only what is listed") < member.indexOf("In your kitchen"), "the guard comes before the list");
     }

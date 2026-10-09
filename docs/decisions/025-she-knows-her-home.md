@@ -62,6 +62,10 @@ so when it is fewer ("There were only 8 apples").
 
 ### 5. The server checks and does it
 
+*Changed by ADR 027 §2 (2026-10-09): "she may open it" is now the server's protection alone, asked as
+the player who asked her; there is no membership check of ours. Who is told what the home holds (§2)
+is unchanged.*
+
 The client sends the server the NPC, the item and the count; never the player's words. The server
 treats it as a hostile client's request: the item is in a chest of the right area of her home, she
 may open it, the count is capped, and everything is checked again just before each transfer (ADR

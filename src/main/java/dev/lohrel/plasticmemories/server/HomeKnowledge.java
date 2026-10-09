@@ -33,6 +33,11 @@ final class HomeKnowledge {
         if (home.isEmpty()) {
             return new HomeContents(HomeContents.Access.NO_HOME, carried, Map.of());
         }
+        if (!home.get().dimension().equals(HomeContainers.dimension(level))) {
+            // Her home is not before her: she looks around her, and is never told those chests as home. Asked
+            // first, as it reveals nothing, so a stranger too hears she looked around her, not in her kitchen.
+            return new HomeContents(HomeContents.Access.AWAY, carried, Map.of());
+        }
         if (!HomeContainers.belongs(level, npc.entity(), player)) {
             return new HomeContents(HomeContents.Access.STRANGER, carried, Map.of());
         }
@@ -41,7 +46,7 @@ final class HomeKnowledge {
             if (home.get().boxes(area).isEmpty()) {
                 continue;
             }
-            List<Container> containers = HomeContainers.containers(level, npc.entity(), area, player).stream()
+            List<Container> containers = HomeContainers.containers(level, npc.entity(), area).stream()
                     .flatMap(position -> HomeContainers.peek(level, npc.entity(), position, player, area).stream())
                     .toList();
             areas.put(area, count(containers));

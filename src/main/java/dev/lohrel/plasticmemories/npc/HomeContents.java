@@ -25,7 +25,9 @@ public record HomeContents(Access access, List<Stack> carried, Map<HomeArea, Lis
         /** Her home is not theirs: what it holds is not told. */
         STRANGER,
         /** Their home too: all of it is told. */
-        MEMBER
+        MEMBER,
+        /** Her home is in another world: nothing of it is before her, and she looks around her. */
+        AWAY
     }
 
     public record Stack(String itemId, int count) {

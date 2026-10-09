@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -18,8 +17,11 @@ import net.minecraft.world.level.block.state.BlockState;
  * The crown falls a moment later (FallingLeaves).
  */
 final class TreeFelling {
-    /** @param cut what went into her bag, one entry per block; @param refused whether some block was off limits */
-    record Felled(List<Item> cut, boolean refused) {
+    /**
+     * @param cut     what went into her bag, stack by stack, so she can hold it for the player who asked
+     * @param refused whether some block was off limits
+     */
+    record Felled(List<ItemStack> cut, boolean refused) {
     }
 
     private TreeFelling() {
@@ -32,7 +34,7 @@ final class TreeFelling {
                 return new Felled(List.of(), true);
             }
         }
-        List<Item> cut = new ArrayList<>();
+        List<ItemStack> cut = new ArrayList<>();
         for (BlockPos log : standing) {
             BlockState state = level.getBlockState(log);
             List<ItemStack> drops = Block.getDrops(state, level, log, level.getBlockEntity(log));
@@ -44,7 +46,7 @@ final class TreeFelling {
             for (ItemStack drop : drops) {
                 int inserted = FoodTransfer.insertInto(bag, drop);
                 if (inserted > 0) {
-                    cut.add(drop.getItem());
+                    cut.add(drop.copyWithCount(inserted));
                 }
                 if (inserted < drop.getCount()) {
                     Block.popResource(level, tree.foot(), drop.copyWithCount(drop.getCount() - inserted));

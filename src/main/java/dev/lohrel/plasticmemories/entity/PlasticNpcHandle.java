@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.entity;
 
 import dev.lohrel.plasticmemories.npc.ExpressionState;
+import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
@@ -42,6 +43,11 @@ public final class PlasticNpcHandle implements NpcHandle {
     @Override
     public Container inventory() {
         return npc.inventory();
+    }
+
+    @Override
+    public HeldFor heldFor() {
+        return npc.heldFor();
     }
 
     /** Anyone not disliked may ask; affection has its own floors on each skill. */

@@ -110,9 +110,9 @@ public final class EatGameTests {
         });
     }
 
-    /** With no home she opens no chest at all (ADR 021), and says so rather than taking the bread. */
+    /** With no home she looks in the chests around her, as a player would (ADR 027 §2). */
     @GameTest(template = "empty")
-    public static void withNoHomeSheTakesNothingFromChests(GameTestHelper helper) {
+    public static void withNoHomeSheLooksInTheChestsAroundHer(GameTestHelper helper) {
         floor(helper);
         BlockPos chest = NPC.east(3);
         helper.setBlock(chest, Blocks.CHEST);
@@ -121,8 +121,7 @@ public final class EatGameTests {
         ServerPlayer player = playerBeside(helper);
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
-            helper.assertTrue(start.failure() == SkillResultCode.NO_HOME,
-                    "expected NO_HOME, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.assertTrue(start.started(), "did not set off: " + start.failure());
             helper.succeed();
         });
     }
@@ -147,9 +146,9 @@ public final class EatGameTests {
         });
     }
 
-    /** Her home's things are for its people: a stranger asking her for food gets none of the kitchen's. */
+    /** Whether a chest may be opened is the server's (ADR 027 §2): a stranger who could open it may have her fetch. */
     @GameTest(template = "empty")
-    public static void aStrangerGetsNothingFromHerKitchen(GameTestHelper helper) {
+    public static void aStrangerMayHaveHerFetchWhatTheyCouldOpen(GameTestHelper helper) {
         floor(helper);
         BlockPos chest = NPC.east(3);
         helper.setBlock(chest, Blocks.CHEST);
@@ -160,13 +159,102 @@ public final class EatGameTests {
         ServerPlayer stranger = playerBeside(helper);
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = GiveFoodTask.start(stranger, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
-            helper.assertTrue(start.failure() == SkillResultCode.NOT_A_MEMBER,
-                    "expected NOT_A_MEMBER, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.assertTrue(start.started(), "did not set off: " + start.failure());
             helper.succeed();
         });
     }
 
-    /** A deleted home is no home: her id for it points nowhere, and she opens nothing (fails closed). */
+    /** A chest a protection mod keeps the asker out of is not opened, and she says it is protected, not empty. */
+    @GameTest(template = "empty")
+    public static void aChestTheAskerMayNotOpenIsProtected(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, chest.west(), chest.east());
+        // What a claim mod does for someone else's claim: the right-click is refused in the player's name.
+        java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> claim =
+                event -> {
+                    if (event.getEntity() == player) {
+                        event.setCanceled(true);
+                    }
+                };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(claim);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(claim);
+            helper.assertTrue(start.failure() == SkillResultCode.CONTAINERS_PROTECTED,
+                    "expected CONTAINERS_PROTECTED, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** Food she holds for someone is theirs: another player asking for food gets none of it. */
+    @GameTest(template = "empty")
+    public static void foodSheHoldsForSomeoneIsTheirs(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer asker = playerBeside(helper);
+        ServerPlayer other = playerBeside(helper);
+        GameTestWorld.home(helper, npc, asker, HomeArea.KITCHEN, chest.west(), chest.east());
+        npc.inventory().setItem(0, new ItemStack(Items.BREAD, 3));
+        npc.heldFor().took(asker.getUUID(), new ItemStack(Items.BREAD, 3), npc.inventory());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult refused = GiveFoodTask.start(other, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(refused.failure() == SkillResultCode.NO_FOOD,
+                    "another player: expected NO_FOOD, got " + (refused.started() ? "STARTED" : refused.failure()));
+            TaskStartResult start = GiveFoodTask.start(asker, new PlasticNpcHandle(npc), 2L, GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(start.started() && start.amount() == 3, "for them: " + start.failure() + " " + start.amount());
+            helper.succeed();
+        });
+    }
+
+    /** A chest with a block on its lid is in the way, not protected: she says which. */
+    @GameTest(template = "empty")
+    public static void aBlockedKitchenChestIsInTheWay(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        helper.setBlock(chest.above(), Blocks.STONE);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, chest.west(), chest.east().above());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
+            helper.assertTrue(start.failure() == SkillResultCode.CONTAINERS_BLOCKED,
+                    "expected CONTAINERS_BLOCKED, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** A locked furnace is the game's own protection: she does not set off to cook at it. */
+    @GameTest(template = "empty")
+    public static void aLockedFurnaceIsProtected(GameTestHelper helper) {
+        floor(helper);
+        BlockPos furnace = NPC.east(3);
+        helper.setBlock(furnace, Blocks.FURNACE);
+        var entity = helper.getBlockEntity(furnace);
+        var tag = entity.saveWithoutMetadata(helper.getLevel().registryAccess());
+        tag.putString("Lock", "a key nobody here has");
+        entity.loadWithComponents(tag, helper.getLevel().registryAccess());
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        npc.inventory().setItem(0, new ItemStack(Items.BEEF, 2));
+        npc.inventory().setItem(1, new ItemStack(Items.COAL, 2));
+        ServerPlayer player = playerBeside(helper);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = CookTask.start(player, new PlasticNpcHandle(npc), 1L);
+            helper.assertTrue(start.failure() == SkillResultCode.CONTAINERS_PROTECTED,
+                    "expected CONTAINERS_PROTECTED, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** A deleted home is no home: her id for it points nowhere, and she looks around her instead. */
     @GameTest(template = "empty")
     public static void aDeletedHomeIsNoHome(GameTestHelper helper) {
         floor(helper);
@@ -179,15 +267,14 @@ public final class EatGameTests {
         HomesSavedData.get(helper.getLevel()).remove(home.id());
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
-            helper.assertTrue(start.failure() == SkillResultCode.NO_HOME,
-                    "expected NO_HOME, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.assertTrue(start.started(), "did not set off: " + start.failure());
             helper.succeed();
         });
     }
 
-    /** She cooks only at a furnace in her kitchen: with no home there is none she may use. */
+    /** With no home she cooks at a furnace near her, if the asker could use it. */
     @GameTest(template = "empty")
-    public static void withNoHomeSheDoesNotCookAtAStrangersFurnace(GameTestHelper helper) {
+    public static void withNoHomeSheCooksAtAFurnaceNearHer(GameTestHelper helper) {
         floor(helper);
         helper.setBlock(NPC.east(3), Blocks.FURNACE);
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
@@ -196,8 +283,7 @@ public final class EatGameTests {
         ServerPlayer player = playerBeside(helper);
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = CookTask.start(player, new PlasticNpcHandle(npc), 1L);
-            helper.assertTrue(start.failure() == SkillResultCode.NO_HOME,
-                    "expected NO_HOME, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.assertTrue(start.started(), "did not set off: " + start.failure());
             helper.succeed();
         });
     }

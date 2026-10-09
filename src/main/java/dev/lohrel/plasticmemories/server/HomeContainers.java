@@ -3,10 +3,10 @@ package dev.lohrel.plasticmemories.server;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.home.Home;
 import dev.lohrel.plasticmemories.home.HomeArea;
+import dev.lohrel.plasticmemories.home.HomeBox;
 import dev.lohrel.plasticmemories.home.HomesSavedData;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,12 +17,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 
 /**
- * The containers she may open (ADR 021, 025): only inside her home, in the area for what she wants
- * (food and cooking: the kitchen). With no home she opens none, and works from what she carries.
- * Only for the people of her home: asked by anyone else, she takes nothing from it. Checked when a
- * task starts and again at each container, just before anything is moved.
+ * Where she looks for a kind of thing, and whether she may open what she finds (ADR 027 §2). Her home
+ * organizes: food is kept in the kitchen, the rest in its area, and with no home here she looks around
+ * her. It grants nothing: she opens a container only if the player who asked could open it themselves,
+ * by the game's rules and the server's protection, checked at the container just before anything moves.
  */
 final class HomeContainers {
+    /** How far around her she looks with no home here, across and up or down. */
+    static final int AROUND = 16;
+    static final int AROUND_VERTICAL = 8;
+
     private HomeContainers() {
     }
 
@@ -32,78 +36,106 @@ final class HomeContainers {
                 : Optional.empty();
     }
 
-    /**
-     * @param player who asked: her home's things are for its owner and members (and operators), not
-     *               for anyone who talks to her
-     */
-    static boolean allowed(Optional<Home> home, String dimension, BlockPos pos, HomeArea area, UUID player, boolean operator) {
+    /** The places she looks for a kind of thing: that area of her home, else the space around her. */
+    static List<HomeBox> places(Optional<Home> home, String dimension, BlockPos her, HomeArea area) {
         return home.filter(found -> found.dimension().equals(dimension))
-                .filter(found -> operator || found.belongs(player))
-                .flatMap(found -> found.areaAt(pos))
-                .filter(area::equals)
-                .isPresent();
+                .map(found -> found.boxes(area))
+                .orElseGet(() -> List.of(HomeBox.of(her.offset(-AROUND, -AROUND_VERTICAL, -AROUND),
+                        her.offset(AROUND, AROUND_VERTICAL, AROUND))));
     }
 
-    static boolean allowed(ServerLevel level, Mob npc, BlockPos pos, HomeArea area, ServerPlayer player) {
-        return allowed(homeOf(level, npc), dimension(level), pos, area, player.getUUID(), operator(player));
+    static List<HomeBox> places(ServerLevel level, Mob npc, HomeArea area) {
+        return places(homeOf(level, npc), dimension(level), npc.blockPosition(), area);
     }
 
-    /** Whether the player may have her use her home at all: it is theirs, or they belong to it. */
+    static boolean within(List<HomeBox> places, BlockPos pos) {
+        return places.stream().anyMatch(box -> box.contains(pos));
+    }
+
+    /**
+     * Whether the player may have her use her home's things beyond what it holds: its owner, its members,
+     * operators. Not who may open a chest (that is the server's), but whom she tells what her home holds.
+     */
     static boolean belongs(ServerLevel level, Mob npc, ServerPlayer player) {
         return homeOf(level, npc).filter(home -> operator(player) || home.belongs(player.getUUID())).isPresent();
     }
 
-    /** Chests and barrels in that area of her home, nearest first; none for someone not of the home. */
-    static List<BlockPos> containers(ServerLevel level, Mob npc, HomeArea area, ServerPlayer player) {
-        return inArea(level, npc, area, player, true);
+    /** Chests and barrels where that kind of thing is kept, nearest first. */
+    static List<BlockPos> containers(ServerLevel level, Mob npc, HomeArea area) {
+        return ContainerLocator.findIn(level, npc, places(level, npc, area), ContainerLocator::supports);
     }
 
-    /** Furnaces and smokers in that area of her home, nearest first; none for someone not of the home. */
-    static List<BlockPos> furnaces(ServerLevel level, Mob npc, HomeArea area, ServerPlayer player) {
-        return inArea(level, npc, area, player, false);
+    /** Furnaces and smokers where cooking happens, nearest first. */
+    static List<BlockPos> furnaces(ServerLevel level, Mob npc, HomeArea area) {
+        return ContainerLocator.findIn(level, npc, places(level, npc, area), ContainerLocator::cooksIn);
     }
 
-    private static List<BlockPos> inArea(ServerLevel level, Mob npc, HomeArea area, ServerPlayer player, boolean storage) {
-        if (!belongs(level, npc, player)) {
-            return List.of();
-        }
-        return homeOf(level, npc)
-                .filter(home -> home.dimension().equals(dimension(level)))
-                .map(home -> ContainerLocator.findIn(level, npc, home.boxes(area),
-                        storage ? ContainerLocator::supports : ContainerLocator::cooksIn))
-                .orElse(List.of());
+    /** What she finds at a container: open to her, protected, in the way, or not where she looks. */
+    enum Reach {
+        OPEN,
+        /** The asker may not open it: protection mods, spawn protection, a lock. */
+        PROTECTED,
+        /** They may, but it cannot be opened now: a cat or a block on the lid, the far half unloaded. */
+        BLOCKED,
+        ELSEWHERE
+    }
+
+    record Look(Reach reach, Optional<Container> container) {
     }
 
     /**
-     * The container at this block, if she may open it for this player: both halves of a double chest
-     * in that area of her home, the player of the home, and able to open it themselves (vanilla rules,
-     * then claim mods). Asked at the container itself, just before anything is moved.
+     * The container at this block as she finds it for the player who asked: both halves of a double chest
+     * where she looks, each one they could open themselves (protection mods through `OpenPermission`, then
+     * the game's spawn protection and locks), and nothing in the way. Asked again at the container itself,
+     * just before anything is moved.
      */
-    static Optional<Container> open(ServerLevel level, Mob npc, BlockPos pos, ServerPlayer player, HomeArea area) {
-        for (BlockPos half : halves(level, pos)) {
-            if (!allowed(level, npc, half, area, player) || !OpenPermission.allowed(player, half)) {
-                return Optional.empty();
+    static Look look(ServerLevel level, Mob npc, BlockPos pos, ServerPlayer player, HomeArea area) {
+        List<HomeBox> places = places(level, npc, area);
+        List<BlockPos> halves = halves(level, pos);
+        if (!halves.stream().allMatch(half -> within(places, half))) {
+            return new Look(Reach.ELSEWHERE, Optional.empty());
+        }
+        // The game's own checks first: cheap, and a locked chest needs no claim mod asked about it.
+        for (BlockPos half : halves) {
+            if (!VanillaContainerAccess.permits(level, half, player) || !OpenPermission.allowed(player, half)) {
+                return new Look(Reach.PROTECTED, Optional.empty());
             }
         }
-        return VanillaContainerAccess.resolveAccessible(level, pos, player);
+        Optional<Container> container = VanillaContainerAccess.resolveAccessible(level, pos, player);
+        return new Look(container.isPresent() ? Reach.OPEN : Reach.BLOCKED, container);
+    }
+
+    static Optional<Container> open(ServerLevel level, Mob npc, BlockPos pos, ServerPlayer player, HomeArea area) {
+        return look(level, npc, pos, player, area).container();
     }
 
     /**
-     * Whether there is a container she may look into for this player there, without asking claim mods
-     * (whose handlers may act): for a quick answer that moves nothing, such as the state she sends.
+     * The container at this block, by the game's rules only, without asking protection mods (whose handlers
+     * may act): for telling her home's people what it holds, which moves nothing.
      */
     static Optional<Container> peek(ServerLevel level, Mob npc, BlockPos pos, ServerPlayer player, HomeArea area) {
+        List<HomeBox> places = places(level, npc, area);
         for (BlockPos half : halves(level, pos)) {
-            if (!allowed(level, npc, half, area, player)) {
+            if (!within(places, half)) {
                 return Optional.empty();
             }
         }
         return VanillaContainerAccess.resolveAccessible(level, pos, player);
     }
 
-    /** A furnace she may use for this player: in that area of her home, and one they could open. */
+    /** A furnace as she finds it for the player who asked, by the same rules as a container. */
+    static Reach furnace(ServerLevel level, Mob npc, BlockPos pos, ServerPlayer player, HomeArea area) {
+        if (!within(places(level, npc, area), pos)) {
+            return Reach.ELSEWHERE;
+        }
+        if (!VanillaContainerAccess.permits(level, pos, player) || !OpenPermission.allowed(player, pos)) {
+            return Reach.PROTECTED;
+        }
+        return VanillaContainerAccess.resolveFurnace(level, pos, player).isPresent() ? Reach.OPEN : Reach.BLOCKED;
+    }
+
     static boolean mayUseFurnace(ServerLevel level, Mob npc, BlockPos pos, ServerPlayer player, HomeArea area) {
-        return allowed(level, npc, pos, area, player) && OpenPermission.allowed(player, pos);
+        return furnace(level, npc, pos, player, area) == Reach.OPEN;
     }
 
     private static List<BlockPos> halves(ServerLevel level, BlockPos pos) {

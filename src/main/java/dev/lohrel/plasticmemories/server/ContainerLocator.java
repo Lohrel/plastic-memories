@@ -17,7 +17,8 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
- * Finds the containers and furnaces inside given boxes: her home's areas (ADR 021, {@link HomeContainers}).
+ * Finds the containers and furnaces inside given boxes: where she looks for a kind of thing, her home's
+ * area or the space around her ({@link HomeContainers}).
  * Only looks at chunks already loaded.
  */
 final class ContainerLocator {

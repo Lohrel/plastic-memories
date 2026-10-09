@@ -3,6 +3,7 @@ package dev.lohrel.plasticmemories.skill;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -16,69 +17,119 @@ import java.util.Set;
 public final class ItemAsked {
     /**
      * Words that are part of a name but say nothing on their own ("Barra de Ferro", "Book and Quill",
-     * "Carrot on a Stick"): no reason to choose an item. One-letter words neither.
+     * "Carrot on a Stick"): no reason to choose an item. One-letter words neither, nor numbers: "13
+     * diamonds" is a count, not "music disc 13".
      */
     private static final Set<String> FILLER = Set.of("of", "the", "and", "on", "an", "with", "for", "in", "de", "da",
             "do", "das", "dos", "com", "em", "no", "na", "para", "del", "los", "las", "con", "des", "du", "la", "le",
             "et", "sur", "avec", "von", "der", "die", "und", "mit", "auf");
 
     /**
-     * @param names what the item is called: the game's language first, then English
+     * An item and its names (the game's language first, then English), each name's words worked out once:
+     * a list of every item in the game is matched against each message.
+     *
      * @param count how many there are, which settles a tie ("iron": the ingots, not the one pickaxe)
      */
-    public record Candidate(String itemId, List<String> names, int count) {
+    public static final class Candidate {
+        private final String itemId;
+        private final List<String> names;
+        private final int count;
+        private final List<Name> prepared;
+
+        public Candidate(String itemId, List<String> names, int count) {
+            this.itemId = itemId;
+            this.names = List.copyOf(names);
+            this.count = count;
+            this.prepared = this.names.stream().map(Name::of).filter(name -> !name.words().isEmpty()).toList();
+        }
+
+        public String itemId() {
+            return itemId;
+        }
+
+        public List<String> names() {
+            return names;
+        }
+
+        public int count() {
+            return count;
+        }
+
+        /** The same item and names, with how many she has of it. */
+        public Candidate withCount(int count) {
+            return new Candidate(itemId, names, count);
+        }
+    }
+
+    /** One name, normalized: its words that say something, and the whole of it for names written without spaces. */
+    private record Name(List<String> words, String joined, boolean ideographic) {
+        static Name of(String name) {
+            String normalised = normalise(name);
+            List<String> words = ItemAsked.words(normalised).stream()
+                    .filter(word -> !FILLER.contains(word) && word.codePointCount(0, word.length()) > 1
+                            && !word.chars().allMatch(Character::isDigit))
+                    .toList();
+            return new Name(words, normalised.replace(" ", ""), normalised.codePoints().anyMatch(Character::isIdeographic));
+        }
+    }
+
+    /**
+     * How a candidate's best name matched a message: the name's words that were said, all of its words,
+     * and whether every one was said.
+     */
+    public record Match(String itemId, Set<String> said, Set<String> words, boolean complete, int count) {
     }
 
     private ItemAsked() {
     }
 
     public static Optional<String> in(String message, List<Candidate> candidates) {
+        return matches(message, candidates).stream()
+                .max(Comparator.comparingInt((Match match) -> match.said().size())
+                        .thenComparing(Match::complete)
+                        .thenComparingInt(Match::count))
+                .map(Match::itemId);
+    }
+
+    /** Every candidate one of whose names was said, at least in part: its best name's match. */
+    public static List<Match> matches(String message, List<Candidate> candidates) {
         String text = normalise(message);
-        List<String> words = words(text);
+        List<String> spoken = words(text);
         String joined = text.replace(" ", "");
         return candidates.stream()
-                .map(candidate -> new Scored(candidate, score(candidate, words, joined)))
-                .filter(scored -> scored.matched() > 0)
-                .max(Comparator.comparingInt(Scored::matched)
-                        .thenComparing(Scored::complete)
-                        .thenComparingInt(scored -> scored.candidate().count()))
-                .map(scored -> scored.candidate().itemId());
+                .map(candidate -> best(candidate, spoken, joined))
+                .flatMap(Optional::stream)
+                .toList();
     }
 
-    private record Scored(Candidate candidate, int matched, boolean complete) {
-        Scored(Candidate candidate, int[] score) {
-            this(candidate, score[0], score[1] == 1);
-        }
-    }
-
-    /** How many of a name's words the player said (the best of its names), and whether all of them. */
-    private static int[] score(Candidate candidate, List<String> said, String saidJoined) {
-        int best = 0;
-        boolean complete = false;
-        for (String name : candidate.names()) {
-            String normalised = normalise(name);
-            List<String> nameWords = words(normalised).stream()
-                    .filter(word -> !FILLER.contains(word) && word.codePointCount(0, word.length()) > 1)
-                    .toList();
-            if (nameWords.isEmpty()) {
+    /** The name that matched most, a complete one preferred among equals. */
+    private static Optional<Match> best(Candidate candidate, List<String> spoken, String joined) {
+        Match best = null;
+        for (Name name : candidate.prepared) {
+            Set<String> said = new LinkedHashSet<>();
+            if (name.ideographic()) {
+                // No spaces between words: the whole name appears in the sentence, or it does not.
+                if (joined.contains(name.joined())) {
+                    said.addAll(name.words());
+                }
+            } else {
+                for (String word : name.words()) {
+                    if (spoken.stream().anyMatch(heard -> same(word, heard))) {
+                        said.add(word);
+                    }
+                }
+            }
+            if (said.isEmpty()) {
                 continue;
             }
-            int matched;
-            boolean all;
-            if (normalised.codePoints().anyMatch(Character::isIdeographic)) {
-                // No spaces between words: the whole name appears in the sentence, or it does not.
-                all = saidJoined.contains(normalised.replace(" ", ""));
-                matched = all ? nameWords.size() : 0;
-            } else {
-                matched = (int) nameWords.stream().filter(word -> said.stream().anyMatch(spoken -> same(word, spoken))).count();
-                all = matched == nameWords.size();
-            }
-            if (matched > best || matched == best && all && !complete) {
-                best = matched;
-                complete = all;
+            Set<String> words = new LinkedHashSet<>(name.words());
+            boolean complete = said.size() == words.size();
+            if (best == null || said.size() > best.said().size() || said.size() == best.said().size() && complete
+                    && !best.complete()) {
+                best = new Match(candidate.itemId(), Set.copyOf(said), Set.copyOf(words), complete, candidate.count());
             }
         }
-        return new int[] {best, complete ? 1 : 0};
+        return Optional.ofNullable(best);
     }
 
     /** The same word, or its plural: "apple"/"apples", "maca"/"macas", "tocha"/"tochas". */

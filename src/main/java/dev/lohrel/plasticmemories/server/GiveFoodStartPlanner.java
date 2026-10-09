@@ -3,8 +3,8 @@ package dev.lohrel.plasticmemories.server;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 
 /**
- * Decides how a fetch begins (ADR 021, 025): bring what she carries, look in her home's area for the
- * rest, or say why not. Pure: the task counts, this decides.
+ * Decides how a fetch begins (ADR 025, 027): bring what she carries, look for the rest where such things
+ * are kept, or say why not. Pure: the task counts, this decides.
  */
 final class GiveFoodStartPlanner {
     private GiveFoodStartPlanner() {
@@ -12,28 +12,22 @@ final class GiveFoodStartPlanner {
 
     /**
      * @param asked      how many she was asked for
-     * @param carried    how many of them she carries
-     * @param home       whether she has a home
-     * @param member     whether the player belongs to it
-     * @param containers how many containers she may open in the area
-     * @param there      how many of them those hold
+     * @param carried    how many of them she carries and may hand to this player
+     * @param containers how many containers there are where she looks
+     * @param permitted  how many of those the asking player may open
+     * @param usable     how many of those she can open now: nothing in the way
+     * @param there      how many of the things those hold
      * @param room       how many more of them she can carry
      * @param noneThere  the failure when there are none anywhere
-     * @param homesOnly  whether what she carries of it may be her home's (an item taken from a member's
-     *                   chest and not yet handed over): then, with a home, only its people may ask for it.
-     *                   Food she carries she shares with anyone.
      */
-    static Plan resolve(int asked, int carried, boolean home, boolean member, int containers, int there, int room,
-                        SkillResultCode noneThere, boolean homesOnly) {
-        if (homesOnly && home && !member) {
-            return Plan.failed(SkillResultCode.NOT_A_MEMBER);
-        }
+    static Plan resolve(int asked, int carried, int containers, int permitted, int usable, int there, int room,
+                        SkillResultCode noneThere) {
         if (carried >= asked) {
             return Plan.deliver(asked);
         }
-        SkillResultCode missing = !home ? SkillResultCode.NO_HOME
-                : !member ? SkillResultCode.NOT_A_MEMBER
-                : containers == 0 ? SkillResultCode.NO_CONTAINER
+        SkillResultCode missing = containers == 0 ? SkillResultCode.NO_CONTAINER
+                : permitted == 0 ? SkillResultCode.CONTAINERS_PROTECTED
+                : usable == 0 ? SkillResultCode.CONTAINERS_BLOCKED
                 : there == 0 ? noneThere
                 : room <= 0 ? SkillResultCode.NPC_INVENTORY_FULL
                 : null;

@@ -2,6 +2,7 @@ package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.UUID;
@@ -48,7 +49,8 @@ final class EatTask implements NpcTask {
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
         boolean offered = FoodTransfer.MEAL.test(player.getMainHandItem());
-        if (!offered && !FoodTransfer.has(npc.inventory(), FoodTransfer.MEAL)) {
+        // Her own food, or food she holds for this player; never food she holds for someone else.
+        if (!offered && mayEat(player, npc).total(FoodTransfer.MEAL) <= 0) {
             return TaskStartResult.failed(SkillResultCode.NO_FOOD);
         }
         return TaskStartResult.started(new EatTask(player, npc, requestId, offered));
@@ -87,13 +89,17 @@ final class EatTask implements NpcTask {
         // What the player holds out, if they still do; else her own.
         ItemStack held = player.getMainHandItem();
         fromHand = offered && FoodTransfer.MEAL.test(held);
-        ItemStack food = fromHand ? held : NpcHands.first(npc.inventory(), FoodTransfer.MEAL);
+        ItemStack food = fromHand ? held : FoodTransfer.firstAllowed(npc.inventory(), FoodTransfer.MEAL, mayEat(player, npc));
         if (food.isEmpty()) {
             finish(SkillResultCode.NO_FOOD);
             return true;
         }
         meal.begin(food, gameTime, MEAL_TICKS);
         return false;
+    }
+
+    private static HeldFor.Allowance mayEat(ServerPlayer player, NpcHandle npc) {
+        return npc.heldFor().allowance(player.getUUID(), npc.inventory(), true);
     }
 
     /** Used up only now, from where it came; gone from there mid-meal, nothing was eaten. */
@@ -107,8 +113,10 @@ final class EatTask implements NpcTask {
                 held.shrink(1);
             }
         } else {
-            eaten = !FoodTransfer.takeOne(npc.inventory(),
-                    stack -> ItemStack.isSameItemSameComponents(stack, meal.food())).isEmpty();
+            ItemStack swallowed = FoodTransfer.takeOneAllowed(npc.inventory(),
+                    stack -> ItemStack.isSameItemSameComponents(stack, meal.food()), mayEat(player, npc));
+            eaten = !swallowed.isEmpty();
+            npc.heldFor().gave(player.getUUID(), swallowed);
         }
         if (!eaten) {
             finish(SkillResultCode.INTERRUPTED);

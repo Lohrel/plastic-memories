@@ -41,6 +41,7 @@ public final class NpcEntities {
     public static void register(IEventBus modBus) {
         ENTITY_TYPES.register(modBus);
         ITEMS.register(modBus);
+        dev.lohrel.plasticmemories.npc.NpcAttachments.register(modBus);
         modBus.addListener(NpcEntities::attributes);
         modBus.addListener(NpcEntities::creativeTab);
     }

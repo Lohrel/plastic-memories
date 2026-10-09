@@ -1,6 +1,8 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.npc.HeldFor;
 import java.util.ArrayList;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.Container;
@@ -38,6 +40,13 @@ final class FoodTransfer {
 
     static Result move(Container source, Container destination, int destinationSlots, int maximumQuantity,
                        Predicate<ItemStack> wanted) {
+        return move(source, destination, destinationSlots, maximumQuantity, wanted, moved -> {
+        });
+    }
+
+    /** @param onMoved told a copy of what moved, after it is in its new place */
+    static Result move(Container source, Container destination, int destinationSlots, int maximumQuantity,
+                       Predicate<ItemStack> wanted, Consumer<ItemStack> onMoved) {
         var plan = planMove(source, destination, destinationSlots, maximumQuantity, wanted);
         if (plan.result() == FoodTransferPlan.Result.NO_FOOD) {
             return new Result(FoodTransferPlan.Result.NO_FOOD, 0);
@@ -58,8 +67,10 @@ final class FoodTransfer {
         if (inserted <= 0) {
             return new Result(FoodTransferPlan.Result.INVENTORY_FULL, 0);
         }
+        ItemStack moved = sourceStack.copyWithCount(inserted);
         sourceStack.shrink(inserted);
         source.setChanged();
+        onMoved.accept(moved);
         return new Result(FoodTransferPlan.Result.READY, inserted);
     }
 
@@ -69,16 +80,77 @@ final class FoodTransfer {
      */
     static Result moveUpTo(Container source, Container destination, int destinationSlots, int maximumQuantity,
                            Predicate<ItemStack> wanted) {
+        return moveUpTo(source, destination, destinationSlots, maximumQuantity, wanted, moved -> {
+        });
+    }
+
+    static Result moveUpTo(Container source, Container destination, int destinationSlots, int maximumQuantity,
+                           Predicate<ItemStack> wanted, Consumer<ItemStack> onMoved) {
         int moved = 0;
         Result last = new Result(FoodTransferPlan.Result.NO_FOOD, 0);
         while (moved < maximumQuantity) {
-            last = move(source, destination, destinationSlots, maximumQuantity - moved, wanted);
+            last = move(source, destination, destinationSlots, maximumQuantity - moved, wanted, onMoved);
             if (last.result() != FoodTransferPlan.Result.READY) {
                 break;
             }
             moved += last.quantity();
         }
         return moved > 0 ? new Result(FoodTransferPlan.Result.READY, moved) : last;
+    }
+
+    /**
+     * As moveUpTo, from her pack, but only what she may hand over to this player (`HeldFor.Allowance`):
+     * never what she holds for someone else. Insert first, then remove.
+     */
+    static Result moveAllowed(Container source, Container destination, int destinationSlots, int maximumQuantity,
+                              Predicate<ItemStack> wanted, HeldFor.Allowance allowance, Consumer<ItemStack> onMoved) {
+        int moved = 0;
+        boolean full = false;
+        for (int slot = 0; slot < source.getContainerSize() && moved < maximumQuantity; slot++) {
+            ItemStack stack = source.getItem(slot);
+            int spare = stack.isEmpty() || !wanted.test(stack) ? 0 : Math.min(stack.getCount(), allowance.left(stack));
+            if (spare <= 0 || !source.canTakeItem(destination, slot, stack)) {
+                continue;
+            }
+            int inserted = insert(destination, destinationSlots, stack, Math.min(spare, maximumQuantity - moved));
+            if (inserted <= 0) {
+                full = true;
+                continue;
+            }
+            ItemStack given = stack.copyWithCount(inserted);
+            allowance.use(stack, inserted);
+            stack.shrink(inserted);
+            source.setChanged();
+            onMoved.accept(given);
+            moved += inserted;
+        }
+        if (moved > 0) {
+            return new Result(FoodTransferPlan.Result.READY, moved);
+        }
+        return new Result(full ? FoodTransferPlan.Result.INVENTORY_FULL : FoodTransferPlan.Result.NO_FOOD, 0);
+    }
+
+    /** One of the first wanted item she may hand this player, taken out of her pack; empty if none. */
+    static ItemStack takeOneAllowed(Container container, Predicate<ItemStack> wanted, HeldFor.Allowance allowance) {
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            ItemStack stack = container.getItem(slot);
+            if (!stack.isEmpty() && wanted.test(stack) && allowance.left(stack) > 0) {
+                allowance.use(stack, 1);
+                return container.removeItem(slot, 1);
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    /** The first wanted stack she may hand this player, to show in her hand; empty if none. */
+    static ItemStack firstAllowed(Container container, Predicate<ItemStack> wanted, HeldFor.Allowance allowance) {
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            ItemStack stack = container.getItem(slot);
+            if (!stack.isEmpty() && wanted.test(stack) && allowance.left(stack) > 0) {
+                return stack;
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     /** How many wanted items the container holds. */

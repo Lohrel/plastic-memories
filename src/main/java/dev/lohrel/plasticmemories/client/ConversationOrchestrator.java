@@ -279,7 +279,9 @@ public final class ConversationOrchestrator {
                                     convTarget.name(),
                                     memory,
                                     message,
-                                    sinceLastTurn(convTarget.npcId()) + DecisionDirection.describe(
+                                    sinceLastTurn(convTarget.npcId(),
+                                            SkillOutcomes.Where.of(turn.context().snapshot().home().access()))
+                                            + DecisionDirection.describe(
                                             turn.decision(), turn.context().snapshot().state(),
                                             SkillId.implemented().contains(turn.decision().intent().choice()),
                                             scene.forSkill(turn.decision().intent().choice(), message),
@@ -466,15 +468,21 @@ public final class ConversationOrchestrator {
         if (!decision.actsOnSkill() || !SkillId.implemented().contains(skill)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        // Which item and how many, among what she knows is there, named by the client's own game on
-        // its own thread (ADR 025); the packet is sent from there too.
-        return CompletableFuture.supplyAsync(
-                        () -> ItemOrders.read(skill, message, turn.context().snapshot().home(), ClientItemCatalogue.INSTANCE),
-                        Minecraft.getInstance())
+        // Which item and how many (ADR 025, 026): the names written down on the game's thread, the reading
+        // done off it, as matching every item in a large modpack is not the game thread's work.
+        boolean fetches = skill == SkillId.GIVE_FOOD || skill == SkillId.FETCH_ITEM;
+        CompletableFuture<Optional<Fetching>> read = !fetches ? CompletableFuture.completedFuture(Optional.empty())
+                : CompletableFuture.supplyAsync(ClientItemCatalogue::snapshot, Minecraft.getInstance())
+                        .thenApplyAsync(game -> ItemOrders.read(skill, message, turn.context().snapshot().home(), game));
+        return read
                 .thenCompose(fetching -> {
                     if (skill == SkillId.FETCH_ITEM && unknown(turn.context().snapshot().home())) {
                         // What her home holds was not told in time: "none of it there" would be a guess.
                         return CompletableFuture.completedFuture(Optional.of(ServerAnswer.noAnswer()));
+                    }
+                    if (skill == SkillId.FETCH_ITEM && fetching.flatMap(Fetching::order).isEmpty()) {
+                        // Nothing named that she could look for: she asks which, and nothing is sent.
+                        return CompletableFuture.completedFuture(Optional.of(SkillOutcomes.notSureWhichItem()));
                     }
                     String detail = fetching.map(Fetching::detail).orElseGet(() -> detailFor(skill, message));
                     long requestId = nextRequestId.getAndIncrement();
@@ -486,7 +494,8 @@ public final class ConversationOrchestrator {
                             .orTimeout(SKILL_ANSWER_SECONDS, TimeUnit.SECONDS)
                             .handle((result, error) -> Optional.of(error != null
                                     ? ServerAnswer.noAnswer()
-                                    : SkillOutcomes.answer(skill, result.result(), result.amount(), fetching)));
+                                    : SkillOutcomes.answer(skill, result.result(), result.amount(), fetching,
+                                            SkillOutcomes.Where.of(turn.context().snapshot().home().access()))));
                     Minecraft.getInstance().execute(() -> PacketDistributor.sendToServer(
                             new SkillRequestPayload(npcId, requestId, skill.name(), detail)));
                     return answer;
@@ -778,8 +787,13 @@ public final class ConversationOrchestrator {
                             showLocal(Component.literal("[Plastic Memories] The NPC did not say what her home holds; try again."));
                             return;
                         }
-                        sendSkillRequest(npcId, fetch, ItemOrders.read(fetch, words, snapshot.home(),
-                                ClientItemCatalogue.INSTANCE).map(Fetching::detail).orElse(""), true);
+                        String detail = ItemOrders.read(fetch, words, snapshot.home(), ClientItemCatalogue.snapshot())
+                                .map(Fetching::detail).orElse("");
+                        if (fetch == SkillId.FETCH_ITEM && detail.isEmpty()) {
+                            showLocal(Component.literal("[Plastic Memories] Name the item to fetch, as the game calls it."));
+                            return;
+                        }
+                        sendSkillRequest(npcId, fetch, detail, true);
                     }, Minecraft.getInstance())
                     .exceptionally(error -> {
                         LOGGER.warn("Plastic Memories: the fetch request could not be sent", error);
@@ -1087,10 +1101,10 @@ public final class ConversationOrchestrator {
     }
 
     /** How the last task ended, if it did since she last spoke, as the opening of the direction; else empty. */
-    private static String sinceLastTurn(UUID npcId) {
+    private static String sinceLastTurn(UUID npcId, SkillOutcomes.Where where) {
         return SkillAftermath.take(npcId)
                 .map(later -> DecisionDirection.since(later.skill(),
-                        SkillOutcomes.answer(later.skill(), later.result(), later.amount(), later.fetching())))
+                        SkillOutcomes.answer(later.skill(), later.result(), later.amount(), later.fetching(), where)))
                 .filter(sentence -> !sentence.isEmpty())
                 .map(sentence -> sentence + " ")
                 .orElse("");

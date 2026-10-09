@@ -23,6 +23,17 @@ final class VanillaContainerAccess {
     private VanillaContainerAccess() {
     }
 
+    /**
+     * The game's own protection at this block: spawn protection and locks. An unloaded chunk is not
+     * protection; it is out of reach, which resolving finds.
+     */
+    static boolean permits(ServerLevel level, BlockPos position, Player requestingPlayer) {
+        if (level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4) == null) {
+            return true;
+        }
+        return level.mayInteract(requestingPlayer, position) && isUnlocked(level, level.getBlockEntity(position));
+    }
+
     /** A furnace the player could use themselves: same rules, different block. */
     static Optional<AbstractFurnaceBlockEntity> resolveFurnace(
             ServerLevel level, BlockPos position, Player requestingPlayer) {
@@ -77,7 +88,8 @@ final class VanillaContainerAccess {
         if (!(blockEntity instanceof BaseContainerBlockEntity container)) {
             return false;
         }
-        LockCode lock = LockCode.fromTag(container.saveWithoutMetadata(level.registryAccess()));
-        return lock.equals(LockCode.NO_LOCK);
+        // Read directly (made public by our access transformer): saving the chest just to read its lock
+        // wrote out everything in it, for every half of every chest she looked at.
+        return container.lockKey.equals(LockCode.NO_LOCK);
     }
 }

@@ -16,6 +16,11 @@ public interface NpcHandle {
 
     Container inventory();
 
+    /** What she holds for whom (ADR 027 §2), kept on the entity whichever mod's NPC she is. */
+    default HeldFor heldFor() {
+        return entity().getData(NpcAttachments.HELD_FOR);
+    }
+
     /** Whether this player is liked enough to ask for a skill. */
     boolean canAssignSkill(ServerPlayer player);
 

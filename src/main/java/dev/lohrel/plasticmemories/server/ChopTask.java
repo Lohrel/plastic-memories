@@ -2,6 +2,7 @@ package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import dev.lohrel.plasticmemories.skill.SkillReach;
@@ -15,9 +16,7 @@ import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -57,7 +56,8 @@ final class ChopTask implements NpcTask {
     private final long deadline;
     private final NpcNavigator navigator;
     private final TreeShape.Tree tree;
-    private List<Item> cut = List.of();
+    /** What she cut and holds for the player (ADR 027 §2), stack by stack. */
+    private List<ItemStack> cut = List.of();
     /** Set when a log was there but off limits, so "no tree" is never said about a refusal. */
     private boolean refused;
     /** When the tree comes down; zero until she is at it. */
@@ -160,6 +160,7 @@ final class ChopTask implements NpcTask {
         }
         TreeFelling.Felled felled = TreeFelling.fell(originLevel, player, tree, npc.inventory());
         cut = felled.cut();
+        cut.forEach(stack -> npc.heldFor().took(player.getUUID(), stack, npc.inventory()));
         refused = felled.refused();
         startDelivering(gameTime);
     }
@@ -174,7 +175,7 @@ final class ChopTask implements NpcTask {
     }
 
     private void tickDelivery(long gameTime) {
-        npc.holdItem(NpcHands.first(npc.inventory(), stack -> stack.is(ItemTags.LOGS)));
+        npc.holdItem(FoodTransfer.firstAllowed(npc.inventory(), this::wasCut, theirs()));
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             deliver();
             return;
@@ -187,18 +188,20 @@ final class ChopTask implements NpcTask {
 
     private void deliver() {
         navigator.stop();
-        int handed = 0;
-        for (Item wood : cut.stream().distinct().toList()) {
-            // Each move empties one stack: again, until nothing more of it moves.
-            int moved;
-            do {
-                moved = FoodTransfer.move(npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, 64,
-                        stack -> stack.is(wood)).quantity();
-                handed += moved;
-            } while (moved > 0);
-        }
+        // What she cut for them and holds for them, no more: never wood she holds for someone else.
+        int handed = FoodTransfer.moveAllowed(npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE,
+                cut.stream().mapToInt(ItemStack::getCount).sum(), this::wasCut, theirs(),
+                given -> npc.heldFor().gave(player.getUUID(), given)).quantity();
         player.containerMenu.broadcastChanges();
         finish(handed > 0 ? SkillResultCode.SUCCESS : SkillResultCode.INVENTORY_FULL);
+    }
+
+    private boolean wasCut(ItemStack stack) {
+        return cut.stream().anyMatch(wood -> wood.is(stack.getItem()));
+    }
+
+    private HeldFor.Allowance theirs() {
+        return npc.heldFor().allowance(player.getUUID(), npc.inventory(), false);
     }
 
     private boolean isStillValid() {

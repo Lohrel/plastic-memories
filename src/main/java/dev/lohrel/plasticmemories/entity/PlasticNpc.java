@@ -6,6 +6,8 @@ import dev.lohrel.plasticmemories.npc.ExpressionState;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
+import dev.lohrel.plasticmemories.npc.HeldFor;
+import dev.lohrel.plasticmemories.npc.NpcAttachments;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.EnumSet;
@@ -314,6 +316,11 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         return super.getDefaultDimensions(pose).scale(look.build(), look.height());
     }
 
+    /** What she holds for whom (ADR 027 §2), saved with her as a data attachment. */
+    public HeldFor heldFor() {
+        return getData(NpcAttachments.HELD_FOR);
+    }
+
     public SimpleContainer inventory() {
         return inventory;
     }
@@ -345,7 +352,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
                 : new BlockPos((min.getX() + max.getX()) / 2, min.getY(), (min.getZ() + max.getZ()) / 2));
     }
 
-    /** She no longer lives in a marked home: she opens no chest (ADR 021) and strolls where she is. */
+    /** She no longer lives in a marked home: she looks for things around her (ADR 027) and strolls where she is. */
     public void leaveHome() {
         data.clearHomeId();
         setHome(blockPosition());
@@ -444,6 +451,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         super.dropCustomDeathLoot(level, source, recentlyHit);
         // What the NPC was carrying for someone is not lost with them.
         inventory.removeAllItems().forEach(this::spawnAtLocation);
+        heldFor().clear();
     }
 
     @Override

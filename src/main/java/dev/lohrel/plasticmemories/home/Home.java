@@ -82,7 +82,7 @@ public record Home(UUID id, UUID owner, Set<UUID> members, String dimension, Hom
         return areas.getOrDefault(area, List.of());
     }
 
-    /** The owner and its members: who may ask her to use the home, and be told what it holds. */
+    /** The owner and its members: who is told what the home holds (whether a chest opens is the server's). */
     public boolean belongs(UUID player) {
         return owner.equals(player) || members.contains(player);
     }

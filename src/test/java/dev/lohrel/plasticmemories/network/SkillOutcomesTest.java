@@ -41,14 +41,51 @@ final class SkillOutcomesTest {
         assertTrue(SkillOutcomes.answer(SkillId.PET_ANIMAL, SkillResultCode.NO_TARGET).reason().contains("animal"));
     }
 
-    /** ADR 021 and 025: she takes things only from her home, and says where she looked. */
+    /** ADR 025, 027: she says where she looked: her kitchen, or the chests around her when she has no home. */
     @Test
-    void sheSaysSheHasNoHomeOrThatTheKitchenHadNone() {
-        assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.NO_HOME).reason().contains("home"));
+    void sheSaysWhereSheLooked() {
         assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.NO_FOOD).reason().contains("kitchen"));
         assertTrue(SkillOutcomes.answer(SkillId.COOK, SkillResultCode.NO_FURNACE).reason().contains("kitchen"));
         assertTrue(SkillOutcomes.answer(SkillId.COOK, SkillResultCode.NOTHING_TO_COOK).reason().contains("kitchen"));
-        assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.NOT_A_MEMBER).reason().contains("home"));
+        SkillOutcomes.Where around = SkillOutcomes.Where.AROUND_HER;
+        assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.NO_FOOD, 0, Optional.empty(), around).reason()
+                .contains("near you"));
+        assertTrue(SkillOutcomes.answer(SkillId.COOK, SkillResultCode.NO_FURNACE, 0, Optional.empty(), around).reason()
+                .contains("near you"));
+        assertTrue(SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.NO_ITEM, 0, ingots(4), around).reason()
+                .contains("near you"));
+        assertTrue(SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.NO_CONTAINER, 0, ingots(4), around).reason()
+                .contains("near you"));
+    }
+
+    /** A chest the player may not open is the server's protection: she says so, not that it was empty. */
+    @Test
+    void protectedChestsAreSaidToBe() {
+        String reason = SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.CONTAINERS_PROTECTED).reason();
+        assertTrue(reason.contains("not allowed"), reason);
+        String blocked = SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.CONTAINERS_BLOCKED).reason();
+        assertTrue(blocked.contains("in the way"), blocked);
+    }
+
+    /** What she carries is not part of a fetch: told none was there, she is not told she carries none. */
+    @Test
+    void aFetchFindingNoneDoesNotSpeakForHerPack() {
+        String reason = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.NO_ITEM, 0, ingots(4)).reason();
+        assertFalse(reason.contains("carry"), reason);
+    }
+
+    /** Her home in another world: she looked around her, and is told so. */
+    @Test
+    void awayFromHomeSheLooksAroundHer() {
+        assertEquals(SkillOutcomes.Where.AROUND_HER, SkillOutcomes.Where.of(dev.lohrel.plasticmemories.npc.HomeContents.Access.AWAY));
+    }
+
+    /** Nothing named that she could look for: she asks, rather than claim there is none. */
+    @Test
+    void notSureWhichItemIsSaid() {
+        ServerAnswer unsure = SkillOutcomes.notSureWhichItem();
+        assertEquals(ServerAnswer.Kind.FAILED, unsure.kind());
+        assertTrue(unsure.reason().contains("which"), unsure.reason());
     }
 
     /** The first answer for a request settles it; a later one for the same request (its end) does not. */

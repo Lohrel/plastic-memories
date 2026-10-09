@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 final class SkillResultMessagesTest {
     @Test
     void explainsFailuresInPlainWords() {
-        assertEquals("[Plastic Memories] No chest in the NPC's kitchen.",
+        assertEquals("[Plastic Memories] No chest where the NPC looked: her home's area, or near her without a home.",
                 SkillResultMessages.message(SkillId.COOK, SkillResultCode.NO_CONTAINER));
-        assertEquals("[Plastic Memories] The NPC has no home: she takes nothing from chests. Mark one with a Home Deed.",
+        assertEquals("[Plastic Memories] The NPC has no home. Mark one with a Home Deed.",
                 SkillResultMessages.message(SkillId.GIVE_FOOD, SkillResultCode.NO_HOME));
         assertEquals("[Plastic Memories] The NPC has no room to carry anything.",
                 SkillResultMessages.message(SkillId.COOK, SkillResultCode.NPC_INVENTORY_FULL));
@@ -28,7 +28,7 @@ final class SkillResultMessagesTest {
 
     @Test
     void failureMessagesReadAsEnglishForEverySkill() {
-        assertEquals("[Plastic Memories] No food: neither the NPC nor her kitchen has any.",
+        assertEquals("[Plastic Memories] No food: neither the NPC nor where she looked has any.",
                 SkillResultMessages.message(SkillId.COOK, SkillResultCode.NO_FOOD));
         for (SkillId skill : SkillId.values()) {
             for (SkillResultCode result : SkillResultCode.values()) {

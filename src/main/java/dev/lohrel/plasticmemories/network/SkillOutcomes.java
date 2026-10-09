@@ -1,6 +1,8 @@
 package dev.lohrel.plasticmemories.network;
 
 import dev.lohrel.plasticmemories.decision.ServerAnswer;
+import dev.lohrel.plasticmemories.home.HomeArea;
+import dev.lohrel.plasticmemories.npc.HomeContents;
 import dev.lohrel.plasticmemories.skill.Fetching;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.Locale;
@@ -11,11 +13,35 @@ import java.util.Optional;
  * worded as she would explain them to the player; the dialogue model puts them in her own words.
  */
 public final class SkillOutcomes {
+    /** Where she looks for things (ADR 027 §2): her home's areas, or the containers around her. */
+    public enum Where {
+        HOME,
+        AROUND_HER,
+        UNKNOWN;
+
+        public static Where of(HomeContents.Access access) {
+            return switch (access) {
+                case NO_HOME, AWAY -> AROUND_HER;
+                case UNKNOWN -> UNKNOWN;
+                case STRANGER, MEMBER -> HOME;
+            };
+        }
+    }
+
     private SkillOutcomes() {
     }
 
+    /** Nothing named that she could look for (ADR 026): she asks which, rather than claim there is none. */
+    public static ServerAnswer notSureWhichItem() {
+        return ServerAnswer.failed("you are not sure which item the player means: ask them to name it");
+    }
+
     public static ServerAnswer answer(SkillId skill, SkillResultCode result) {
-        return answer(skill, result, 0, Optional.empty());
+        return answer(skill, result, 0, Optional.empty(), Where.HOME);
+    }
+
+    public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching) {
+        return answer(skill, result, amount, fetching, Where.HOME);
     }
 
     /**
@@ -23,8 +49,10 @@ public final class SkillOutcomes {
      * asked as she sets off, how many she brought when she is done, and what was not there and where.
      *
      * @param amount how many she is bringing (STARTED) or brought (SUCCESS), from the server; 0 if unknown
+     * @param where  where she looked, so a failure names the kitchen or the chests near her
      */
-    public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching) {
+    public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching,
+                                      Where where) {
         if (fetching.isPresent()) {
             Fetching fetch = fetching.get();
             String things = fetch.itemName().isEmpty() ? "things to eat" : fetch.itemName();
@@ -43,13 +71,14 @@ public final class SkillOutcomes {
                 }
                 case NO_ITEM -> {
                     return ServerAnswer.failed(fetch.itemName().isEmpty() || fetch.area().isEmpty()
-                            ? "there is none of what the player asked for in your home, and you carry none"
-                            : "you looked in the " + where(fetch) + " and found no " + fetch.itemName()
-                                    + ", and you carry none");
+                            ? "there is none of what the player asked for " + (where == Where.AROUND_HER
+                                    ? "in the chests near you" : "in your home") + ", and you carry none"
+                            : "you looked " + looked(where, fetch.area().get()) + " and found no " + fetch.itemName()
+                                    + " there");
                 }
                 case NO_CONTAINER -> {
                     if (fetch.area().isPresent()) {
-                        return ServerAnswer.failed("there is no chest in your " + where(fetch));
+                        return ServerAnswer.failed("there is no chest " + place(where, fetch.area().get()));
                     }
                 }
                 default -> {
@@ -59,34 +88,53 @@ public final class SkillOutcomes {
         return switch (result) {
             case STARTED -> ServerAnswer.started();
             case SUCCESS -> ServerAnswer.done();
-            default -> ServerAnswer.failed(reason(skill, result));
+            default -> ServerAnswer.failed(reason(skill, result, where));
         };
     }
 
-    private static String where(Fetching fetch) {
-        return fetch.area().orElseThrow().name().toLowerCase(Locale.ROOT);
+    /** Where a container is or is not: "in your kitchen", "near you". */
+    private static String place(Where where, HomeArea area) {
+        return switch (where) {
+            case HOME -> "in your " + area.name().toLowerCase(Locale.ROOT);
+            case AROUND_HER -> "near you";
+            case UNKNOWN -> "where you looked";
+        };
     }
 
-    private static String reason(SkillId skill, SkillResultCode result) {
+    /** Where she looked inside containers: "in the kitchen", "in the chests near you". */
+    private static String looked(Where where, HomeArea area) {
+        return switch (where) {
+            case HOME -> "in the " + area.name().toLowerCase(Locale.ROOT);
+            case AROUND_HER -> "in the chests near you";
+            case UNKNOWN -> "where you could";
+        };
+    }
+
+    private static String reason(SkillId skill, SkillResultCode result, Where where) {
         return switch (result) {
             case NO_FOOD -> skill == SkillId.EAT
                     ? "you have nothing to eat, and the player is not holding out any food"
-                    : "you looked in the kitchen and found no food there, and you carry none";
+                    : "you looked " + looked(where, HomeArea.KITCHEN) + " and found no food there, and you carry none";
             case NO_PATH -> "you cannot find a way to get there";
             case NPC_BUSY -> "you are already in the middle of something";
             case RATE_LIMITED -> "you are being asked for too much at once";
             case OUT_OF_RANGE -> "the player is too far away from you";
             case INVENTORY_FULL -> "the player has no room left to carry anything";
             case INTERRUPTED -> "something interrupted you";
-            case NO_CONTAINER -> "there is no chest in your kitchen";
+            case NO_CONTAINER -> "there is no chest " + place(where, HomeArea.KITCHEN);
             case NPC_INVENTORY_FULL -> "your hands are too full to carry anything more";
-            case NO_FURNACE -> "there is no furnace in your kitchen";
-            case NO_FUEL -> "there is nothing to burn, on you or in the kitchen";
-            case NOTHING_TO_COOK -> "there is nothing raw to cook, on you or in the kitchen";
-            case NO_HOME -> "you have no home of your own, and you do not take things from chests that are not yours";
+            case NO_FURNACE -> "there is no furnace " + place(where, HomeArea.KITCHEN);
+            case NO_FUEL -> "there is nothing to burn, on you or " + looked(where, HomeArea.KITCHEN);
+            case NOTHING_TO_COOK -> "there is nothing raw to cook, on you or " + looked(where, HomeArea.KITCHEN);
+            case NO_HOME -> "you have no home of your own";
             case NOT_A_MEMBER -> "the player does not live in your home, and its things are not yours to give away";
             case RELATIONSHIP_TOO_LOW -> "you do not know the player well enough for that";
-            case NO_ITEM -> "there is none of what the player asked for in your home, and you carry none";
+            case NO_ITEM -> "there is none of what the player asked for " + (where == Where.AROUND_HER
+                    ? "in the chests near you" : "in your home") + ", and you carry none";
+            case CONTAINERS_PROTECTED -> "the player is not allowed to open the chests or furnaces where it is kept, "
+                    + "so you may not either";
+            case CONTAINERS_BLOCKED -> "something is in the way of the chests or furnaces where it is kept: a block or "
+                    + "an animal on the lid";
             case NO_TARGET -> switch (skill) {
                 case BATH -> "there is no shallow water nearby to bathe in";
                 case PET_ANIMAL -> "there is no animal nearby to pet";

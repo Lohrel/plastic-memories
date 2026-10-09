@@ -75,6 +75,33 @@ public final class HomeGameTests {
         helper.succeed();
     }
 
+    /** Her home in another world is not before her: she says so, and is not told the chests around her. */
+    @GameTest(template = "empty")
+    public static void aHomeInAnotherWorldIsAway(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.DIAMOND, 9));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer owner = player(helper);
+        dev.lohrel.plasticmemories.home.Home elsewhere = dev.lohrel.plasticmemories.home.Home.create(
+                        UUID.randomUUID(), owner.getUUID(), "minecraft:the_nether",
+                        dev.lohrel.plasticmemories.home.HomeBox.of(new BlockPos(0, 60, 0), new BlockPos(10, 70, 10)))
+                .withArea(HomeArea.KITCHEN, dev.lohrel.plasticmemories.home.HomeBox.of(new BlockPos(0, 60, 0),
+                        new BlockPos(4, 63, 4)));
+        dev.lohrel.plasticmemories.home.HomesSavedData.get(helper.getLevel()).put(elsewhere);
+        npc.moveInto(elsewhere);
+
+        HomeContents known = HomeKnowledge.of(helper.getLevel(), new PlasticNpcHandle(npc), owner);
+        HomeContents toAStranger = HomeKnowledge.of(helper.getLevel(), new PlasticNpcHandle(npc), player(helper));
+
+        helper.assertTrue(known.access() == HomeContents.Access.AWAY, "expected AWAY, got " + known.access());
+        helper.assertTrue(known.areas().isEmpty(), "told of: " + known.areas());
+        helper.assertTrue(toAStranger.access() == HomeContents.Access.AWAY,
+                "a stranger: expected AWAY (she looks around her), got " + toAStranger.access());
+        helper.succeed();
+    }
+
     private static ServerPlayer player(GameTestHelper helper) {
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "home-test"));
         Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.east(2)));

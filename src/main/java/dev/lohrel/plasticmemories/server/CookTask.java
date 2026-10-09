@@ -3,8 +3,10 @@ package dev.lohrel.plasticmemories.server;
 import dev.lohrel.plasticmemories.home.HomeArea;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -92,39 +94,65 @@ final class CookTask implements NpcTask {
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
         ServerLevel level = player.serverLevel();
-        if (HomeContainers.homeOf(level, npc.entity()).isEmpty()) {
-            return TaskStartResult.failed(SkillResultCode.NO_HOME);
+        // She cooks in her kitchen, else at a furnace around her, from what she carries or what is kept
+        // there (ADR 025, 027), at a furnace the asking player could use themselves.
+        List<BlockPos> found = HomeContainers.furnaces(level, npc.entity(), HomeArea.KITCHEN);
+        // Nearest first, until one she can use: the farther ones stay unasked, and are checked on arrival.
+        List<HomeContainers.Reach> reached = new ArrayList<>();
+        List<BlockPos> furnaces = new ArrayList<>();
+        for (int index = 0; index < found.size(); index++) {
+            HomeContainers.Reach reach = HomeContainers.furnace(level, npc.entity(), found.get(index), player,
+                    HomeArea.KITCHEN);
+            reached.add(reach);
+            if (reach == HomeContainers.Reach.OPEN) {
+                furnaces.addAll(found.subList(index, found.size()));
+                break;
+            }
         }
-        if (!HomeContainers.belongs(level, npc.entity(), player)) {
-            return TaskStartResult.failed(SkillResultCode.NOT_A_MEMBER);
-        }
-        // She cooks in her kitchen, from what she carries or what the kitchen holds (ADR 021, 025).
-        List<BlockPos> furnaces = HomeContainers.furnaces(level, npc.entity(), HomeArea.KITCHEN, player);
         if (furnaces.isEmpty()) {
-            return TaskStartResult.failed(SkillResultCode.NO_FURNACE);
+            return TaskStartResult.failed(failure(reached, SkillResultCode.NO_FURNACE));
         }
         Predicate<ItemStack> raw = stack -> CookingRecipes.isRawFood(level, stack);
         Predicate<ItemStack> fuel = stack -> CookingRecipes.isSensibleFuel(level, stack);
-        boolean carriesRaw = FoodTransfer.has(npc.inventory(), raw);
-        boolean carriesFuel = FoodTransfer.has(npc.inventory(), fuel);
+        // Only what she holds for this player or her own: never what she holds for someone else (ADR 027 §2).
+        HeldFor.Allowance mayUse = npc.heldFor().allowance(player.getUUID(), npc.inventory(), true);
+        boolean carriesRaw = mayUse.total(raw) > 0;
+        boolean carriesFuel = mayUse.total(fuel) > 0;
         boolean carriesIngredients = carriesRaw && carriesFuel;
-        List<BlockPos> containers = carriesIngredients
+        List<BlockPos> candidates = carriesIngredients
                 ? List.of()
-                : HomeContainers.containers(level, npc.entity(), HomeArea.KITCHEN, player);
+                : HomeContainers.containers(level, npc.entity(), HomeArea.KITCHEN);
+        // Looked at for now, so the first answer can say what is missing (ADR 014) rather than the task
+        // finding out at the furnace, seconds after she said she was cooking. Only the containers she can
+        // open are walked to; once raw food and fuel are both known of, the rest are kept unasked.
+        List<BlockPos> containers = new ArrayList<>();
+        List<HomeContainers.Reach> looked = new ArrayList<>();
+        boolean rawThere = carriesRaw;
+        boolean fuelThere = carriesFuel;
+        for (int index = 0; index < candidates.size(); index++) {
+            if (rawThere && fuelThere) {
+                containers.addAll(candidates.subList(index, candidates.size()));
+                break;
+            }
+            HomeContainers.Look look = HomeContainers.look(level, npc.entity(), candidates.get(index), player,
+                    HomeArea.KITCHEN);
+            looked.add(look.reach());
+            if (look.container().isPresent()) {
+                containers.add(candidates.get(index));
+                rawThere |= FoodTransfer.has(look.container().get(), raw);
+                fuelThere |= FoodTransfer.has(look.container().get(), fuel);
+            }
+        }
         if (!carriesIngredients && containers.isEmpty()) {
             // Holding raw food with nothing to burn is a fuel problem, not a food one.
-            return TaskStartResult.failed(carriesRaw ? SkillResultCode.NO_FUEL : SkillResultCode.NOTHING_TO_COOK);
+            return TaskStartResult.failed(failure(looked,
+                    carriesRaw ? SkillResultCode.NO_FUEL : SkillResultCode.NOTHING_TO_COOK));
         }
-        // Looked for now, so the first answer can say what is missing (ADR 014) rather than the task
-        // finding out at the furnace, seconds after she said she was cooking.
-        List<Container> stores = containers.stream()
-                .flatMap(position -> HomeContainers.open(level, npc.entity(), position, player, HomeArea.KITCHEN).stream())
-                .toList();
-        if (!carriesRaw && stores.stream().noneMatch(store -> FoodTransfer.has(store, raw))) {
+        if (!rawThere) {
             return TaskStartResult.failed(SkillResultCode.NOTHING_TO_COOK);
         }
         // The task gathers fuel to carry even to a lit furnace, so the check asks the same of it.
-        if (!carriesFuel && stores.stream().noneMatch(store -> FoodTransfer.has(store, fuel))) {
+        if (!fuelThere) {
             return TaskStartResult.failed(SkillResultCode.NO_FUEL);
         }
         ContainerSearchProgress gathering = carriesIngredients
@@ -220,12 +248,12 @@ final class CookTask implements NpcTask {
             return;
         }
         int slots = npc.inventory().getContainerSize();
+        // What she takes she holds for this player, until it goes in the furnace or the meal is theirs.
         if (!carriesRawFood()) {
-            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS, rawFood);
+            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS, rawFood, this::took);
         }
         if (!carriesFuel()) {
-            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS,
-                    stack -> CookingRecipes.isSensibleFuel(originLevel, stack));
+            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS, this::isFuel, this::took);
         }
         gathering.inspected(carriesRawFood() && carriesFuel());
     }
@@ -244,7 +272,7 @@ final class CookTask implements NpcTask {
     }
 
     private void tickWalkingToFurnace(long gameTime) {
-        npc.holdItem(NpcHands.first(npc.inventory(), rawFood));
+        npc.holdItem(FoodTransfer.firstAllowed(npc.inventory(), rawFood, mayUse()));
         if (furnaceIndex >= furnaceTargets.size()) {
             finish(SkillResultCode.NO_FURNACE);
             return;
@@ -308,17 +336,18 @@ final class CookTask implements NpcTask {
     /** Puts the ingredients in and lets the furnace do the cooking, exactly as a player would. */
     private void loadFurnace(AbstractFurnaceBlockEntity furnace) {
         int slots = furnace.getContainerSize();
-        FoodTransfer.Result ingredients = FoodTransfer.move(
-                npc.inventory(), new FurnaceSlot(furnace, FURNACE_INGREDIENT_SLOT), slots, MAX_MEALS, rawFood);
+        FoodTransfer.Result ingredients = FoodTransfer.moveAllowed(
+                npc.inventory(), new FurnaceSlot(furnace, FURNACE_INGREDIENT_SLOT), slots, MAX_MEALS, rawFood,
+                mayUse(), this::used);
         if (ingredients.quantity() <= 0 && furnace.getItem(FURNACE_INGREDIENT_SLOT).isEmpty()) {
             finish(SkillResultCode.NOTHING_TO_COOK);
             return;
         }
         boolean needsFuel = !burning(furnace.getBlockPos()) && furnace.getItem(FURNACE_FUEL_SLOT).isEmpty();
         if (needsFuel) {
-            FoodTransfer.Result fuel = FoodTransfer.move(
-                    npc.inventory(), new FurnaceSlot(furnace, FURNACE_FUEL_SLOT), slots, MAX_MEALS,
-                    stack -> CookingRecipes.isSensibleFuel(originLevel, stack));
+            FoodTransfer.Result fuel = FoodTransfer.moveAllowed(
+                    npc.inventory(), new FurnaceSlot(furnace, FURNACE_FUEL_SLOT), slots, MAX_MEALS, this::isFuel,
+                    mayUse(), this::used);
             if (fuel.quantity() <= 0) {
                 finish(SkillResultCode.NO_FUEL);
                 return;
@@ -339,9 +368,9 @@ final class CookTask implements NpcTask {
             return false;
         }
         Item meal = cooked.getItem();
-        FoodTransfer.Result taken = FoodTransfer.moveFood(
+        FoodTransfer.Result taken = FoodTransfer.move(
                 new FurnaceSlot(furnace, FURNACE_RESULT_SLOT), npc.inventory(),
-                npc.inventory().getContainerSize(), MAX_MEALS);
+                npc.inventory().getContainerSize(), MAX_MEALS, FoodTransfer.FOOD, this::took);
         if (taken.quantity() <= 0) {
             return false;
         }
@@ -369,11 +398,12 @@ final class CookTask implements NpcTask {
             return;
         }
         int before = player.getInventory().countItem(cookedMeal);
-        // Only the meal she just cooked. Everything else in her pockets is hers, and handing over a
-        // player's own gift because it happened to sit in an earlier slot is not delivery.
-        FoodTransfer.Result transfer = FoodTransfer.move(
+        // Only the meal she cooked for them (held for them since she took it out). Everything else in her
+        // pockets is hers or someone else's, and handing over a player's own gift is not delivery.
+        FoodTransfer.Result transfer = FoodTransfer.moveAllowed(
                 npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, cookedCount,
-                stack -> stack.is(cookedMeal));
+                stack -> stack.is(cookedMeal), npc.heldFor().allowance(player.getUUID(), npc.inventory(), false),
+                this::used);
         LOGGER.debug("Plastic Memories: handed {} x{} to {}; they had {}, now {}",
                 cookedMeal, transfer.quantity(), player.getGameProfile().getName(),
                 before, player.getInventory().countItem(cookedMeal));
@@ -390,11 +420,41 @@ final class CookTask implements NpcTask {
     }
 
     private boolean carriesRawFood() {
-        return FoodTransfer.has(npc.inventory(), rawFood);
+        return mayUse().total(rawFood) > 0;
     }
 
     private boolean carriesFuel() {
-        return FoodTransfer.has(npc.inventory(), stack -> CookingRecipes.isSensibleFuel(originLevel, stack));
+        return mayUse().total(this::isFuel) > 0;
+    }
+
+    private boolean isFuel(ItemStack stack) {
+        return CookingRecipes.isSensibleFuel(originLevel, stack);
+    }
+
+    /** What she holds for this player, and her own: what she may cook with for them. */
+    private HeldFor.Allowance mayUse() {
+        return npc.heldFor().allowance(player.getUUID(), npc.inventory(), true);
+    }
+
+    private void took(ItemStack taken) {
+        npc.heldFor().took(player.getUUID(), taken, npc.inventory());
+    }
+
+    private void used(ItemStack used) {
+        npc.heldFor().gave(player.getUUID(), used);
+    }
+
+    /**
+     * Why none of these could be used: none at all, none the asker may open (protected), or none open
+     * now (something in the way). Places she does not look are as good as none.
+     */
+    private static SkillResultCode failure(List<HomeContainers.Reach> reached, SkillResultCode none) {
+        if (reached.stream().noneMatch(reach -> reach != HomeContainers.Reach.ELSEWHERE)) {
+            return none;
+        }
+        return reached.stream().anyMatch(reach -> reach == HomeContainers.Reach.BLOCKED)
+                ? SkillResultCode.CONTAINERS_BLOCKED
+                : SkillResultCode.CONTAINERS_PROTECTED;
     }
 
     /** A lit furnace is already burning something; adding fuel to it would be wasteful. */
@@ -403,7 +463,7 @@ final class CookTask implements NpcTask {
         return state.hasProperty(AbstractFurnaceBlock.LIT) && state.getValue(AbstractFurnaceBlock.LIT);
     }
 
-    /** The furnace there, if it is still one she may use: in her kitchen (ADR 021), checked each time. */
+    /** The furnace there, if it is still one she may use: where she looks, the asker's to open, checked each time. */
     private AbstractFurnaceBlockEntity furnaceAt(BlockPos position) {
         if (!HomeContainers.mayUseFurnace(originLevel, npc.entity(), position, player, HomeArea.KITCHEN)) {
             return null;

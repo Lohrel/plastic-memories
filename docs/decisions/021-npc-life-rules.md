@@ -28,6 +28,9 @@ final. These are the rules from now on.
   from the player's clicks in the world, validated by the server; never from the language model.
 - NPCs are assigned to a home explicitly; several may share one. Players are associated with a home
   explicitly too. Home access is separate from any land-claim mod, and never overrides one.
+- *Changed by ADR 027 §2 (2026-10-09): whether she may open a container is the server's protection,
+  asked as the player who asked her, wherever it is; her home's areas organize where things are kept,
+  and with no home she looks around her. The two rules below on chests are kept for the record.*
 - **She opens chests only inside her assigned home**, when normal access and protection allow it.
   Outside it she will not, even when asked. **With no home she opens no chest at all**; she works from
   her own inventory. Area names guide her choices (food from the kitchen), they grant nothing.

@@ -29,10 +29,11 @@ public final class HomeFacts {
         }
         String carried = "You carry " + list(contents.carried(), name).orElse("nothing") + ".";
         return switch (contents.access()) {
-            case NO_HOME -> carried + " You have no home of your own: no kitchen, pantry or chests of yours, so there"
-                    + " is nothing of yours to take from or describe.";
-            case STRANGER -> carried + " The player does not live in your home: what it holds is not theirs; do not"
-                    + " tell them what is in it.";
+            case NO_HOME -> carried + " You have no home of your own, so you know nothing of what the chests around"
+                    + " here hold until you look.";
+            case AWAY -> carried + " Your home is in another world: you cannot tell from here what it holds, and"
+                    + " you know nothing of the chests around here until you look.";
+            case STRANGER -> carried + " The player does not live in your home: do not tell them what is in it.";
             default -> (carried + " Your home holds only what is listed below: name nothing else in it. "
                     + areas(contents, name)).strip();
         };

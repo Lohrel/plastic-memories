@@ -1,6 +1,6 @@
 # ADR 027: She has a player's body, and every skill is built from a player's actions
 
-- Status: Proposed (2026-10-09)
+- Status: Accepted (2026-10-09); built in steps, see the end
 - Date: 2026-10-09
 - Builds on: [ADR 014](014-outcome-first-cascade.md), [ADR 017](017-npc-appearance.md),
   [ADR 021](021-npc-life-rules.md), [ADR 022](022-refusals-from-real-reasons.md),
@@ -131,6 +131,48 @@ containers' rules (§1, §2).
 - `HomeArea` grows by appending Farm, Pen and Mine; saved homes keep their version, with a fixture.
 - New result codes are appended; each step bumps the protocol.
 - The models need nothing: the catalogue's wording stays as v15 approved it.
+
+## As built
+
+- *Step 1, the containers (2026-10-09):* `HomeContainers` says where she looks (`places`: the area of
+  her home where that kind is kept, else 16 blocks around her, up and down 8; a home in another world
+  counts as none here) and how she finds each container for the player who asked (`look`): open,
+  protected (protection mods through `OpenPermission`, the game's spawn protection, a lock), in the way
+  (a block or an animal on the lid, the far half unloaded), or not where she looks. The first answer
+  says which, `CONTAINERS_PROTECTED` or `CONTAINERS_BLOCKED`, never "none there"; she walks only to
+  those she can open, and cooking stops asking once raw food and fuel are known of. With no home, or
+  her home in another world (`AWAY`), failures say "near you" (`SkillOutcomes.Where`). `NOT_A_MEMBER`
+  is no longer sent.
+  From the independent review (two rounds):
+  - *What she holds for whom* (`HeldFor`, a NeoForge data attachment on the entity, so any NPC keeps it
+    and it is saved with her): what she takes from a chest or a furnace, cuts or catches for a player
+    is theirs, by kind (an item with its components), until she hands it over, on that request or a
+    later one, and never goes to anyone else, food included; it may come from a chest the other player
+    could not open. Fetching, cooking, eating, sharing a meal, chopping and fishing hand over or use only
+    what is held for the asker, and her own things where that is hers to share (food; never for a
+    fetch of an item). Where the record says more than she carries, everyone with a claim on it goes
+    short (others' shares are counted first: it fails closed). It never lapses into hers: what nobody
+    comes back for waits, to be taken out of her pack (her inventory screen) or put away (STORE_ITEM).
+    Cleared at her death, when everything drops.
+  - *An item named in full is looked for* even when she was not told it is there (a stranger asking,
+    no home, a list cut short): the client names it among all the game's items (`ItemOrders.named`,
+    the first step of ADR 026 §1.1). The one name said in full that accounts for every item word said
+    wins: "a golden apple" over the apple she knows of, never "light" from "light the way and bring me
+    iron" when she knows of iron, nor "stone" over the stone pickaxe she knows of in "my stone pick" (a
+    name she was not told of replaces a known one only when it holds the words matched and says more);
+    "the chest" is where once anything else is named, even in part; two
+    equally full names are none. Numbers are no part of a name ("13 diamonds" is not "music disc 13"),
+    and other words that are part of some item's name ("diamonds, honey", "iron ingots to make a
+    bucket") stand in the way only when they say more than the whole name chosen. Known limit: with
+    nothing of her own to go by, a word that is a whole item's name ("light the way") is taken for it.
+    With nothing named she says she is not sure which item is meant, and nothing is sent. The names
+    are written down once per language and resource reload (`ItemCatalogue`), as the player joins a
+    world, and read off the game's thread.
+  - The game's own checks (spawn protection, a lock, read directly through an access transformer)
+    come before protection mods are asked; furnaces are asked nearest first until one is usable. Her
+    home's contents are told only to its people, and "away" before "stranger". Protocol 18.
+  - To play-test with a claim mod (Open Parties and Claims, FTB Chunks) before release:
+    `OpenPermission` is now the only guard against them.
 
 ## Steps
 
