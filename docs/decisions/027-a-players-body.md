@@ -1,0 +1,139 @@
+# ADR 027: She has a player's body, and every skill is built from a player's actions
+
+- Status: Proposed (2026-10-09)
+- Date: 2026-10-09
+- Builds on: [ADR 014](014-outcome-first-cascade.md), [ADR 017](017-npc-appearance.md),
+  [ADR 021](021-npc-life-rules.md), [ADR 022](022-refusals-from-real-reasons.md),
+  [ADR 024](024-gestures-from-her-reply.md), [ADR 025](025-she-knows-her-home.md),
+  [ADR 026](026-which-item-without-training.md)
+- Changes: ADR 021 (who may have her open a container is the server's protection, not her home; her
+  home organizes where things are kept; a Farm, a Pen and a Mine are added to its areas); ADR 025 §5
+  (no membership check of our own)
+
+## Context
+
+- **The owner's principle (2026-10-09):** she behaves exactly like a player, with a player's
+  capacities and a player's limits. It is why ADR 021 started from Mineflayer, a library whose bots
+  are players: they dig, place, equip, attack, eat, craft and sleep under the game's own rules.
+- **Today she is not one.** Her tools are conjured for show; what she gathers lands in her pack
+  without dropping; she has no hunger, no experience, eight slots and no screen; she chops whole
+  trees by our own felling code; she opens containers by a rule of ours (her home, its people).
+- **Of the 43 skills in the v15 catalogue, 20 are built.** The other 23 are recognised and answered
+  "beyond her for now". TRADE stays beyond her (the owner's decision, 2026-09-25); 22 are left.
+- **Building a skill costs no training:** unbuilt skills are already offered to the models.
+- **The owner's answers (2026-10-09):** the server's protection decides which chests she may open, and
+  her home's areas are for organization; the urn and totem stay; she moves like a player now, and digs
+  or bridges to reach places later; farming, animals and mining stay in marked areas.
+
+## Decision
+
+### 1. A player's body, first
+
+- **Her hands are a player's.** A fake player of her own (NeoForge's `FakePlayer`, as Create's
+  Deployer and ComputerCraft's turtles use) stands where she stands, holds what she holds, and does
+  what she does: breaking, placing, using an item on a block or a creature, attacking, eating,
+  fishing, taking from a furnace. The game's rules and other mods' then apply to her as to a player:
+  tool wear and breakage, enchantments (Fortune, Silk Touch, Efficiency), loot, experience, and mods
+  such as FallingTree. Protection is asked in the name of the player who asked her, as now.
+- **A player's inventory:** hotbar, main inventory, armour, off hand; saved and versioned with a
+  fixture. Its screen lets her editors (ADR 017) and her home's people give her things and take them.
+  Her armour protects her; what she holds is what she works with. Nothing is ever conjured.
+- **A player's limits:** she reaches a block within a player's reach and with sight of it, never
+  through a wall; breaking takes the time it takes a player with that tool; what breaks drops to the
+  ground, and she walks over it to pick it up; things she hands over she tosses at the player's feet,
+  as a player gives things.
+- **A player's needs:** a food bar that work drains and food fills; she heals when fed and starves as
+  a player does. When she runs low she eats from her pack; with nothing to eat she says she is hungry.
+- **A player's experience:** earned as a player earns it (ore, smelting, breeding, fishing, fighting),
+  kept with her, spent at an anvil, dropped on death.
+- **A player's movement:** walk, sprint, jump, swim, climb ladders and vines, open doors, gates and
+  trapdoors. Digging through and bridging come later (§3, step 7); until then she goes only where she
+  can walk.
+- **A player's bed:** only at night or in a thunderstorm, not with monsters near, only where beds work.
+
+### 2. Containers: the server's protection decides, her home organizes
+
+- She opens a chest, barrel or furnace when the player who asked her could open it themselves: the
+  game's own checks and protection mods (`OpenPermission`), at the container, just before anything is
+  moved. No home rule and no membership rule of ours; `NOT_A_MEMBER` is no longer sent.
+- Her home's areas are where things are kept: she looks for a kind of thing in its area (food in the
+  kitchen only, as the owner decided) and puts things away there. With no home she looks in the
+  containers near her.
+- What her home holds is told to her home's people (ADR 025 §2); anyone else learns only what she
+  finds when she looks for them. Asking protection mods about every chest before every message would
+  have them answer the player each time.
+
+### 3. The skills, in steps
+
+| step | what | skills |
+| --- | --- | --- |
+| 1 | The body (§1) and the containers (§2) | CHOP, FISH, COOK, GIVE_FOOD, FETCH_ITEM and EAT move onto it |
+| 2 | Company and affection | SING, HOLD_HANDS, GIVE_GIFT, GO_HOME, SLEEP, TAKE_SHELTER, KEEP_WATCH |
+| 3 | Items and making | GIVE_ITEM, STORE_ITEM, SORT_CHEST, SMELT, CRAFT, REPAIR |
+| 4 | The farm and the animals (a Farm and a Pen) | HARVEST, PLANT, FEED_ANIMALS, BREED_ANIMALS, TEND_ANIMALS |
+| 5 | Mining (a Mine) | PROSPECT |
+| 6 | Danger: the urn and revival first (ADR 021 step 5) | DEFEND_ME, GUARD, HUNT |
+| 7 | Getting anywhere | digging through and bridging, within the asking player's permissions |
+
+Each step is its own branch, reviewed, installed and played before the next.
+
+### 4. What each skill does
+
+| skill | what she does | ends, or fails |
+| --- | --- | --- |
+| CHOP | Chops as a player chops: log by log with her axe, or the whole tree where FallingTree does that for players. | no axe, the axe breaks, no tree in reach |
+| FISH | Casts her rod and reels in, with the game's own catch. | no rod, no water |
+| SING | Sings where she stands, facing the player, for about ten seconds: a tune in note-block sounds, notes over her head, a sway. | on its own; when asked anything |
+| HOLD_HANDS | Walks at the player's side, her hand in theirs, at their pace. Relationship 40, as now. | lets go when the player runs more than 8 blocks off, changes world, or asks anything else |
+| GIVE_GIFT | Picks a flower within 16 blocks and gives it. Relationship 30, as now. | no flower near |
+| GO_HOME | Walks home and stays, in the bedroom if one is marked. | no home |
+| SLEEP | Lies down in a free bed, her bedroom's first, by a player's rules, until morning. | not night, monsters near, no free bed; wakes when asked, hurt, or at morning |
+| TAKE_SHELTER | Goes indoors until the rain, storm or night has passed: her home, else the nearest reachable spot with a roof within 16 blocks. | nowhere covered in reach |
+| KEEP_WATCH | Stands watch beside the player, looking about, and warns them in her own words when a hostile mob comes within 24 blocks. She fights only from step 6. | at morning; when asked anything |
+| GIVE_ITEM | Gives something she carries: the item read as ADR 026 reads items, among her own things; the count by rule. | none of it on her |
+| STORE_ITEM | Puts away what she carries, or the item named, where its kind is kept (ADR 025). Never her tools or what she wears. | the chests are full: says what is left |
+| SORT_CHEST | Tidies her home's chests: tops up part stacks, moves what sits in the wrong area to its own; a bounded number of moves a task. | nothing to tidy |
+| SMELT | Smelts the item named, else the raw ore she finds, at a furnace or blast furnace, with fuel, and gives the result. | no furnace, no fuel, nothing to smelt |
+| CRAFT | Crafts the item named by the game's own recipe: in her own 2×2 grid, or at a crafting table for 3×3; as many as asked, by rule. | no table for a 3×3 recipe, no such recipe, or what is missing, named |
+| REPAIR | Repairs what the player holds out: at an anvil with the matching material, paying with her own experience; or joining two worn ones of a kind, losing their enchantments. | not enough experience, or what is missing, named |
+| HARVEST | Gathers the grown crops of her farm, replants from what they drop, and puts the harvest away, or gives it when there is no chest. | nothing grown |
+| PLANT | Plants the seeds or saplings named, else what she has, on empty farmland in her farm; tills earth first with a hoe. | nothing to plant, nowhere to plant it |
+| FEED_ANIMALS | Feeds each animal in her pen once with its own food, the young first. | no food they eat |
+| BREED_ANIMALS | Feeds pairs of grown animals of a kind so they breed; the game's cooldowns hold. | no pair ready, no food |
+| TEND_ANIMALS | Shears the grown sheep and milks the cows in her pen, with shears and empty buckets. | no shears or buckets, no sheep or cows |
+| PROSPECT | Mines the stone and ore of her Mine with her pickaxe, never outside it, never into lava or water, and puts away or gives what she mined. | the pick breaks, her pack fills, nothing left to mine |
+| DEFEND_ME | Fights the hostile mobs attacking or hunting the player, within 16 blocks of them, with her best weapon. Never players, other NPCs, pets or neutral animals (ADR 021). | no threat left, or she is badly hurt and backs away |
+| GUARD | Stands at a place, where the player points or her home, and fights the hostile mobs that come within 16 blocks of it. | at morning; when asked anything |
+| HUNT | Slaughters animals of her pen for their meat, with a weapon: never the young, never the last two of a kind. | none to spare, no weapon |
+
+COOK, GIVE_FOOD, FETCH_ITEM and EAT keep what they do; they do it with her hands, her reach and her
+containers' rules (§1, §2).
+
+### 5. The rules every skill keeps
+
+- **The server answers first** (ADR 014), with the real reason when it cannot.
+- **She says no only for a real reason** (ADR 022): each skill's effort and relationship gate, as in
+  `SkillId` today, and now her hunger and her health too.
+- **Only real things:** nothing conjured; every move of an item checked again just before it happens;
+  an interrupted task keeps what it carried.
+- **Her state says what she is doing:** asleep, keeping watch, holding hands, hungry travel in the
+  state she sends, so her prompt knows.
+- **Each skill ships with** unit tests, a game test of its success and its main failures, an
+  independent review, and its row in SKILLS.md.
+
+## Consequences
+
+- CHOP and FISH need an axe and a rod; the inventory screen ships in the same step, so a player can
+  give her them. Our own tree felling goes; FallingTree, where installed, fells for her as for a player.
+- Containers change for everyone: she may open what the asking player could, wherever it is, and a
+  stranger to her home can have her fetch from it if the server's protection lets them open it.
+- She can go hungry and be hurt like a player, and say so; a neglected NPC is a hungry one.
+- `HomeArea` grows by appending Farm, Pen and Mine; saved homes keep their version, with a fixture.
+- New result codes are appended; each step bumps the protocol.
+- The models need nothing: the catalogue's wording stays as v15 approved it.
+
+## Steps
+
+1. The body and the containers. 2. Company and affection. 3. Items and making. 4. The farm and the
+animals. 5. Mining. 6. Danger, the urn first. 7. Digging and bridging. Each is recorded as built here
+before the next starts.
