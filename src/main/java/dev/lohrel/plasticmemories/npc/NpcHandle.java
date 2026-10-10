@@ -74,6 +74,14 @@ public interface NpcHandle {
         return false;
     }
 
+    /** Whether experience is hers to earn (ADR 027 §1); an NPC without it leaves the orbs for players. */
+    default boolean earnsExperience() {
+        return false;
+    }
+
+    default void giveExperience(int points) {
+    }
+
     /** Work done for her by her hands tires her, as a player's tires them (ADR 027 §1). */
     default void tire(float exhaustion) {
     }

@@ -18,8 +18,8 @@ import net.minecraft.nbt.Tag;
 public final class NpcSaveData {
     /**
      * Version 1: relationships, home and its dimension, inventory; later without a bump, as optional
-     * fields: appearance, owner, the home she is assigned to (ADR 021), the hotbar slot she holds and her
-     * food bar (ADR 027). Bump with a migration and a new fixture.
+     * fields: appearance, owner, the home she is assigned to (ADR 021), the hotbar slot she holds, her
+     * food bar and her experience (ADR 027). Bump with a migration and a new fixture.
      */
     public static final int VERSION = 1;
 
@@ -32,6 +32,8 @@ public final class NpcSaveData {
     private int selectedSlot;
     /** Her food bar (ADR 027 §1), as NpcFood saves it; empty before she had one. */
     private CompoundTag food = new CompoundTag();
+    /** Her experience points (ADR 027 §1). */
+    private int experience;
     private NpcAppearance appearance = NpcAppearance.DEFAULT;
     /** The look as it was saved, with anything this build cannot read, such as a newer build's parts. */
     private CompoundTag appearanceTag = new CompoundTag();
@@ -50,6 +52,7 @@ public final class NpcSaveData {
         data.inventory = tag.getList("Inventory", Tag.TAG_COMPOUND);
         data.selectedSlot = Math.clamp(tag.getInt("SelectedSlot"), 0, PlasticNpc.HOTBAR - 1);
         data.food = tag.getCompound("Food");
+        data.experience = Math.max(0, tag.getInt("Experience"));
         data.appearanceTag = tag.getCompound("Appearance");
         data.appearance = NpcAppearance.load(data.appearanceTag);
         data.owner = tag.hasUUID("Owner") ? Optional.of(tag.getUUID("Owner")) : Optional.empty();
@@ -68,6 +71,7 @@ public final class NpcSaveData {
         tag.put("Inventory", inventory.copy());
         tag.putInt("SelectedSlot", selectedSlot);
         tag.put("Food", food.copy());
+        tag.putInt("Experience", experience);
         tag.remove("Appearance");
         CompoundTag look = appearanceToSave();
         if (!look.isEmpty()) {
@@ -119,6 +123,14 @@ public final class NpcSaveData {
 
     void setFood(CompoundTag saved) {
         food = saved;
+    }
+
+    public int experience() {
+        return experience;
+    }
+
+    void setExperience(int points) {
+        experience = Math.max(0, points);
     }
 
     public NpcAppearance appearance() {

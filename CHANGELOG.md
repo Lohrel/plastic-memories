@@ -6,6 +6,7 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 
 ### Added
 
+- She earns experience as a player does (ADR 027): from the ore she breaks, the fish she catches and the furnace she cooks at, on the game's own level curve, kept with her; Mending on her gear mends from it; at her death she drops what a player would.
 - She has a player's food bar (ADR 027), with the game's own numbers: work tires her, saturation goes first, then food; well fed she heals (she never healed before), starving she is hurt as the difficulty allows. Idle and hungry she eats the best of her own food as a player eats (never food she holds for someone, nor golden apples, rotten flesh or chorus fruit), and what you give her to eat feeds her. Too hungry to sprint, she leaves hard work for after a meal and says she is hungry. Protocol 20.
 - She fishes as a player fishes (ADR 027): with her own rod she casts the game's own hook, reels in when the bobber goes under, and brings what bit. The bite and the catch are the game's: Lure, Luck of the Sea, treasure in open water and rain all count, each reel wears the rod, and other mods see her catches as a player's. You see her bobber and her line.
 - She hands things over as a player does (ADR 027): what she brings, fetched, cooked, cut or caught, she tosses at your feet with a player's pickup delay, meant for you (no other player picks it up), instead of putting it into your inventory. Only what your pockets have room for: the rest she keeps, and says when your inventory is full.

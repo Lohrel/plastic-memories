@@ -128,4 +128,14 @@ final class NpcSaveDataTest {
         assertEquals(8, NpcSaveData.load(TagParser.parseTag("{version: 1, SelectedSlot: 99}")).selectedSlot(),
                 "a slot past the hotbar is the last one in it");
     }
+
+    /** Her experience (ADR 027 §1) is kept; a save from before has none. */
+    @Test
+    void herExperienceSurvivesASave() throws Exception {
+        NpcSaveData data = new NpcSaveData();
+        data.setExperience(352);
+
+        assertEquals(352, NpcSaveData.load(data.save()).experience());
+        assertEquals(0, NpcSaveData.load(fixture()).experience());
+    }
 }

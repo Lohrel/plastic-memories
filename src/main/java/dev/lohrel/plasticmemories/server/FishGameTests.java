@@ -79,6 +79,7 @@ public final class FishGameTests {
                         "a catch was not made by her hands");
                 helper.assertTrue(GameTestWorld.givenAll(player) >= 2, "she brought " + GameTestWorld.givenAll(player));
                 helper.assertTrue(rod.getDamageValue() >= 2, "her rod took " + rod.getDamageValue() + " wear");
+                helper.assertTrue(entity.experience() >= 2, "two catches paid her " + entity.experience());
                 helper.assertTrue(helper.getLevel().getEntitiesOfClass(NpcFishingHook.class,
                         new AABB(helper.absolutePos(NPC)).inflate(16)).isEmpty(), "her hook was left out");
                 helper.succeed();

@@ -112,6 +112,16 @@ public final class PlasticNpcHandle implements NpcHandle {
     }
 
     @Override
+    public boolean earnsExperience() {
+        return true;
+    }
+
+    @Override
+    public void giveExperience(int points) {
+        npc.giveExperience(points);
+    }
+
+    @Override
     public void setBathing(boolean inTheBath) {
         npc.setBathing(inTheBath);
     }

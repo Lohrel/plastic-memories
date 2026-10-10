@@ -5,6 +5,7 @@ import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.ExpressionState;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.NpcExperience;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcFood;
 import dev.lohrel.plasticmemories.npc.HeldFor;
@@ -58,6 +59,9 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.enchantment.EnchantedItemInUse;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
@@ -135,6 +139,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private int selected;
     /** Her food bar, a player's (ADR 027 §1); saved. */
     private NpcFood food = new NpcFood();
+    /** Her experience points, earned as a player earns them (ADR 027 §1); saved. */
+    private int experience;
     /** What her food bar asks of her body and her world. */
     private final NpcFood.Body foodBody = new NpcFood.Body() {
         @Override
@@ -266,6 +272,59 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** Her food bar (ADR 027 §1). */
     public NpcFood food() {
         return food;
+    }
+
+    /** Her experience points (ADR 027 §1); NpcExperience.levelOf for her level. */
+    public int experience() {
+        return experience;
+    }
+
+    /**
+     * Points earned, as a player's orbs would have brought them: Mending on what she wears or holds takes
+     * its share first, as an orb's does, the orb's chime where she stands.
+     */
+    public void giveExperience(int points) {
+        if (points <= 0) {
+            return;
+        }
+        int left = mendWith(points);
+        experience = (int) Math.min((long) experience + left, Integer.MAX_VALUE);
+        level().playSound(null, getX(), getY(), getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.NEUTRAL, 0.1f,
+                (random.nextFloat() - random.nextFloat()) * 0.35f + 0.9f);
+    }
+
+    /** As ExperienceOrb.repairPlayerItems: a damaged Mending item she wears or holds mends; what is left is hers. */
+    private int mendWith(int points) {
+        if (!(level() instanceof ServerLevel server)) {
+            return points;
+        }
+        Optional<EnchantedItemInUse> found = EnchantmentHelper.getRandomItemWith(
+                EnchantmentEffectComponents.REPAIR_WITH_XP, this, ItemStack::isDamaged);
+        if (found.isEmpty()) {
+            return points;
+        }
+        ItemStack stack = found.get().itemStack();
+        int repair = EnchantmentHelper.modifyDurabilityToRepairFromXp(server, stack,
+                (int) (points * stack.getXpRepairRatio()));
+        int mended = Math.min(repair, stack.getDamageValue());
+        stack.setDamageValue(stack.getDamageValue() - mended);
+        if (mended > 0) {
+            int left = points - mended * points / repair;
+            return left > 0 ? mendWith(left) : 0;
+        }
+        return 0;
+    }
+
+    /** At her death she drops what a player would: seven points a level, at most a hundred. */
+    @Override
+    protected int getBaseExperienceReward() {
+        return NpcExperience.droppedAtDeath(experience);
+    }
+
+    /** As a player's, whoever or whatever killed her. */
+    @Override
+    protected boolean isAlwaysExperienceDropper() {
+        return true;
     }
 
     /** Hurt, she tires as a player does: when the hurt gets past her armour and absorption. */
@@ -754,6 +813,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         data.setInventory(items.getList("Items", Tag.TAG_COMPOUND));
         data.setSelectedSlot(selected);
         data.setFood(food.save());
+        data.setExperience(experience);
         tag.put(SAVE_KEY, data.save());
     }
 
@@ -767,6 +827,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         ContainerHelper.loadAllItems(items, inventory.getItems(), registryAccess());
         selected = data.selectedSlot();
         food = NpcFood.load(data.food());
+        experience = data.experience();
         // Saves from before her hands were a player's may keep a copy shown in her hand: it was never hers.
         super.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         BlockPos home = home();

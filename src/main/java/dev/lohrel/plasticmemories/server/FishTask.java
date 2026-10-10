@@ -248,8 +248,9 @@ final class FishTask implements NpcTask {
             return;
         }
         int[] wear = new int[1];
-        List<ItemEntity> landed = NpcHands.catching(() -> wear[0] = reeled.retrieve(rod));
-        landed.forEach(pickup::add);
+        NpcHands.Caught caught = NpcHands.catching(() -> wear[0] = reeled.retrieve(rod));
+        caught.items().forEach(pickup::add);
+        NpcHands.earn(npc, caught.orbs());
         if (wear[0] > 0) {
             NpcTools.wear(npc, rod, wear[0]);
         }

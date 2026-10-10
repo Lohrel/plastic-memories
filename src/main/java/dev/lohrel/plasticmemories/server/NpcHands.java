@@ -17,11 +17,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -44,9 +46,13 @@ final class NpcHands {
     private static final Map<Key, HandsPlayer> PLAYERS = new HashMap<>();
     /** The hands that hold her rod while her hook is out: one per NPC and asker, as a cast outlives a tick. */
     private static final Map<AnglerKey, HandsPlayer> ANGLERS = new HashMap<>();
-    /** What an action in progress brings into the world as items, when it is wanted (catching). */
+    /** What an action in progress brings into the world, when it is wanted (catching). */
     @Nullable
-    private static List<ItemEntity> catching;
+    private static Caught catching;
+
+    /** What an action brought into the world: items, and experience orbs. */
+    record Caught(List<ItemEntity> items, List<ExperienceOrb> orbs) {
+    }
     private static final EquipmentSlot[] WORN = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
             EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
 
@@ -77,8 +83,9 @@ final class NpcHands {
         player.lookAt(EntityAnchorArgument.Anchor.EYES, lookingAt);
         player.getInventory().selected = 0;
         player.getInventory().setItem(0, held);
-        // What the action costs the hands in exhaustion is hers (giveBack).
+        // What the action costs the hands in exhaustion is hers (giveBack), and what it earns.
         player.getFoodData().setExhaustion(0.0f);
+        player.earnings(npc.earnsExperience() ? npc::giveExperience : null);
         wear(held, EquipmentSlot.MAINHAND);
         for (EquipmentSlot worn : WORN) {
             wear(body.getItemBySlot(worn), worn);
@@ -117,10 +124,10 @@ final class NpcHands {
         return Optional.ofNullable(ANGLERS.get(new AnglerKey(level, npc.id(), asker.getUUID())));
     }
 
-    /** Runs an action and returns the items it brought into the world: a hook's catch, flying to her. */
-    static List<ItemEntity> catching(Runnable action) {
-        List<ItemEntity> caught = new ArrayList<>();
-        List<ItemEntity> outer = catching;
+    /** Runs an action and returns what it brought into the world: a hook's catch, a furnace's experience. */
+    static Caught catching(Runnable action) {
+        Caught caught = new Caught(new ArrayList<>(), new ArrayList<>());
+        Caught outer = catching;
         catching = caught;
         try {
             action.run();
@@ -128,6 +135,37 @@ final class NpcHands {
             catching = outer;
         }
         return caught;
+    }
+
+    /**
+     * Experience the world gave out for her work (a catch, a furnace's), hers as a player's orbs would have
+     * been; an NPC that does not earn it (MCA's villagers) leaves them for players.
+     */
+    static void earn(NpcHandle npc, List<ExperienceOrb> orbs) {
+        if (!npc.earnsExperience()) {
+            return;
+        }
+        for (ExperienceOrb orb : orbs) {
+            if (orb.isAlive()) {
+                // An orb stands for as many of its value as merged into it.
+                npc.giveExperience(orb.getValue() * Math.max(1, orb.count));
+                orb.discard();
+            }
+        }
+    }
+
+    /**
+     * What a furnace kept for its cooking, hers as she takes her meal from it, as a player's taking pops it;
+     * and then spent, as a player's taking spends it, so nobody is paid for it twice.
+     */
+    static void takeFurnaceExperience(NpcHandle npc, AbstractFurnaceBlockEntity furnace) {
+        if (!(npc.entity().level() instanceof ServerLevel level)) {
+            return;
+        }
+        Vec3 at = npc.entity().position();
+        earn(npc, catching(() -> furnace.getRecipesToAwardAndPopExperience(level, at)).orbs());
+        furnace.recipesUsed.clear();
+        furnace.setChanged();
     }
 
     /**
@@ -159,6 +197,7 @@ final class NpcHands {
             player.getFoodData().setExhaustion(0.0f);
         }
         player.collectDrops(null);
+        player.earnings(null);
         player.lend(null);
     }
 
@@ -203,6 +242,12 @@ final class NpcHands {
     static void dropped(BlockDropsEvent event) {
         if (!event.isCanceled() && event.getBreaker() instanceof HandsPlayer hands) {
             event.getDrops().forEach(hands::dropped);
+            // Experience a break drops is hers, as a player's orbs would fly to them (ADR 027 §1).
+            int points = event.getDroppedExperience();
+            if (points > 0 && hands.earning()) {
+                hands.earned(points);
+                event.setDroppedExperience(0);
+            }
         }
     }
 
@@ -210,9 +255,13 @@ final class NpcHands {
     /** On a server's world only: a client's joining runs on its own thread. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     static void joined(EntityJoinLevelEvent event) {
-        if (!event.getLevel().isClientSide() && catching != null && !event.isCanceled()
-                && event.getEntity() instanceof ItemEntity item) {
-            catching.add(item);
+        if (event.getLevel().isClientSide() || catching == null || event.isCanceled()) {
+            return;
+        }
+        if (event.getEntity() instanceof ItemEntity item) {
+            catching.items().add(item);
+        } else if (event.getEntity() instanceof ExperienceOrb orb) {
+            catching.orbs().add(orb);
         }
     }
 

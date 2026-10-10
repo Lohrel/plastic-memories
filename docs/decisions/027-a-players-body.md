@@ -298,6 +298,19 @@ containers' rules (§1, §2).
   without one, MCA's villagers, is always full): at 6 or less, too hungry to sprint, she leaves hard
   work for after a meal, saying why (cooking excepted: it is how she would eat), and her reply is told
   she is hungry, or starving, so she can say so.
+- *Step 1, her needs, second part (2026-10-10): experience.* She earns experience as a player earns it
+  (`NpcExperience`, the game's level curve): what her hands' breaks drop (ore, by `BlockDropsEvent`,
+  taken before it becomes orbs), what her catches give, and what a furnace kept for its cooking when
+  she takes her meal from it, as a player's taking pops it and then spends it (an access-transformer
+  line clears the furnace's tally, which the game clears only for a player; otherwise the same
+  experience was paid again at every pop); the last two by catching the orbs as they appear, each paid
+  for as many as merged into it (a second access-transformer line reads an orb's count). Mending on
+  what she wears or holds takes its share first, as from a player's orbs. Each comes with the orb's
+  chime. Saved with her. At her death she drops what a player would, seven points a level, at most a
+  hundred, whoever or whatever killed her, even where keepInventory keeps a player's, as she drops all
+  she has. MCA's villagers earn none: the orbs are left for players, as before. Known: an orb that
+  merges at once with one already lying where it appears is not caught, and stays for players. Not
+  yet: spending it at an anvil (REPAIR, step 3), and showing her level.
 
 ## Steps
 

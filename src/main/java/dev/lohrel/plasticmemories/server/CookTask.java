@@ -17,6 +17,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -374,6 +375,8 @@ final class CookTask implements NpcTask {
         if (taken.quantity() <= 0) {
             return false;
         }
+        // As when a player takes from a furnace: the experience it kept for its cooking is hers, and spent.
+        NpcHands.takeFurnaceExperience(npc, furnace);
         cookedMeal = meal;
         cookedCount = taken.quantity();
         return true;

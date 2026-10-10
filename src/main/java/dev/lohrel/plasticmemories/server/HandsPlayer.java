@@ -2,6 +2,7 @@ package dev.lohrel.plasticmemories.server;
 
 import com.mojang.authlib.GameProfile;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import javax.annotation.Nullable;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -27,6 +28,9 @@ final class HandsPlayer extends FakePlayer {
     /** Where what her action breaks loose goes (BlockDropsEvent), during an action that wants it. */
     @Nullable
     private Consumer<ItemEntity> drops;
+    /** Who earns the experience her action's breaks drop, when she earns it herself (ADR 027 §1). */
+    @Nullable
+    private IntConsumer earnings;
 
     HandsPlayer(ServerLevel level, GameProfile profile) {
         super(level, profile);
@@ -38,6 +42,21 @@ final class HandsPlayer extends FakePlayer {
 
     void collectDrops(@Nullable Consumer<ItemEntity> drops) {
         this.drops = drops;
+    }
+
+    void earnings(@Nullable IntConsumer earnings) {
+        this.earnings = earnings;
+    }
+
+    /** Whether the experience these hands' breaks drop is hers rather than orbs for players. */
+    boolean earning() {
+        return earnings != null;
+    }
+
+    void earned(int points) {
+        if (earnings != null) {
+            earnings.accept(points);
+        }
     }
 
     /** What a block broken by these hands dropped, while someone is collecting it. */
