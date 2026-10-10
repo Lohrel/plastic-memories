@@ -97,9 +97,24 @@ final class NpcHands {
      * hands) and looking at {@code lookingAt}. Give them back (giveBack) in the same tick.
      */
     static NpcHands lend(NpcHandle npc, ServerPlayer asker, ItemStack held, Vec3 lookingAt) {
+        return lend(npc, new GameProfile(asker.getUUID(), asker.getGameProfile().getName()), false, held, lookingAt);
+    }
+
+    /**
+     * Her hands in the name of this profile: a player's, who need not be online (her owner, when she works
+     * for no one), or, when {@code own}, her own (NpcDoors.ownProfile), whose hands earn no advancements.
+     * Never mark a player's profile as her own: their advancements would stop.
+     */
+    static NpcHands lend(NpcHandle npc, GameProfile who, boolean own, ItemStack held, Vec3 lookingAt) {
         ServerLevel level = (ServerLevel) npc.entity().level();
-        HandsPlayer player = PLAYERS.computeIfAbsent(new Key(level, asker.getUUID()),
-                key -> new HandsPlayer(level, new GameProfile(asker.getUUID(), asker.getGameProfile().getName())));
+        HandsPlayer player = PLAYERS.computeIfAbsent(new Key(level, who.getId()), key -> {
+            HandsPlayer made = new HandsPlayer(level, who);
+            if (own) {
+                // Nobody's advancements: none is announced in her name, nor kept.
+                made.getAdvancements().stopListening();
+            }
+            return made;
+        });
         return new NpcHands(npc, player, held, lookingAt);
     }
 

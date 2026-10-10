@@ -3,14 +3,15 @@ package dev.lohrel.plasticmemories.entity;
 import dev.lohrel.plasticmemories.home.Home;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.ExpressionState;
+import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.NpcAttachments;
 import dev.lohrel.plasticmemories.npc.NpcExperience;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcFood;
-import dev.lohrel.plasticmemories.npc.HeldFor;
-import dev.lohrel.plasticmemories.npc.NpcAttachments;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
+import dev.lohrel.plasticmemories.server.NpcDoors;
 import dev.lohrel.plasticmemories.server.NpcInventoryAccess;
 import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.EnumSet;
@@ -26,17 +27,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.DifficultyInstance;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -55,18 +58,27 @@ import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
 import net.minecraft.world.entity.ai.goal.PanicGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantedItemInUse;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.pathfinder.PathfindingContext;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -141,6 +153,11 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private NpcFood food = new NpcFood();
     /** Her experience points, earned as a player earns them (ADR 027 §1); saved. */
     private int experience;
+    /** A walk with this many steps still to go she sprints, as a player with far to go. */
+    private static final int SPRINT_FROM_STEPS = 10;
+    /** Where she stood at her last step of thought, to count how far she has gone since. */
+    @Nullable
+    private Vec3 lastPosition;
     /** What her food bar asks of her body and her world. */
     private final NpcFood.Body foodBody = new NpcFood.Body() {
         @Override
@@ -272,6 +289,35 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** Her food bar (ADR 027 §1). */
     public NpcFood food() {
         return food;
+    }
+
+    /**
+     * Far to go, she sprints, as a player does (the game's own sprint, its speed and its cost): not when
+     * too hungry to (6 or less, a player's limit), nor in water, nor while eating.
+     */
+    private void sprintOrWalk() {
+        Path path = getNavigation().getPath();
+        boolean far = path != null && !path.isDone()
+                && path.getNodeCount() - path.getNextNodeIndex() >= SPRINT_FROM_STEPS;
+        boolean sprint = far && food.foodLevel() > NpcFood.HUNGRY_AT && !isInWater() && !isUsingItem();
+        if (sprint != isSprinting()) {
+            setSprinting(sprint);
+        }
+    }
+
+    /** Going tires her as it tires a player (Player.checkMovementStatistics): sprinting, and swimming. */
+    private void tireFromGoing() {
+        Vec3 here = position();
+        // A step at a time; a jump across the world (a teleport) is no walk, as the game counts it.
+        if (lastPosition != null && here.distanceToSqr(lastPosition) < 2.0 * 2.0) {
+            Vec3 gone = here.subtract(lastPosition);
+            if (isInWater() || isEyeInFluid(FluidTags.WATER)) {
+                food.addExhaustion(0.01f * (float) gone.length());
+            } else if (onGround() && isSprinting()) {
+                food.addExhaustion(0.1f * (float) gone.horizontalDistance());
+            }
+        }
+        lastPosition = here;
     }
 
     /** Her experience points (ADR 027 §1); NpcExperience.levelOf for her level. */
@@ -487,9 +533,42 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
                 .add(Attributes.FOLLOW_RANGE, 48.0);
     }
 
+    /**
+     * She walks as a player does (ADR 027 §1): through wooden doors and fence gates, which she opens (see
+     * PassDoors). The game's own pathfinding, told that a closed gate is a door: for its mobs a gate is a
+     * fence.
+     */
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        GroundPathNavigation navigation = new GroundPathNavigation(this, level) {
+            @Override
+            protected PathFinder createPathFinder(int maxVisitedNodes) {
+                nodeEvaluator = new GatesAsDoors();
+                nodeEvaluator.setCanPassDoors(true);
+                return new PathFinder(nodeEvaluator, maxVisitedNodes);
+            }
+        };
+        navigation.setCanOpenDoors(true);
+        return navigation;
+    }
+
+    /** The game's walking pathfinder, with a closed fence gate counted as the wooden door it is to a player. */
+    private static final class GatesAsDoors extends WalkNodeEvaluator {
+        @Override
+        public PathType getPathType(PathfindingContext context, int x, int y, int z) {
+            BlockState state = context.level().getBlockState(new BlockPos(x, y, z));
+            if (state.getBlock() instanceof FenceGateBlock && !state.getValue(FenceGateBlock.OPEN)) {
+                return PathType.DOOR_WOOD_CLOSED;
+            }
+            return super.getPathType(context, x, y, z);
+        }
+    }
+
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
+        // Not an idle habit: doors and gates are in the way of tasks too.
+        goalSelector.addGoal(0, new PassDoors());
         // Running from danger is not an idle habit: it happens during a task too, which is what the
         // tasks expect when they stand still because the NPC is threatened.
         goalSelector.addGoal(1, new PanicGoal(this, 0.75));
@@ -717,6 +796,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     protected void customServerAiStep() {
         super.customServerAiStep();
         food.tick(foodBody, tickCount);
+        sprintOrWalk();
+        tireFromGoing();
         // The towel goes once the bath is over, however the bath ended.
         if (!NpcActivity.busy(getUUID()) && bathing()) {
             setBathing(false);
@@ -944,6 +1025,107 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
             if (isUsingItem()) {
                 stopUsingItem();
             }
+        }
+    }
+
+    /**
+     * As a player passes a door or a gate: one in her way she opens by hand (NpcDoors), and one she opened
+     * she closes behind her once she is past it and nobody stands in it. One she did not open she leaves as
+     * she found it; one left far behind stays open.
+     */
+    private final class PassDoors extends Goal {
+        /** How near a door or gate on her way must be before she reaches for it: within arm's length. */
+        private static final double REACH_SQUARED = 2.25;
+        /** Past it by this much, she turns to close it; farther than this, it is no longer hers to close. */
+        private static final double PAST_SQUARED = 2.0 * 2.0;
+        private static final double LEFT_BEHIND_SQUARED = 8.0 * 8.0;
+
+        /** How long a door that would not open for her is left alone before she tries it again. */
+        private static final int REFUSED_TICKS = 100;
+        /** Someone this near a door she opened may be coming through: she leaves it open for them. */
+        private static final double COMING_THROUGH = 4.0;
+
+        private final java.util.List<BlockPos> opened = new java.util.ArrayList<>();
+        /** Doors that would not open for her (a claim), and until when she leaves them be. */
+        private final java.util.Map<BlockPos, Long> refused = new java.util.HashMap<>();
+
+        @Override
+        public boolean canUse() {
+            return !level().isClientSide();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            openWhatIsInTheWay();
+            closeWhatIsBehind();
+        }
+
+        private void openWhatIsInTheWay() {
+            Path path = getNavigation().getPath();
+            if (path == null || path.isDone()) {
+                return;
+            }
+            long now = level().getGameTime();
+            refused.values().removeIf(until -> until <= now);
+            int last = Math.min(path.getNextNodeIndex() + 2, path.getNodeCount());
+            for (int index = Math.max(0, path.getNextNodeIndex() - 1); index < last; index++) {
+                BlockPos at = path.getNode(index).asBlockPos();
+                BlockState state = level().getBlockState(at);
+                if (!NpcDoors.byHand(state) || NpcDoors.isOpen(state) || refused.containsKey(at)
+                        || distanceToSqr(Vec3.atBottomCenterOf(at)) > REACH_SQUARED + 1.0) {
+                    continue;
+                }
+                if (NpcDoors.use(PlasticNpc.this, at)) {
+                    opened.add(at.immutable());
+                } else {
+                    // Asked once, not every tick: protection gave its answer.
+                    refused.put(at.immutable(), now + REFUSED_TICKS);
+                }
+            }
+        }
+
+        private void closeWhatIsBehind() {
+            opened.removeIf(at -> {
+                BlockState state = level().getBlockState(at);
+                if (!NpcDoors.byHand(state) || !NpcDoors.isOpen(state)) {
+                    return true;
+                }
+                double away = distanceToSqr(Vec3.atBottomCenterOf(at));
+                if (away > LEFT_BEHIND_SQUARED) {
+                    return true;
+                }
+                if (away < PAST_SQUARED || stillOnTheWay(at)) {
+                    return false;
+                }
+                // Nobody, her or anyone, standing in the doorway, and no player near enough to be coming through.
+                if (!level().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                        new net.minecraft.world.phys.AABB(at)).isEmpty()
+                        || !level().getEntitiesOfClass(Player.class, new net.minecraft.world.phys.AABB(at)
+                                .inflate(COMING_THROUGH), player -> !player.isSpectator()).isEmpty()) {
+                    return false;
+                }
+                NpcDoors.use(PlasticNpc.this, at);
+                return true;
+            });
+        }
+
+        /** Whether her way still goes through it: then it stays open for her. */
+        private boolean stillOnTheWay(BlockPos at) {
+            Path path = getNavigation().getPath();
+            if (path == null || path.isDone()) {
+                return false;
+            }
+            for (int index = path.getNextNodeIndex(); index < path.getNodeCount(); index++) {
+                if (path.getNode(index).asBlockPos().equals(at)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

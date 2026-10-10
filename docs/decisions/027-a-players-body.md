@@ -311,6 +311,24 @@ containers' rules (§1, §2).
   she has. MCA's villagers earn none: the orbs are left for players, as before. Known: an orb that
   merges at once with one already lying where it appears is not caught, and stays for players. Not
   yet: spending it at an anvil (REPAIR, step 3), and showing her level.
+- *Step 1, her movement, first part (2026-10-10): doors, gates, sprinting.* She walks through wooden
+  doors and fence gates as a player does: the game's own pathfinding with doors opened
+  (`setCanOpenDoors`) and a closed fence gate counted as the wooden door it is to a player (to the
+  game's mobs it is a fence). A door or gate on her way within arm's reach she opens by hand
+  (`NpcDoors`: her hands' right-click, after the game's own check for a player's, spawn protection and
+  the world border, so protection mods have their say too). One she opened she closes behind her once
+  past it, with nobody in the doorway and no player within four blocks, who may be coming through
+  after her; one she did not open she leaves as it was, and an iron door no hand opens. Her hands act
+  in the name of the player she works for, else of whoever placed her (her home is theirs), else her
+  own, made from her id, whose hands earn no advancements. A refusal keeps her in, and she leaves that
+  door be for five seconds before trying it again rather than asking every tick. With ten or more
+  steps to go she sprints, the game's own sprint and its speed, unless too hungry to (6 or less), in
+  water, or eating; sprinting tires her a tenth a block and swimming a hundredth, a player's rates,
+  and a jump of two blocks or more between two steps (a teleport) is no walk. Known: in her offline
+  owner's name her hands hold that owner's advancement record until they log in (NeoForge never takes
+  an online player's); what the hands earn there is the owner's, but its reward would go to the hands,
+  and it is kept only if the owner logs in before the server stops. Not yet: trapdoors, and ladders
+  and vines (the next part).
 
 ## Steps
 

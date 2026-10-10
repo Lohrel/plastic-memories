@@ -10,7 +10,9 @@ import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -39,6 +41,15 @@ public final class ServerSkillTasks {
     /** What this NPC is doing now, if anything. */
     static NpcTask current(UUID npcId) {
         return ACTIVE_TASKS.get(npcId);
+    }
+
+    /** The player she is working for now, if online: whose name her hands act in (ADR 027 §1). */
+    static Optional<ServerPlayer> askerOf(UUID npcId, MinecraftServer server) {
+        NpcTask task = ACTIVE_TASKS.get(npcId);
+        if (task == null) {
+            return Optional.empty();
+        }
+        return server.getPlayerList().getPlayers().stream().filter(player -> task.belongsTo(player.getUUID())).findFirst();
     }
 
     /**
