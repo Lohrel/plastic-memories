@@ -21,7 +21,7 @@ import net.minecraft.world.item.ItemStack;
  * data attachment ({@link NpcAttachments}), so any NPC keeps it and it is saved with her.
  */
 public final class HeldFor {
-    /** Far more than eight pack slots and a few players need; the oldest goes first past it. */
+    /** Far more than a pack's slots and a few players need; the oldest goes first past it. */
     static final int MAX_ENTRIES = 256;
 
     private final List<Entry> entries = new ArrayList<>();

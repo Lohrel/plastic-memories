@@ -19,8 +19,8 @@ final class HeldItemLayer extends BlockAndItemGeoLayer<PlasticNpc> {
     @Override
     protected ItemStack getStackForBone(GeoBone bone, PlasticNpc npc) {
         return switch (bone.getName()) {
-            // Only the main hand: tasks never fill the off hand, and GeckoLib's layer would draw a
-            // left-hand item unmirrored. Add it with a mirrored render if a task ever needs it.
+            // Only the main hand for now: players can put things in her off hand (ADR 027), but GeckoLib's
+            // layer would draw a left-hand item unmirrored; drawing it wants a mirrored render of its own.
             case "right_hand" -> npc.getMainHandItem();
             default -> null;
         };

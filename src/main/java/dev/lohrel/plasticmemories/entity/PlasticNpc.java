@@ -9,6 +9,7 @@ import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcAttachments;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
+import dev.lohrel.plasticmemories.server.NpcInventoryAccess;
 import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.EnumSet;
 import java.util.List;
@@ -26,7 +27,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.DifficultyInstance;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityDimensions;
@@ -70,7 +73,8 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** How far from home an idle NPC strolls. */
     private static final int HOME_RADIUS = 24;
-    private static final int INVENTORY_SIZE = 8;
+    /** A player's pack (ADR 027 §1): hotbar 0 to 8, then the main inventory. Old saves of 8 load into the first 8. */
+    private static final int INVENTORY_SIZE = 36;
     /** Given to an NPC that arrives with no name, so there is always someone to talk to. */
     private static final List<String> NAMES = List.of("Hilary", "Miriam", "Sophio", "Maret", "Juliette",
             "Roxani", "Evangelia", "Tomas", "Aurelio", "Ines", "Bruno", "Lia", "Otto", "Nadia", "Felix", "Kagura");
@@ -117,6 +121,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     @Nullable
     private ResourceLocation previewTexture;
     private final SimpleContainer inventory = new SimpleContainer(INVENTORY_SIZE);
+    /** How many players have her inventory open now; not saved. */
+    private int inventoryViewers;
     /** Our saved fields, kept together and versioned (NpcSaveData); vanilla's stay where vanilla puts them. */
     private NpcSaveData data = new NpcSaveData();
     /** True from finalizeSpawn until the first tick: how the spawn egg finds the NPC it placed. Not saved. */
@@ -128,12 +134,54 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     }
 
     /**
-     * What an NPC holds is shown for a task, not owned: it never drops, so it cannot be farmed. An
-     * override rather than setDropChance, which an old save's HandDropChances would overwrite.
+     * Sneak and right-click her with an empty hand: her inventory, as a horse's opens (ADR 027 §1). Not
+     * with a Home Deed in the off hand, whose own click ("let her go") comes after this one.
+     */
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (hand == InteractionHand.MAIN_HAND && player.isSecondaryUseActive() && player.getItemInHand(hand).isEmpty()
+                && !player.getOffhandItem().is(NpcEntities.HOME_DEED.get())) {
+            if (player instanceof ServerPlayer server) {
+                NpcInventoryAccess.open(server, this);
+            }
+            return InteractionResult.sidedSuccess(level().isClientSide());
+        }
+        return super.mobInteract(player, hand);
+    }
+
+    /**
+     * Nothing by chance: at her death what she wears drops whole, as a player's does (dropEquipment), and
+     * the copy shown in her main hand for a task is never hers to drop. An override rather than
+     * setDropChance, which an old save's HandDropChances would overwrite.
      */
     @Override
     protected float getEquipmentDropChance(EquipmentSlot slot) {
-        return slot.getType() == EquipmentSlot.Type.HAND ? 0.0f : super.getEquipmentDropChance(slot);
+        return 0.0f;
+    }
+
+    /** What she wears takes wear when she is hurt through it, as a player's does; a mob's never would. */
+    @Override
+    protected void hurtArmor(DamageSource source, float damage) {
+        doHurtEquipment(source, damage, EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD);
+    }
+
+    @Override
+    protected void hurtHelmet(DamageSource source, float damage) {
+        doHurtEquipment(source, damage, EquipmentSlot.HEAD);
+    }
+
+    /** Someone has her inventory open: she stays where she is for them (see WhenIdle). */
+    public void inventoryOpened() {
+        inventoryViewers++;
+        getNavigation().stop();
+    }
+
+    public void inventoryClosed() {
+        inventoryViewers = Math.max(0, inventoryViewers - 1);
+    }
+
+    public boolean inventoryOpen() {
+        return inventoryViewers > 0;
     }
 
     /** Shows an item in the NPC's hand for as long as a task runs (see customServerAiStep). */
@@ -292,6 +340,11 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         return previewTexture;
     }
 
+    /** Client only: whether an editor is showing a look or a drawing on her now. */
+    public boolean previewing() {
+        return preview != null || previewTexture != null;
+    }
+
     public boolean bathing() {
         return entityData.get(BATHING);
     }
@@ -446,11 +499,22 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         return false;
     }
 
+    /**
+     * Everything she has drops, as a player's does (ADR 021, 027): her pack, what she wears, her off hand.
+     * Here and not with the loot, which a world without mob loot never drops: what she has is not loot.
+     */
     @Override
-    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
-        super.dropCustomDeathLoot(level, source, recentlyHit);
-        // What the NPC was carrying for someone is not lost with them.
+    protected void dropEquipment() {
+        super.dropEquipment();
         inventory.removeAllItems().forEach(this::spawnAtLocation);
+        for (EquipmentSlot worn : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+                EquipmentSlot.FEET, EquipmentSlot.OFFHAND}) {
+            ItemStack stack = getItemBySlot(worn);
+            if (!stack.isEmpty()) {
+                spawnAtLocation(stack);
+                setItemSlot(worn, ItemStack.EMPTY);
+            }
+        }
         heldFor().clear();
     }
 
@@ -518,7 +582,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         }
 
         private boolean idle() {
-            return !NpcActivity.busy(getUUID());
+            return !NpcActivity.busy(getUUID()) && !inventoryOpen();
         }
 
         @Override

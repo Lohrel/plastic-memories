@@ -173,6 +173,24 @@ containers' rules (§1, §2).
     home's contents are told only to its people, and "away" before "stranger". Protocol 18.
   - To play-test with a claim mod (Open Parties and Claims, FTB Chunks) before release:
     `OpenPermission` is now the only guard against them.
+- *Step 1, her inventory (2026-10-10):* a pack of 36 (hotbar 0 to 8, then the main inventory), saved
+  slot by slot as before, so older saves load their 8 slots into the first 8 (an older build reading a
+  newer save keeps only its first 8: unreleased builds only). What she wears and her off hand are her
+  own equipment slots: armour protects her, and is drawn on her model by GeckoLib's armour layer, with
+  empty bones for boots beside the legs and a waist for the leggings' band, as on a player; under a
+  chestplate her chest (ADR 017) is not shown, as the armour fits a flat torso, except while her look
+  is being edited. Her inventory screen (`NpcInventoryMenu`, drawn with the game's chest art and a
+  column for what she wears) opens on a sneaking right-click with an empty hand, for her editors
+  (ADR 017) and her home's people (`NpcInventoryAccess`), asked again every tick it stays open;
+  shift-clicks go where a player's would. While it is open she stands still for them. Her armour wears
+  as a player's does. At her death everything drops whole, even where mobs drop no loot (it is hers,
+  not loot); the copy shown in her main hand during a task (until her hands are a player's) never
+  does. A Home Deed in the off hand keeps its own click. Not yet drawn: her off hand (it needs a
+  mirrored render), an elytra, and a carved pumpkin or anything else worn on the head that is neither
+  armour nor a mob's head. To see in play: the screen and the armour on her, which run on the client,
+  where the game tests do not reach; GeckoLib turns the pose with each bone already, so the armour
+  layer turns neither its part nor a worn head again, and boots and the waist are sized as the leg or
+  body they hang from.
 
 ## Steps
 

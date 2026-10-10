@@ -209,6 +209,11 @@
           ]
         },
         {
+          "name": "waist",
+          "parent": "body",
+          "pivot": [0, 24, 0]
+        },
+        {
           "name": "right_hand",
           "parent": "right_arm",
           "pivot": [
@@ -313,6 +318,16 @@
               "inflate": 0.25
             }
           ]
+        },
+        {
+          "name": "right_boot",
+          "parent": "right_leg",
+          "pivot": [-1.9, 12, 0]
+        },
+        {
+          "name": "left_boot",
+          "parent": "left_leg",
+          "pivot": [1.9, 12, 0]
         }
       ]
     }

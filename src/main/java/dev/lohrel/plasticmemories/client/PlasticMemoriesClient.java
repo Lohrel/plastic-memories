@@ -25,6 +25,12 @@ public final class PlasticMemoriesClient {
     public PlasticMemoriesClient() {
     }
 
+    /** Her inventory screen (ADR 027 §1). */
+    @SubscribeEvent
+    static void registerScreens(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) {
+        event.register(dev.lohrel.plasticmemories.inventory.NpcMenus.NPC_INVENTORY.get(), NpcInventoryScreen::new);
+    }
+
     // Registered client-side so the command (and the NPC name in it) is never sent to the server. See ADR 004.
     @SubscribeEvent
     static void registerClientCommands(RegisterClientCommandsEvent event) {

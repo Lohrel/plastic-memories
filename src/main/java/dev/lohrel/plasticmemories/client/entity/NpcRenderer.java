@@ -18,6 +18,7 @@ public final class NpcRenderer extends GeoEntityRenderer<PlasticNpc> {
         withScale(0.9f);
         shadowRadius = 0.5f;
         addRenderLayer(new HeldItemLayer(this));
+        addRenderLayer(new NpcArmourLayer(this));
     }
 
     /** Height and build (ADR 017), on top of the fixed scale above; the hitbox follows on the entity. */

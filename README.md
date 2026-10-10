@@ -22,7 +22,9 @@ couldn't open, they can't either: the server's protection decides. A home organi
 kept: mark it and its kitchen, storage, bedroom and bathroom with a **Home Deed** (paper and a wooden
 door), then right-click the NPC with it. Food and cooking come from the kitchen only, armour from the
 bedroom, everything else from storage; with no home she looks in the chests around her. Asked for 12
-apples, she brings 12, or says there were only 8. With no fuel, no water nearby or nothing raw to cook, the task
+apples, she brings 12, or says there were only 8. Sneak and right-click her with an empty hand to open
+her inventory, a player's: a pack, the armour she wears (it protects her) and an off hand. Whoever
+placed her and her home's people may give her things or take them; at her death everything drops. With no fuel, no water nearby or nothing raw to cook, the task
 simply ends: nothing is conjured up to make it work. Affection is earned: the server checks the relationship before a hug
 or a kiss, whatever the client asks for.
 

@@ -11,6 +11,8 @@ import java.util.WeakHashMap;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ArmorItem;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
@@ -63,13 +65,18 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
         return skin(npc).texture();
     }
 
-    /** Shows and sizes the chest (ADR 017) before the frame is drawn. */
+    /**
+     * Shows and sizes the chest (ADR 017) before the frame is drawn. Under a chestplate it is not shown:
+     * the armour fits a player's flat torso, and the chest would stand through it (ADR 027 §1). While her
+     * look is being edited it is, so the editor shows the chest it changes.
+     */
     @Override
     public void setCustomAnimations(PlasticNpc npc, long instanceId, AnimationState<PlasticNpc> state) {
         super.setCustomAnimations(npc, instanceId, state);
         NpcAppearance look = npc.appearance();
+        boolean armoured = !npc.previewing() && npc.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof ArmorItem;
         getBone("chest").ifPresent(chest -> {
-            chest.setHidden(!look.chest());
+            chest.setHidden(!look.chest() || armoured);
             chest.setScaleX(look.chestSize());
             chest.setScaleY(look.chestSize());
             chest.setScaleZ(look.chestSize());
