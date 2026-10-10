@@ -10,8 +10,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * An NPC eating, as it is seen and heard: the food in hand, crumbs and chewing, a burp at the end.
- * Using the food up is the caller's: only it knows where the food came from.
+ * An NPC eating, as it is seen and heard: the food in hand (her own, taken up from her pack), crumbs
+ * and chewing, a burp at the end. Using the food up is the caller's: only it knows where the food came from.
  */
 final class NpcMeal {
     /** Crumbs and a chewing sound every so often; every tick would sound like a machine. */
@@ -39,7 +39,7 @@ final class NpcMeal {
     void begin(ItemStack food, long gameTime, int ticks) {
         this.food = food.copyWithCount(1);
         until = gameTime + ticks;
-        npc.holdItem(this.food);
+        npc.hold(stack -> ItemStack.isSameItemSameComponents(stack, this.food));
         npc.gesture(NpcGesture.EAT);
     }
 

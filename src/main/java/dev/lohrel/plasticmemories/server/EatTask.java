@@ -34,6 +34,8 @@ final class EatTask implements NpcTask {
     private final boolean offered;
     /** Whether what she is eating is from the player's hand, rather than her own. */
     private boolean fromHand;
+    /** Whether it was handed to her for this meal: hers, so nothing she holds for them is used up. */
+    private boolean handed;
     private boolean finished;
 
     private EatTask(ServerPlayer player, NpcHandle npc, long requestId, boolean offered) {
@@ -86,10 +88,26 @@ final class EatTask implements NpcTask {
             return finished;
         }
         navigator.stop();
-        // What the player holds out, if they still do; else her own.
+        // What the player holds out, if they still do: she takes one, and it is hers (in creative, as
+        // when feeding an animal, theirs stays). No room for it in her pack, she eats it from their hand.
         ItemStack held = player.getMainHandItem();
-        fromHand = offered && FoodTransfer.MEAL.test(held);
-        ItemStack food = fromHand ? held : FoodTransfer.firstAllowed(npc.inventory(), FoodTransfer.MEAL, mayEat(player, npc));
+        ItemStack food;
+        fromHand = false;
+        handed = false;
+        if (offered && FoodTransfer.MEAL.test(held)) {
+            food = held.copyWithCount(1);
+            if (FoodTransfer.insertInto(npc.inventory(), food) == 1) {
+                handed = true;
+                if (!player.hasInfiniteMaterials()) {
+                    held.shrink(1);
+                }
+            } else {
+                fromHand = true;
+                food = held;
+            }
+        } else {
+            food = FoodTransfer.firstAllowed(npc.inventory(), FoodTransfer.MEAL, mayEat(player, npc));
+        }
         if (food.isEmpty()) {
             finish(SkillResultCode.NO_FOOD);
             return true;
@@ -116,7 +134,9 @@ final class EatTask implements NpcTask {
             ItemStack swallowed = FoodTransfer.takeOneAllowed(npc.inventory(),
                     stack -> ItemStack.isSameItemSameComponents(stack, meal.food()), mayEat(player, npc));
             eaten = !swallowed.isEmpty();
-            npc.heldFor().gave(player.getUUID(), swallowed);
+            if (!handed) {
+                npc.heldFor().gave(player.getUUID(), swallowed);
+            }
         }
         if (!eaten) {
             finish(SkillResultCode.INTERRUPTED);

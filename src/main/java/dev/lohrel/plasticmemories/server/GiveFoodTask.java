@@ -362,7 +362,8 @@ final class GiveFoodTask implements NpcTask {
     }
 
     private void tickDelivery(long gameTime) {
-        npc.holdItem(FoodTransfer.firstAllowed(npc.inventory(), order.wanted(), allowance()));
+        HeldFor.Allowance allowance = allowance();
+        npc.hold(stack -> order.wanted().test(stack) && allowance.left(stack) > 0);
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             if (purpose == Purpose.SHARE) {
                 sitDownToEat(gameTime);

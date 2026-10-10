@@ -19,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -146,14 +147,15 @@ public final class ReachableTargetGameTests {
     }
 
     /**
-     * Chopping for a player who then says "follow me": she follows (ADR 022), and puts the axe away;
-     * it was only ever for show while she chopped.
+     * Chopping for a player who then says "follow me": she follows (ADR 022). The axe she chopped with
+     * is her own (ADR 027 §1), taken up from her pack, and stays hers.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void workGivesWayToTheSamePlayersNextRequest(GameTestHelper helper) {
         floor(helper);
         tree(helper, new BlockPos(30, 1, 20), 3);
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        npc.inventory().setItem(20, new ItemStack(Items.IRON_AXE));
         PlasticNpcHandle handle = new PlasticNpcHandle(npc);
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "work-test"));
         Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.south(2)));
@@ -161,10 +163,13 @@ public final class ReachableTargetGameTests {
         helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(player, handle, SkillId.CHOP, 1L, ""));
         helper.runAfterDelay(LANDING_TICKS + 5, () -> {
             helper.assertTrue(ServerSkillTasks.current(npc.getUUID()) instanceof ChopTask, "she did not start chopping");
-            helper.assertTrue(npc.getMainHandItem().is(Items.IRON_AXE), "no axe while chopping");
+            helper.assertTrue(npc.getMainHandItem().is(Items.IRON_AXE), "no axe in hand while chopping");
+            helper.assertTrue(FoodTransfer.count(npc.inventory(), stack -> stack.is(Items.IRON_AXE)) == 1,
+                    "the axe in her hand is not the one from her pack");
             ServerSkillTasks.start(player, handle, SkillId.FOLLOW, 2L, "");
             helper.assertTrue(ServerSkillTasks.current(npc.getUUID()) instanceof FollowTask, "she kept chopping");
-            helper.assertTrue(npc.getMainHandItem().isEmpty(), "she follows with the axe in hand");
+            helper.assertTrue(FoodTransfer.count(npc.inventory(), stack -> stack.is(Items.IRON_AXE)) == 1,
+                    "her axe went with the task");
             ServerSkillTasks.start(player, handle, SkillId.STOP, 3L, "");
             helper.succeed();
         });
@@ -186,6 +191,7 @@ public final class ReachableTargetGameTests {
 
     static void chop(GameTestHelper helper, Consumer<ServerPlayer> placePlayer, Consumer<TaskStartResult> check) {
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        npc.inventory().setItem(0, new ItemStack(Items.IRON_AXE));
         // A fake player of its own (tests run side by side); it never joins, so other mods' join
         // handlers (MCA's, in development) stay out of it.
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "chop-test"));

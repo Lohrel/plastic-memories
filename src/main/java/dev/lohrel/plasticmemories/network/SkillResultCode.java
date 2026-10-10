@@ -33,5 +33,7 @@ public enum SkillResultCode {
     /** The containers where it is kept are ones the asking player may not open: the server's protection. */
     CONTAINERS_PROTECTED,
     /** They may be opened, but something is in the way: a cat or a block on the lid, the far half unloaded. */
-    CONTAINERS_BLOCKED
+    CONTAINERS_BLOCKED,
+    /** She has none of the tool it takes, an axe to chop, a rod to fish: nothing is conjured (ADR 027 §1). */
+    NO_TOOL
 }

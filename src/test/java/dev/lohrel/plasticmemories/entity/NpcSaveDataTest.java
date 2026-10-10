@@ -116,4 +116,16 @@ final class NpcSaveDataTest {
         data.clearHomeId();
         assertEquals(java.util.Optional.empty(), NpcSaveData.load(data.save()).homeId());
     }
+
+    /** The hotbar slot in her hand (ADR 027 §1) is kept; a save from before has her hold the first. */
+    @Test
+    void theSlotInHerHandSurvivesASave() throws Exception {
+        NpcSaveData data = new NpcSaveData();
+        data.setSelectedSlot(4);
+
+        assertEquals(4, NpcSaveData.load(data.save()).selectedSlot());
+        assertEquals(0, NpcSaveData.load(fixture()).selectedSlot());
+        assertEquals(8, NpcSaveData.load(TagParser.parseTag("{version: 1, SelectedSlot: 99}")).selectedSlot(),
+                "a slot past the hotbar is the last one in it");
+    }
 }

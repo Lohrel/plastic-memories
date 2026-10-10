@@ -83,6 +83,7 @@ public final class HeldForGameTests {
         UUID other = UUID.randomUUID();
         entity.inventory().setItem(0, new ItemStack(Items.OAK_LOG, 4));
         entity.heldFor().took(other, new ItemStack(Items.OAK_LOG, 4), entity.inventory());
+        entity.inventory().setItem(1, new ItemStack(Items.IRON_AXE));
         ServerPlayer asker = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "held-test"));
         Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.south(2)));
         asker.moveTo(at.x, at.y, at.z);
@@ -100,6 +101,9 @@ public final class HeldForGameTests {
                 int kept = FoodTransfer.count(entity.inventory(), stack -> stack.is(Items.OAK_LOG));
                 helper.assertTrue(given == 3, "the asker has " + given + " logs; the tree had 3");
                 helper.assertTrue(kept == 4, "she kept " + kept + " of the 4 held for another");
+                // Her own axe (ADR 027 §1) took a point of wear a log, as a player's would.
+                int wear = entity.inventory().getItem(1).getDamageValue();
+                helper.assertTrue(wear == 3, "her axe took " + wear + " wear for 3 logs");
                 helper.succeed();
             }
         });

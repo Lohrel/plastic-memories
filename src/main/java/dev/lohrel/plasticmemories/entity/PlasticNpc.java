@@ -15,6 +15,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -75,6 +76,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private static final int HOME_RADIUS = 24;
     /** A player's pack (ADR 027 §1): hotbar 0 to 8, then the main inventory. Old saves of 8 load into the first 8. */
     private static final int INVENTORY_SIZE = 36;
+    /** The first slots of her pack, one of which she holds in her main hand. */
+    public static final int HOTBAR = 9;
     /** Given to an NPC that arrives with no name, so there is always someone to talk to. */
     private static final List<String> NAMES = List.of("Hilary", "Miriam", "Sophio", "Maret", "Juliette",
             "Roxani", "Evangelia", "Tomas", "Aurelio", "Ines", "Bruno", "Lia", "Otto", "Nadia", "Felix", "Kagura");
@@ -121,6 +124,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     @Nullable
     private ResourceLocation previewTexture;
     private final SimpleContainer inventory = new SimpleContainer(INVENTORY_SIZE);
+    /** The hotbar slot in her main hand, as a player's selected slot (ADR 027 §1); saved. */
+    private int selected;
     /** How many players have her inventory open now; not saved. */
     private int inventoryViewers;
     /** Our saved fields, kept together and versioned (NpcSaveData); vanilla's stay where vanilla puts them. */
@@ -150,9 +155,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     }
 
     /**
-     * Nothing by chance: at her death what she wears drops whole, as a player's does (dropEquipment), and
-     * the copy shown in her main hand for a task is never hers to drop. An override rather than
-     * setDropChance, which an old save's HandDropChances would overwrite.
+     * Nothing by chance: at her death what she wears drops whole, as a player's does, and what she holds
+     * drops with her pack (dropEquipment). An override rather than setDropChance, which an old save's
+     * HandDropChances would overwrite.
      */
     @Override
     protected float getEquipmentDropChance(EquipmentSlot slot) {
@@ -184,11 +189,126 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         return inventoryViewers > 0;
     }
 
-    /** Shows an item in the NPC's hand for as long as a task runs (see customServerAiStep). */
-    public void holdItem(ItemStack item) {
-        if (!ItemStack.isSameItemSameComponents(getMainHandItem(), item)) {
-            setItemSlot(EquipmentSlot.MAINHAND, item.copyWithCount(Math.min(1, item.getCount())));
+    /**
+     * Her main hand is the hotbar slot she has chosen, as a player's is (ADR 027 §1): what she holds is in
+     * her pack, never a copy. A client knows only what the server shows of her.
+     */
+    @Override
+    public ItemStack getItemBySlot(EquipmentSlot slot) {
+        return slot == EquipmentSlot.MAINHAND && handIsInPack() ? inventory.getItem(selected) : super.getItemBySlot(slot);
+    }
+
+    @Override
+    public void setItemSlot(EquipmentSlot slot, ItemStack stack) {
+        if (slot == EquipmentSlot.MAINHAND && handIsInPack()) {
+            inventory.setItem(selected, stack);
+        } else {
+            super.setItemSlot(slot, stack);
         }
+    }
+
+    /** On the server, once her pack exists: the entity's own constructor asks before it does. */
+    private boolean handIsInPack() {
+        return inventory != null && !level().isClientSide();
+    }
+
+    /** The hotbar slot she holds, 0 to 8. */
+    public int selectedSlot() {
+        return selected;
+    }
+
+    /**
+     * Takes in her main hand the first thing she carries that a task needs, as a player would (ADR 027
+     * §1): from her hotbar by choosing its slot; from the rest of her pack by swapping it into a free
+     * hotbar slot, else one holding nothing enchanted, else the one she holds, as the game's pick-block
+     * does; from her off hand into her pack, as below. Empty, her hands left as they were, when she has
+     * none of it.
+     *
+     * @return what she now holds: the stack itself, so wear and use land on it
+     */
+    public ItemStack hold(Predicate<ItemStack> what) {
+        if (matches(inventory.getItem(selected), what)) {
+            return inventory.getItem(selected);
+        }
+        for (int slot = 0; slot < HOTBAR; slot++) {
+            if (matches(inventory.getItem(slot), what)) {
+                selected = slot;
+                return inventory.getItem(slot);
+            }
+        }
+        for (int slot = HOTBAR; slot < inventory.getContainerSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (matches(stack, what)) {
+                int into = suitableHotbarSlot();
+                inventory.setItem(slot, inventory.getItem(into));
+                inventory.setItem(into, stack);
+                selected = into;
+                return stack;
+            }
+        }
+        return fromOffHand(what);
+    }
+
+    /**
+     * Into her pack, never anything out of it: a delivery takes only from her pack, and only her pack is
+     * counted for whom she holds what (HeldFor). Into a free hotbar slot; else what she holds moves to a
+     * free slot of her pack; with her pack full, hands are swapped, as a player would, only when what she
+     * holds is held for nobody.
+     */
+    private ItemStack fromOffHand(Predicate<ItemStack> what) {
+        ItemStack offhand = getItemBySlot(EquipmentSlot.OFFHAND);
+        if (!matches(offhand, what)) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack displaced = ItemStack.EMPTY;
+        int free = freeSlot(0, HOTBAR);
+        if (free >= 0) {
+            selected = free;
+        } else {
+            displaced = inventory.getItem(selected);
+            int room = freeSlot(HOTBAR, inventory.getContainerSize());
+            if (room >= 0) {
+                inventory.setItem(room, displaced);
+                displaced = ItemStack.EMPTY;
+            } else if (!heldFor().heldForNobody(displaced)) {
+                return ItemStack.EMPTY;
+            }
+        }
+        inventory.setItem(selected, offhand);
+        setItemSlot(EquipmentSlot.OFFHAND, displaced);
+        return offhand;
+    }
+
+    /** The first empty slot from {@code from} to {@code to}; in the hotbar, from the one she holds on. */
+    private int freeSlot(int from, int to) {
+        for (int offset = 0; offset < to - from; offset++) {
+            int slot = from == 0 ? (selected + offset) % HOTBAR : from + offset;
+            if (inventory.getItem(slot).isEmpty()) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean matches(ItemStack stack, Predicate<ItemStack> what) {
+        return !stack.isEmpty() && what.test(stack);
+    }
+
+    /** As Inventory.getSuitableHotbarSlot: a free slot from the one she holds on, else one not enchanted. */
+    private int suitableHotbarSlot() {
+        for (int offset = 0; offset < HOTBAR; offset++) {
+            int slot = (selected + offset) % HOTBAR;
+            if (inventory.getItem(slot).isEmpty()) {
+                return slot;
+            }
+        }
+        for (int offset = 0; offset < HOTBAR; offset++) {
+            int slot = (selected + offset) % HOTBAR;
+            if (!inventory.getItem(slot).isEnchanted()) {
+                return slot;
+            }
+        }
+        return selected;
     }
 
     public static AttributeSupplier.Builder attributes() {
@@ -427,11 +547,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        // Whatever a task put in its hand goes once the task is over, however the task ended.
-        if (!NpcActivity.busy(getUUID()) && !getMainHandItem().isEmpty()) {
-            setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-        }
-        // Likewise the towel: out of the bath, however the bath ended.
+        // The towel goes once the bath is over, however the bath ended.
         if (!NpcActivity.busy(getUUID()) && bathing()) {
             setBathing(false);
         }
@@ -525,6 +641,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         CompoundTag items = new CompoundTag();
         ContainerHelper.saveAllItems(items, inventory.getItems(), registryAccess());
         data.setInventory(items.getList("Items", Tag.TAG_COMPOUND));
+        data.setSelectedSlot(selected);
         tag.put(SAVE_KEY, data.save());
     }
 
@@ -536,6 +653,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         CompoundTag items = new CompoundTag();
         items.put("Items", data.inventory());
         ContainerHelper.loadAllItems(items, inventory.getItems(), registryAccess());
+        selected = data.selectedSlot();
+        // Saves from before her hands were a player's may keep a copy shown in her hand: it was never hers.
+        super.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         BlockPos home = home();
         if (home != null) {
             restrictTo(home, HOME_RADIUS);

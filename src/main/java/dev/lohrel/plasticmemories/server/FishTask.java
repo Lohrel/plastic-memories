@@ -16,7 +16,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -30,15 +30,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
  *
  * <p>What is caught comes from the game's own fishing table, so the NPC catches exactly what the
  * player would have caught standing there, junk and treasure included. Inventing a fish would be
- * easier and would quietly make the skill better than fishing.
+ * easier and would quietly make the skill better than fishing. She fishes with her own rod (ADR 027
+ * §1): its Lure shortens the wait, its Luck of the Sea is the table's luck, and each catch wears it.
  */
 final class FishTask implements NpcTask {
-    /** Shown in the NPC's hand while it fishes; it is never given or dropped. */
-    private static final ItemStack ROD = new ItemStack(Items.FISHING_ROD);
-
     private static final int MAX_DURATION_TICKS = 20 * 180;
-    /** Roughly a patient cast. Vanilla waits five to thirty seconds for a bite. */
+    /** Roughly a patient cast. Vanilla waits five to thirty seconds for a bite, less with Lure. */
     private static final int CAST_TICKS = 20 * 20;
+    private static final int SHORTEST_CAST_TICKS = 20 * 5;
     private static final int CASTS = 2;
     private static final double MOVEMENT_SPEED = 0.6;
     /** She fishes from the shore: within a few blocks of the water is arriving (SHORE_REACH_SQUARED on the way). */
@@ -73,6 +72,9 @@ final class FishTask implements NpcTask {
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
+        if (npc.hold(NpcTools.ownRod(npc)).isEmpty()) {
+            return TaskStartResult.failed(SkillResultCode.NO_TOOL);
+        }
         ServerLevel level = player.serverLevel();
         List<BlockPos> water = BlockSearch.nearestLoaded(level, npc.entity().blockPosition(), SEARCH_RANGE,
                 SEARCH_HEIGHT, NearbyBathLocator.POOL_SPACING, position -> isOpenWater(level, position),
@@ -111,7 +113,17 @@ final class FishTask implements NpcTask {
     }
 
     private void tickFishing(long gameTime) {
-        npc.holdItem(ROD);
+        ItemStack rod = npc.hold(NpcTools.ownRod(npc));
+        if (rod.isEmpty()) {
+            // Taken from her, or it broke on the last catch: she brings what she has, if anything.
+            if (caught.isEmpty()) {
+                finish(SkillResultCode.NO_TOOL);
+            } else {
+                delivering = true;
+                navigator.resetProgress(gameTime);
+            }
+            return;
+        }
         if (npc.entity().distanceToSqr(water.getCenter()) > SHORE_REACH_SQUARED) {
             navigator.walkTo(water, gameTime);
             if (navigator.cannotReach() || navigator.stuck(gameTime)) {
@@ -121,7 +133,8 @@ final class FishTask implements NpcTask {
         }
         navigator.waitAt(water, gameTime);
         if (nextBite == 0) {
-            nextBite = gameTime + CAST_TICKS;
+            int lure = (int) (EnchantmentHelper.getFishingTimeReduction(originLevel, rod, npc.entity()) * 20.0f);
+            nextBite = gameTime + Math.max(SHORTEST_CAST_TICKS, CAST_TICKS - lure);
             originLevel.playSound(null, water, SoundEvents.FISHING_BOBBER_THROW, SoundSource.NEUTRAL, 0.6f, 1.0f);
             return;
         }
@@ -132,7 +145,7 @@ final class FishTask implements NpcTask {
         if (gameTime < nextBite) {
             return;
         }
-        reelIn();
+        reelIn(rod);
         casts++;
         nextBite = 0;
         if (casts >= CASTS) {
@@ -141,12 +154,12 @@ final class FishTask implements NpcTask {
         }
     }
 
-    /** The game's own fishing table decides what came up. */
-    private void reelIn() {
+    /** The game's own fishing table decides what came up; the rod takes a point of wear, as a player's does. */
+    private void reelIn(ItemStack rod) {
         LootParams parameters = new LootParams.Builder(originLevel)
                 .withParameter(LootContextParams.ORIGIN, water.getCenter())
-                .withParameter(LootContextParams.TOOL, new ItemStack(Items.FISHING_ROD))
-                .withLuck(0)
+                .withParameter(LootContextParams.TOOL, rod)
+                .withLuck(EnchantmentHelper.getFishingLuckBonus(originLevel, rod, npc.entity()))
                 .create(LootContextParamSets.FISHING);
         LootTable table = originLevel.getServer().reloadableRegistries().getLootTable(BuiltInLootTables.FISHING);
         npc.entity().swing(net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -165,10 +178,11 @@ final class FishTask implements NpcTask {
                         npc.entity().blockPosition(), loot.copyWithCount(loot.getCount() - inserted));
             }
         }
+        NpcTools.wear(npc, rod, 1);
     }
 
     private void tickDelivery(long gameTime) {
-        npc.holdItem(caught.isEmpty() ? ItemStack.EMPTY : new ItemStack(caught.getFirst()));
+        npc.hold(stack -> caught.contains(stack.getItem()));
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             deliver();
             return;

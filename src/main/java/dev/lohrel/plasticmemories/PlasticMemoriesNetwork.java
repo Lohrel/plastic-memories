@@ -43,7 +43,8 @@ public final class PlasticMemoriesNetwork {
     // 17: fetch orders (ADR 025): an item and a count in the skill detail, NO_ITEM, and a count in the result.
     // 18: containers by the server's rules (ADR 027 §2): CONTAINERS_PROTECTED and CONTAINERS_BLOCKED, her home
     //     AWAY in another world; NOT_A_MEMBER no longer sent.
-    private static final String PROTOCOL_VERSION = "18";
+    // 19: NO_TOOL (ADR 027 §1): she chops and fishes only with her own axe and rod.
+    private static final String PROTOCOL_VERSION = "19";
 
     private PlasticMemoriesNetwork() {
     }

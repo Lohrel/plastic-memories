@@ -12,7 +12,6 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -116,8 +115,6 @@ public final class ServerSkillTasks {
             // carried stays with her (logs, food), and asking again brings it.
             ACTIVE_TASKS.remove(npc.id()).abortQuietly();
         }
-        // The old task's tool was for show; the new one takes up its own on its first tick.
-        npc.holdItem(ItemStack.EMPTY);
         ACTIVE_TASKS.put(npc.id(), start.task());
         PacketDistributor.sendToPlayer(player,
                 new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount()));

@@ -18,14 +18,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Server-side CHOP skill: fell a nearby tree and bring the wood back.
  *
- * <p>She chops at the foot of the tree for a while, longer for a bigger tree, and then the whole tree
- * comes down at once (TreeFelling), as with the FallingTree mod: no climbing, nothing left floating.
+ * <p>She chops with her own axe (ADR 027 §1), which takes the wear: none of her own, she says so. She
+ * chops at the foot of the tree for a while, longer for a bigger tree, and then the whole tree comes
+ * down at once (TreeFelling), as with the FallingTree mod: no climbing, nothing left floating.
  * She only breaks what the player who asked could break themselves: every log is checked on their
  * authority (BreakPermission). What keeps houses standing: a log with no leaves over it is not a tree,
  * and wood that does not stand alone as one tree (TreeShape) is never felled.
@@ -40,8 +40,6 @@ final class ChopTask implements NpcTask {
     private static final int CHOP_TICKS_PER_LOG = 6;
     /** However big the tree, no longer than this to bring it down. */
     private static final int MAX_CHOP_TICKS = 20 * 12;
-    /** Shown in the NPC's hand while it chops; it is never given or dropped. */
-    private static final ItemStack AXE = new ItemStack(Items.IRON_AXE);
     private static final double MOVEMENT_SPEED = 0.65;
     /** A player's reach, from the eyes, to the foot of the tree. */
     private static final double REACH_SQUARED = 4.5 * 4.5;
@@ -81,6 +79,9 @@ final class ChopTask implements NpcTask {
 
     /** @param range how far she looks for a tree; less in game tests, to keep neighbouring tests' trees out */
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, int range) {
+        if (npc.hold(NpcTools.ownAxe(npc)).isEmpty()) {
+            return TaskStartResult.failed(SkillResultCode.NO_TOOL);
+        }
         ServerLevel level = player.serverLevel();
         // Only while the candidates are checked: the task takes it again once it runs (see tick).
         FarWalking.begin(npc.entity(), TASK_RANGE);
@@ -134,7 +135,12 @@ final class ChopTask implements NpcTask {
     }
 
     private void tickChopping(long gameTime) {
-        npc.holdItem(AXE);
+        ItemStack axe = npc.hold(NpcTools.ownAxe(npc));
+        if (axe.isEmpty()) {
+            // Taken from her, or broken on another task: nothing to chop with.
+            finish(SkillResultCode.NO_TOOL);
+            return;
+        }
         BlockPos foot = tree.foot();
         if (!tree.wood().test(originLevel.getBlockState(foot))) {
             // Someone else felled it first.
@@ -159,6 +165,8 @@ final class ChopTask implements NpcTask {
             return;
         }
         TreeFelling.Felled felled = TreeFelling.fell(originLevel, player, tree, npc.inventory());
+        // A player's axe wears a point a log (Unbreaking applies), and may break.
+        NpcTools.wear(npc, axe, felled.logs());
         cut = felled.cut();
         cut.forEach(stack -> npc.heldFor().took(player.getUUID(), stack, npc.inventory()));
         refused = felled.refused();
@@ -175,7 +183,8 @@ final class ChopTask implements NpcTask {
     }
 
     private void tickDelivery(long gameTime) {
-        npc.holdItem(FoodTransfer.firstAllowed(npc.inventory(), this::wasCut, theirs()));
+        HeldFor.Allowance theirs = theirs();
+        npc.hold(stack -> wasCut(stack) && theirs.left(stack) > 0);
         if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
             deliver();
             return;

@@ -184,13 +184,32 @@ containers' rules (§1, §2).
   (ADR 017) and her home's people (`NpcInventoryAccess`), asked again every tick it stays open;
   shift-clicks go where a player's would. While it is open she stands still for them. Her armour wears
   as a player's does. At her death everything drops whole, even where mobs drop no loot (it is hers,
-  not loot); the copy shown in her main hand during a task (until her hands are a player's) never
-  does. A Home Deed in the off hand keeps its own click. Not yet drawn: her off hand (it needs a
+  not loot). A Home Deed in the off hand keeps its own click. Not yet drawn: her off hand (it needs a
   mirrored render), an elytra, and a carved pumpkin or anything else worn on the head that is neither
   armour nor a mob's head. To see in play: the screen and the armour on her, which run on the client,
   where the game tests do not reach; GeckoLib turns the pose with each bone already, so the armour
   layer turns neither its part nor a worn head again, and boots and the waist are sized as the leg or
   body they hang from.
+- *Step 1, her hands, first part (2026-10-09):* her main hand is the hotbar slot she holds
+  (`PlasticNpc.getItemBySlot`/`setItemSlot` on the server, saved as `SelectedSlot`; a client is shown
+  what the server sends), so what she holds is in her pack and there are no copies for show; a copy an
+  older save kept in her hand is dropped on load. A task takes up what it needs with `NpcHandle.hold`:
+  from the hotbar by choosing its slot, from the rest of the pack by swapping it into a free hotbar
+  slot, else one holding nothing enchanted, else the one she holds, as the game's pick-block does, and
+  from her off hand into her pack (a free hotbar slot, else what she holds moves to a free pack slot;
+  hands are swapped only with a full pack and only for something held for nobody, since deliveries
+  take from her pack alone and only her pack is counted for whom she holds what); she keeps holding it
+  after the task, as a player would. MCA's villagers work with the thing where it is in their
+  inventory, unshown, and a tool that breaks there is heard. Tools are known by what they can do
+  (NeoForge's `ItemAbilities`), so modded ones count, and only her own are used (`HeldFor.ownOne`):
+  never one she holds for anyone, the asker included, as wear would change the kind their claim is
+  counted by. CHOP needs her own axe and FISH her own rod, or the new `NO_TOOL` (protocol 19) says she
+  has none of her own. Until chopping is log by log, the felled tree wears her axe a point a log
+  (Unbreaking applies); a rod wears a point a catch, its Lure shortens the wait and its Luck of the
+  Sea is the loot table's luck, until fishing casts a real hook; one that breaks mid-task still brings
+  what was cut or caught. Food held out to her she takes into her pack and hand and eats from there,
+  as hers, so what she holds for that player stays theirs; with no room for it, from their hand as
+  before, still holding whatever she held (cosmetic).
 
 ## Steps
 

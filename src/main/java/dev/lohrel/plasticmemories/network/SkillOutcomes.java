@@ -135,6 +135,11 @@ public final class SkillOutcomes {
                     + "so you may not either";
             case CONTAINERS_BLOCKED -> "something is in the way of the chests or furnaces where it is kept: a block or "
                     + "an animal on the lid";
+            case NO_TOOL -> switch (skill) {
+                case CHOP -> "you have no axe of your own to chop with";
+                case FISH -> "you have no fishing rod of your own";
+                default -> "you do not have the tool it takes";
+            };
             case NO_TARGET -> switch (skill) {
                 case BATH -> "there is no shallow water nearby to bathe in";
                 case PET_ANIMAL -> "there is no animal nearby to pet";

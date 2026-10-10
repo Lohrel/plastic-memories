@@ -2,6 +2,7 @@ package dev.lohrel.plasticmemories.npc;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -48,10 +49,21 @@ public interface NpcHandle {
     }
 
     /**
-     * Shows an item in the NPC's hand while a task needs it: an axe while chopping, the food it
-     * carries. For show only; the NPC lets go by itself once the task is over.
+     * Takes in hand the first thing the NPC carries that a task needs (ADR 027 §1): the axe it chops
+     * with, the food it brings. Only what it has: there are no copies for show. An NPC without a
+     * player's hands (MCA's villagers) works with it where it is, in its inventory, without showing it.
+     *
+     * @return the stack itself, so wear and use land on it; empty when the NPC has none of it
      */
-    default void holdItem(ItemStack item) {
+    default ItemStack hold(Predicate<ItemStack> what) {
+        Container pack = inventory();
+        for (int slot = 0; slot < pack.getContainerSize(); slot++) {
+            ItemStack stack = pack.getItem(slot);
+            if (!stack.isEmpty() && what.test(stack)) {
+                return stack;
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     /** In the bath or out of it (ADR 017: the towel instead of the clothes). */

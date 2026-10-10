@@ -43,6 +43,11 @@ final class SkillResultMessages {
             case NO_ITEM -> "None of that where the NPC looked: in her home, food is kept in the kitchen, armour in the bedroom, the rest in storage.";
             case CONTAINERS_PROTECTED -> "Protected: you may not open those containers, so the NPC may not either.";
             case CONTAINERS_BLOCKED -> "Something is in the way: a block or an animal on the container.";
+            case NO_TOOL -> switch (skill) {
+                case CHOP -> "The NPC has no axe of her own (one she holds for someone is theirs). Give her one.";
+                case FISH -> "The NPC has no fishing rod of her own (one she holds for someone is theirs). Give her one.";
+                default -> "The NPC does not have the tool for that.";
+            };
         };
     }
 

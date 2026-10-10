@@ -67,6 +67,15 @@ final class SkillOutcomesTest {
         assertTrue(blocked.contains("in the way"), blocked);
     }
 
+    /** Without her own axe or rod (ADR 027 §1) she says which she lacks, not that there is nothing to work on. */
+    @Test
+    void noToolNamesTheToolSheLacks() {
+        String chop = SkillOutcomes.answer(SkillId.CHOP, SkillResultCode.NO_TOOL).reason();
+        assertTrue(chop.contains("no axe"), chop);
+        String fish = SkillOutcomes.answer(SkillId.FISH, SkillResultCode.NO_TOOL).reason();
+        assertTrue(fish.contains("no fishing rod"), fish);
+    }
+
     /** What she carries is not part of a fetch: told none was there, she is not told she carries none. */
     @Test
     void aFetchFindingNoneDoesNotSpeakForHerPack() {

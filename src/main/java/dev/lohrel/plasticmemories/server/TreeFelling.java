@@ -19,9 +19,10 @@ import net.minecraft.world.level.block.state.BlockState;
 final class TreeFelling {
     /**
      * @param cut     what went into her bag, stack by stack, so she can hold it for the player who asked
+     * @param logs    how many blocks of wood came down, each a point of wear on her axe
      * @param refused whether some block was off limits
      */
-    record Felled(List<ItemStack> cut, boolean refused) {
+    record Felled(List<ItemStack> cut, int logs, boolean refused) {
     }
 
     private TreeFelling() {
@@ -31,10 +32,11 @@ final class TreeFelling {
         List<BlockPos> standing = tree.logs().stream().filter(log -> tree.wood().test(level.getBlockState(log))).toList();
         for (BlockPos log : standing) {
             if (!BreakPermission.allowed(level, player, log, level.getBlockState(log))) {
-                return new Felled(List.of(), true);
+                return new Felled(List.of(), 0, true);
             }
         }
         List<ItemStack> cut = new ArrayList<>();
+        int logs = 0;
         for (BlockPos log : standing) {
             BlockState state = level.getBlockState(log);
             List<ItemStack> drops = Block.getDrops(state, level, log, level.getBlockEntity(log));
@@ -43,6 +45,7 @@ final class TreeFelling {
                 continue;
             }
             level.levelEvent(2001, log, Block.getId(state));
+            logs++;
             for (ItemStack drop : drops) {
                 int inserted = FoodTransfer.insertInto(bag, drop);
                 if (inserted > 0) {
@@ -54,6 +57,6 @@ final class TreeFelling {
             }
         }
         FallingLeaves.after(level, player, standing);
-        return new Felled(cut, false);
+        return new Felled(cut, logs, false);
     }
 }

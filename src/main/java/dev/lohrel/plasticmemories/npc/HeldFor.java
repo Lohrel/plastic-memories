@@ -104,6 +104,22 @@ public final class HeldFor {
         return new Allowance(kinds);
     }
 
+    /**
+     * Whether one of this kind is hers to wear or use up (ADR 027 §1): her axe to chop with, never the one
+     * she fetched for someone. Others' shares are counted first, so where the record and her pack disagree
+     * she goes without; one she holds for nobody (worn, in her off hand) is hers. Using one held for the
+     * asker would lose their claim too: wear changes the kind it is counted by.
+     */
+    public boolean ownOne(ItemStack stack, Container pack) {
+        int held = held(stack, entry -> true);
+        return held == 0 || count(pack, stack) > held;
+    }
+
+    /** Whether nothing of this kind is held for anyone: hers to move out of her pack. */
+    public boolean heldForNobody(ItemStack stack) {
+        return held(stack, entry -> true) == 0;
+    }
+
     /** Forgotten: kinds she no longer carries at all (handed over another way, or taken out of her pack). */
     private void release(Container pack) {
         entries.removeIf(entry -> count(pack, entry.kind) == 0);

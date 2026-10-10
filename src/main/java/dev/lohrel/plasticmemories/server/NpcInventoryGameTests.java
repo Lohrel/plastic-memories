@@ -156,7 +156,7 @@ public final class NpcInventoryGameTests {
         helper.succeed();
     }
 
-    /** At her death everything she has drops, as a player's does; the copy shown in her hand does not. */
+    /** At her death everything she has drops, as a player's does: her pack, what she wears and holds, once. */
     @GameTest(template = "empty")
     public static void sheDropsEverythingWhenSheDies(GameTestHelper helper) {
         floor(helper);
@@ -164,7 +164,8 @@ public final class NpcInventoryGameTests {
         npc.inventory().setItem(0, new ItemStack(Items.BREAD, 3));
         npc.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
         npc.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
-        npc.holdItem(new ItemStack(Items.IRON_AXE));
+        npc.inventory().setItem(20, new ItemStack(Items.IRON_AXE));
+        npc.hold(stack -> stack.is(Items.IRON_AXE));
         helper.runAfterDelay(LANDING_TICKS, () -> {
             // Even where mobs drop no loot: what she has is hers, not loot (set back at once, tests run together).
             var rule = helper.getLevel().getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT);
@@ -177,7 +178,7 @@ public final class NpcInventoryGameTests {
                 helper.assertTrue(count(drops, Items.BREAD) == 3, "bread " + count(drops, Items.BREAD));
                 helper.assertTrue(count(drops, Items.IRON_CHESTPLATE) == 1, "chestplate " + count(drops, Items.IRON_CHESTPLATE));
                 helper.assertTrue(count(drops, Items.SHIELD) == 1, "shield " + count(drops, Items.SHIELD));
-                helper.assertTrue(count(drops, Items.IRON_AXE) == 0, "the axe shown in her hand was only for show");
+                helper.assertTrue(count(drops, Items.IRON_AXE) == 1, "the axe in her hand " + count(drops, Items.IRON_AXE));
                 helper.succeed();
             });
         });

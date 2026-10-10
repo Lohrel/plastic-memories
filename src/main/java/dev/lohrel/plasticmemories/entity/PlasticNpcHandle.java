@@ -10,6 +10,7 @@ import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcState;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -90,8 +91,8 @@ public final class PlasticNpcHandle implements NpcHandle {
     }
 
     @Override
-    public void holdItem(ItemStack item) {
-        npc.holdItem(item);
+    public ItemStack hold(Predicate<ItemStack> what) {
+        return npc.hold(what);
     }
 
     @Override
