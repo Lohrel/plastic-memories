@@ -15,7 +15,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -379,23 +378,17 @@ final class GiveFoodTask implements NpcTask {
     }
 
     /**
-     * As many as she set off to bring, of only what was asked for. What doesn't fit in the player's
-     * inventory stays with the NPC rather than being dropped.
+     * As many as she set off to bring, of only what was asked for, tossed at the player's feet as a player
+     * hands things over (ADR 027 §1); what their pockets have no room for she keeps.
      */
     private void deliver() {
         navigator.stop();
-        FoodTransfer.Result transfer = FoodTransfer.moveAllowed(npc.inventory(), player.getInventory(),
-                Inventory.INVENTORY_SIZE, amount, order.wanted(), allowance(),
+        NpcToss.Tossed handed = NpcToss.allowed(npc, player, amount, order.wanted(), allowance(),
                 given -> npc.heldFor().gave(player.getUUID(), given));
-        // What vanilla's own /give does: the tick only pushes the menu the player has open, so an
-        // item dropped into their inventory behind an open screen would not reach them.
-        player.containerMenu.broadcastChanges();
-        if (transfer.result() == FoodTransferPlan.Result.NO_FOOD) {
-            finish(order.noneThere());
-        } else if (transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL) {
-            finish(SkillResultCode.INVENTORY_FULL);
+        if (handed.count() > 0) {
+            finish(SkillResultCode.SUCCESS, handed.count());
         } else {
-            finish(SkillResultCode.SUCCESS, transfer.quantity());
+            finish(handed.full() ? SkillResultCode.INVENTORY_FULL : order.noneThere());
         }
     }
 

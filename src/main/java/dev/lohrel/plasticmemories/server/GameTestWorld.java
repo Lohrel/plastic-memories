@@ -6,9 +6,13 @@ import dev.lohrel.plasticmemories.home.HomeArea;
 import dev.lohrel.plasticmemories.home.HomeBox;
 import dev.lohrel.plasticmemories.home.HomesSavedData;
 import java.util.UUID;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
@@ -37,6 +41,29 @@ final class GameTestWorld {
         HomesSavedData.get(helper.getLevel()).put(home);
         npc.moveInto(home);
         return home;
+    }
+
+    /**
+     * What a player was given of an item: in their pack, or tossed to them and lying at their feet, as she
+     * hands things over (ADR 027 §1). A test's fake player never picks anything up.
+     */
+    static int given(ServerPlayer player, Item item) {
+        return player.getInventory().countItem(item) + tossedTo(player, stack -> stack.is(item));
+    }
+
+    /** Everything a player was given, of any item. */
+    static int givenAll(ServerPlayer player) {
+        int held = 0;
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            held += player.getInventory().getItem(slot).getCount();
+        }
+        return held + tossedTo(player, stack -> true);
+    }
+
+    private static int tossedTo(ServerPlayer player, java.util.function.Predicate<ItemStack> wanted) {
+        return player.serverLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(8),
+                        drop -> player.getUUID().equals(drop.getTarget()) && wanted.test(drop.getItem()))
+                .stream().mapToInt(drop -> drop.getItem().getCount()).sum();
     }
 
     static void floor(GameTestHelper helper) {

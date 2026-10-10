@@ -249,8 +249,19 @@ containers' rules (§1, §2).
   read; what her hands do may credit the asker's advancements (an axe's wear) and follow the asker's
   per-player modes in other mods (a held vein-mining key); the hands' first making in a world may load
   the chunks at its spawn, as NeoForge's own fake players do; someone else's dropped item of the same
-  kind may merge into one of her drops and be brought with it. Not yet: the tossed delivery and a real
-  fishing hook (her hands' next parts); her hands' food bar (step 1, part 4).
+  kind may merge into one of her drops and be brought with it. Not yet: a real fishing hook (her
+  hands' next part); her hands' food bar (step 1, part 4).
+- *Step 1, her hands, third part (2026-10-10): handing over by toss.* What she brings (fetched,
+  cooked, cut or caught) she tosses at the player's feet as the game throws a player's dropped item
+  (`NpcToss`): from just below her eyes, towards them, with a player's two-second pickup delay;
+  nothing goes straight into their pockets any more. Only what their pockets have room for, as a
+  considerate player hands things over: the rest she keeps, and with no room at all she says their
+  inventory is full, rather than leave things to lie and vanish after five minutes. Each toss is meant
+  for that player (the item's target): no other player picks it up, nor she; mobs and hoppers, which
+  heed no target, may, as with any tossed item. Once out in the world it is theirs in her record
+  (`HeldFor`); an item the world refuses (another mod's item limit) stays in her pack and is not
+  given. Still only what she may hand them, never what she holds for someone else. While collecting
+  what she cut, she waits for a falling drop to come to rest before deciding how to get it.
 
 ## Steps
 

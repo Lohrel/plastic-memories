@@ -80,8 +80,9 @@ public final class ChopGameTests {
         NeoForge.EVENT_BUS.addListener(heard);
         until(helper, () -> ChopTask.start(player, new PlasticNpcHandle(entity), 1L, GameTestWorld.SEARCH_RANGE), () -> {
             NeoForge.EVENT_BUS.unregister(heard);
-            helper.assertTrue(player.getInventory().countItem(Items.OAK_LOG) == 5,
-                    "the player has " + player.getInventory().countItem(Items.OAK_LOG) + " of the 5 logs");
+            helper.assertTrue(GameTestWorld.given(player, Items.OAK_LOG) == 5,
+                    "the player has " + GameTestWorld.given(player, Items.OAK_LOG) + " of the 5 logs");
+            helper.assertTrue(player.getInventory().countItem(Items.OAK_LOG) == 0, "put straight into their pockets");
             for (int y = 0; y < 5; y++) {
                 helper.assertBlockNotPresent(Blocks.OAK_LOG, TREE.above(y));
             }
@@ -127,8 +128,8 @@ public final class ChopGameTests {
                     TREE.offset(2, 4, 0))) {
                 helper.assertBlockNotPresent(Blocks.OAK_LOG, wood);
             }
-            helper.assertTrue(player.getInventory().countItem(Items.OAK_LOG) == 6,
-                    "the player has " + player.getInventory().countItem(Items.OAK_LOG) + " of the 6 logs");
+            helper.assertTrue(GameTestWorld.given(player, Items.OAK_LOG) == 6,
+                    "the player has " + GameTestWorld.given(player, Items.OAK_LOG) + " of the 6 logs");
         });
     }
 
@@ -150,8 +151,8 @@ public final class ChopGameTests {
         entity.inventory().setItem(0, new ItemStack(Items.IRON_AXE));
         ServerPlayer player = player(helper, "wide-trunk-test");
         until(helper, () -> ChopTask.start(player, new PlasticNpcHandle(entity), 1L, GameTestWorld.SEARCH_RANGE), () ->
-                helper.assertTrue(player.getInventory().countItem(Items.DARK_OAK_LOG) == 16,
-                        "the player has " + player.getInventory().countItem(Items.DARK_OAK_LOG) + " of the 16 logs"));
+                helper.assertTrue(GameTestWorld.given(player, Items.DARK_OAK_LOG) == 16,
+                        "the player has " + GameTestWorld.given(player, Items.DARK_OAK_LOG) + " of the 16 logs"));
     }
 
     /** Taller than she can reach from the ground: without FallingTree she leaves it standing, uncut. */
@@ -274,7 +275,7 @@ public final class ChopGameTests {
         until(helper, () -> ChopTask.start(player, new PlasticNpcHandle(entity), 1L, GameTestWorld.SEARCH_RANGE), () -> {
             NeoForge.EVENT_BUS.unregister(magnet);
             int logs = FoodTransfer.count(entity.inventory(), stack -> stack.is(Items.OAK_LOG))
-                    + player.getInventory().countItem(Items.OAK_LOG);
+                    + GameTestWorld.given(player, Items.OAK_LOG);
             helper.assertTrue(logs == 0, logs + " logs came from drops that never reached the world");
         });
     }

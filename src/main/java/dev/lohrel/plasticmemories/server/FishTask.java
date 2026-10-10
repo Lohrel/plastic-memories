@@ -13,7 +13,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -195,13 +194,13 @@ final class FishTask implements NpcTask {
 
     private void deliver() {
         navigator.stop();
-        // What she caught for them and holds for them, no more: never a catch she holds for someone else.
-        int handed = FoodTransfer.moveAllowed(npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE,
-                caughtCount, stack -> caught.contains(stack.getItem()),
+        // What she caught for them and holds for them, no more, tossed at their feet: never a catch she holds
+        // for someone else.
+        NpcToss.Tossed handed = NpcToss.allowed(npc, player, caughtCount, stack -> caught.contains(stack.getItem()),
                 npc.heldFor().allowance(player.getUUID(), npc.inventory(), false),
-                given -> npc.heldFor().gave(player.getUUID(), given)).quantity();
-        player.containerMenu.broadcastChanges();
-        finish(handed > 0 ? SkillResultCode.SUCCESS : SkillResultCode.NO_TARGET);
+                given -> npc.heldFor().gave(player.getUUID(), given));
+        finish(handed.count() > 0 ? SkillResultCode.SUCCESS
+                : handed.full() ? SkillResultCode.INVENTORY_FULL : SkillResultCode.NO_TARGET);
     }
 
     private boolean isStillValid() {

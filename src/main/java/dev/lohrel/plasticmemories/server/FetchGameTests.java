@@ -47,6 +47,8 @@ public final class FetchGameTests {
         BlockPos chest = chest(helper, NPC.west(3), new ItemStack(Items.IRON_INGOT, 20));
         fetch(helper, HomeArea.STORAGE, chest, SkillId.FETCH_ITEM, "minecraft:iron_ingot 12", (player, npc) -> {
             helper.assertTrue(count(player, Items.IRON_INGOT) == 12, "player has " + count(player, Items.IRON_INGOT));
+            // Handed over as a player does (ADR 027 §1): at their feet, not into their pockets.
+            helper.assertTrue(player.getInventory().countItem(Items.IRON_INGOT) == 0, "put straight into their pockets");
             helper.assertTrue(count(chestAt(helper, chest)) == 8, "chest has " + count(chestAt(helper, chest)));
         }, 12);
     }
@@ -358,7 +360,7 @@ public final class FetchGameTests {
     }
 
     private static int count(ServerPlayer player, Item item) {
-        return player.getInventory().countItem(item);
+        return GameTestWorld.given(player, item);
     }
 
     /** A fake player of its own (tests run side by side), two blocks from her. */

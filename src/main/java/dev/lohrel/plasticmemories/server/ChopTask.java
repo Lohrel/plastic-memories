@@ -23,7 +23,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -366,6 +365,11 @@ final class ChopTask implements NpcTask {
             return;
         }
         ItemEntity drop = nearest.get();
+        if (!drop.onGround()) {
+            // Still falling: where it comes to rest decides how to get it.
+            navigator.waitAt(drop.blockPosition(), gameTime);
+            return;
+        }
         BlockPos resting = BlockPos.containing(drop.getX(), drop.getY() - 0.2, drop.getZ());
         if (TreeChopping.clearable(originLevel.getBlockState(resting)) && !uncleared.contains(resting)) {
             if (NpcReach.canWork(body, resting)) {
@@ -424,12 +428,12 @@ final class ChopTask implements NpcTask {
 
     private void deliver() {
         navigator.stop();
-        // What she cut for them and holds for them, no more: never wood she holds for someone else.
-        int handed = FoodTransfer.moveAllowed(npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE,
-                cut.stream().mapToInt(ItemStack::getCount).sum(), this::wasCut, theirs(),
-                given -> npc.heldFor().gave(player.getUUID(), given)).quantity();
-        player.containerMenu.broadcastChanges();
-        finish(handed > 0 ? SkillResultCode.SUCCESS : SkillResultCode.INVENTORY_FULL);
+        // What she cut for them and holds for them, no more, tossed at their feet: never wood she holds for
+        // someone else. None left to give: taken from her on the way.
+        NpcToss.Tossed handed = NpcToss.allowed(npc, player, cut.stream().mapToInt(ItemStack::getCount).sum(),
+                this::wasCut, theirs(), given -> npc.heldFor().gave(player.getUUID(), given));
+        finish(handed.count() > 0 ? SkillResultCode.SUCCESS
+                : handed.full() ? SkillResultCode.INVENTORY_FULL : SkillResultCode.INTERRUPTED);
     }
 
     private boolean wasCut(ItemStack stack) {

@@ -10,6 +10,7 @@ import dev.lohrel.plasticmemories.entity.NpcEntities;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -21,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -176,8 +178,8 @@ public final class HandsGameTests {
         entity.inventory().setItem(0, axe);
         ServerPlayer player = player(helper, "worn-axe-test");
         until(helper, () -> ChopTask.start(player, npc, 1L, GameTestWorld.SEARCH_RANGE), () -> {
-            helper.assertTrue(player.getInventory().countItem(Items.OAK_LOG) == 3,
-                    "the player has " + player.getInventory().countItem(Items.OAK_LOG) + " of the 3 logs");
+            helper.assertTrue(GameTestWorld.given(player, Items.OAK_LOG) == 3,
+                    "the player has " + GameTestWorld.given(player, Items.OAK_LOG) + " of the 3 logs");
             helper.assertTrue(FoodTransfer.count(entity.inventory(), NpcTools::axe) == 0, "the worn-out axe did not break");
         });
     }
@@ -201,11 +203,7 @@ public final class HandsGameTests {
         entity.inventory().setItem(0, rod);
         ServerPlayer player = player(helper, "worn-rod-test");
         until(helper, () -> FishTask.start(player, npc, 1L), () -> {
-            int caught = 0;
-            for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
-                caught += player.getInventory().getItem(slot).getCount();
-            }
-            helper.assertTrue(caught > 0, "she brought nothing of her catch");
+            helper.assertTrue(GameTestWorld.givenAll(player) > 0, "she brought nothing of her catch");
             helper.assertTrue(FoodTransfer.count(entity.inventory(), NpcTools::rod) == 0, "the worn-out rod did not break");
         });
     }
@@ -315,6 +313,110 @@ public final class HandsGameTests {
             helper.assertTrue(held == 5, "she holds " + held + " of their 5 bread for them");
             helper.assertTrue(FoodTransfer.count(entity.inventory(), stack -> stack.is(Items.BREAD)) == 5,
                     "she ate one of theirs");
+        });
+    }
+
+    /**
+     * She hands things over as a player does: tossed at the player's feet, for them alone, and only once a
+     * player's pickup delay has passed; nothing goes straight into their pockets.
+     */
+    @GameTest(template = "empty")
+    public static void whatSheHandsOverIsTossedAtTheirFeet(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        PlasticNpcHandle npc = new PlasticNpcHandle(entity);
+        ServerPlayer asker = player(helper, "toss-test");
+        ServerPlayer passerby = player(helper, "passerby-test");
+        ItemStack bread = new ItemStack(Items.BREAD, 3);
+        entity.inventory().setItem(0, bread);
+        entity.heldFor().took(asker.getUUID(), bread, entity.inventory());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            int tossed = NpcToss.allowed(npc, asker, 3, stack -> stack.is(Items.BREAD),
+                    entity.heldFor().allowance(asker.getUUID(), entity.inventory(), false),
+                    given -> entity.heldFor().gave(asker.getUUID(), given)).count();
+            helper.assertTrue(tossed == 3 && FoodTransfer.count(entity.inventory(), stack -> stack.is(Items.BREAD)) == 0,
+                    "tossed " + tossed + " of her 3 bread");
+            helper.assertTrue(asker.getInventory().countItem(Items.BREAD) == 0 && GameTestWorld.given(asker, Items.BREAD) == 3,
+                    "the bread went into their pockets, or nowhere");
+            List<ItemEntity> lying = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
+                    asker.getBoundingBox().inflate(8), drop -> drop.getItem().is(Items.BREAD));
+            lying.forEach(drop -> drop.playerTouch(passerby));
+            lying.forEach(drop -> drop.playerTouch(asker));
+            helper.assertTrue(passerby.getInventory().countItem(Items.BREAD) == 0, "a passer-by took it");
+            helper.assertTrue(asker.getInventory().countItem(Items.BREAD) == 0, "picked up before a player's delay");
+            helper.runAfterDelay(NpcToss.PICKUP_DELAY + 1, () -> {
+                lying.stream().filter(ItemEntity::isAlive).forEach(drop -> drop.playerTouch(asker));
+                helper.assertTrue(asker.getInventory().countItem(Items.BREAD) == 3, "the asker could not pick it up");
+                helper.succeed();
+            });
+        });
+    }
+
+    /**
+     * Only what their pockets have room for she tosses: the rest she keeps, rather than leave it to lie
+     * and vanish; with no room at all she gives nothing and says so.
+     */
+    @GameTest(template = "empty")
+    public static void sheTossesOnlyWhatTheirPocketsHaveRoomFor(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        PlasticNpcHandle npc = new PlasticNpcHandle(entity);
+        ServerPlayer asker = player(helper, "pockets-test");
+        for (int slot = 0; slot < 36; slot++) {
+            asker.getInventory().setItem(slot, new ItemStack(Items.DIRT, 64));
+        }
+        asker.getInventory().setItem(5, new ItemStack(Items.BREAD, 62));
+        ItemStack bread = new ItemStack(Items.BREAD, 3);
+        entity.inventory().setItem(0, bread);
+        entity.heldFor().took(asker.getUUID(), bread, entity.inventory());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            NpcToss.Tossed some = NpcToss.allowed(npc, asker, 3, stack -> stack.is(Items.BREAD),
+                    entity.heldFor().allowance(asker.getUUID(), entity.inventory(), false),
+                    given -> entity.heldFor().gave(asker.getUUID(), given));
+            helper.assertTrue(some.count() == 2 && some.full(), "room for 2, tossed " + some.count());
+            helper.assertTrue(entity.inventory().getItem(0).getCount() == 1, "she did not keep the one with no room");
+            // They pick the two up: now their pockets are full.
+            asker.getInventory().setItem(5, new ItemStack(Items.BREAD, 64));
+            NpcToss.Tossed none = NpcToss.allowed(npc, asker, 1, stack -> stack.is(Items.BREAD),
+                    entity.heldFor().allowance(asker.getUUID(), entity.inventory(), false),
+                    given -> entity.heldFor().gave(asker.getUUID(), given));
+            helper.assertTrue(none.count() == 0 && none.full(), "no room, yet tossed " + none.count());
+            helper.assertTrue(entity.heldFor().allowance(asker.getUUID(), entity.inventory(), false)
+                    .total(stack -> stack.is(Items.BREAD)) == 1, "the kept bread is no longer held for them");
+            helper.succeed();
+        });
+    }
+
+    /** What the world will not take (a mod refusing the item) stays in her pack, and is not given. */
+    @GameTest(template = "empty")
+    public static void aTossTheWorldRefusesStaysHers(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        PlasticNpcHandle npc = new PlasticNpcHandle(entity);
+        ServerPlayer asker = player(helper, "refused-toss-test");
+        ItemStack bread = new ItemStack(Items.BREAD, 3);
+        entity.inventory().setItem(0, bread);
+        entity.heldFor().took(asker.getUUID(), bread, entity.inventory());
+        java.util.function.Consumer<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> limiter = event -> {
+            if (event.getEntity() instanceof ItemEntity item && asker.getUUID().equals(item.getTarget())) {
+                event.setCanceled(true);
+            }
+        };
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(limiter);
+            NpcToss.Tossed tossed;
+            try {
+                tossed = NpcToss.allowed(npc, asker, 3, stack -> stack.is(Items.BREAD),
+                        entity.heldFor().allowance(asker.getUUID(), entity.inventory(), false),
+                        given -> entity.heldFor().gave(asker.getUUID(), given));
+            } finally {
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(limiter);
+            }
+            helper.assertTrue(tossed.count() == 0, "counted as tossed: " + tossed.count());
+            helper.assertTrue(entity.inventory().getItem(0).getCount() == 3, "the refused bread is gone");
+            helper.assertTrue(entity.heldFor().allowance(asker.getUUID(), entity.inventory(), false)
+                    .total(stack -> stack.is(Items.BREAD)) == 3, "recorded as given");
+            helper.succeed();
         });
     }
 

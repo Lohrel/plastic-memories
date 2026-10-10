@@ -97,7 +97,7 @@ public final class HeldForGameTests {
                 helper.assertTrue(start.started(), "did not set off: " + start.failure());
                 task[0] = start.task();
             } else if (task[0].tick()) {
-                int given = asker.getInventory().countItem(Items.OAK_LOG);
+                int given = GameTestWorld.given(asker, Items.OAK_LOG);
                 int kept = FoodTransfer.count(entity.inventory(), stack -> stack.is(Items.OAK_LOG));
                 helper.assertTrue(given == 3, "the asker has " + given + " logs; the tree had 3");
                 helper.assertTrue(kept == 4, "she kept " + kept + " of the 4 held for another");

@@ -15,7 +15,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
@@ -400,26 +399,14 @@ final class CookTask implements NpcTask {
             finish(SkillResultCode.NO_FOOD);
             return;
         }
-        int before = player.getInventory().countItem(cookedMeal);
-        // Only the meal she cooked for them (held for them since she took it out). Everything else in her
-        // pockets is hers or someone else's, and handing over a player's own gift is not delivery.
-        FoodTransfer.Result transfer = FoodTransfer.moveAllowed(
-                npc.inventory(), player.getInventory(), Inventory.INVENTORY_SIZE, cookedCount,
-                stack -> stack.is(cookedMeal), npc.heldFor().allowance(player.getUUID(), npc.inventory(), false),
-                this::used);
-        LOGGER.debug("Plastic Memories: handed {} x{} to {}; they had {}, now {}",
-                cookedMeal, transfer.quantity(), player.getGameProfile().getName(),
-                before, player.getInventory().countItem(cookedMeal));
-        // What vanilla's own /give does: the tick only pushes the menu the player has open, so an
-        // item dropped into their inventory behind an open screen would not reach them.
-        player.containerMenu.broadcastChanges();
-        if (transfer.result() == FoodTransferPlan.Result.NO_FOOD) {
-            finish(SkillResultCode.NO_FOOD);
-        } else if (transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL) {
-            finish(SkillResultCode.INVENTORY_FULL);
-        } else {
-            finish(SkillResultCode.SUCCESS);
-        }
+        // Only the meal she cooked for them (held for them since she took it out), tossed at their feet.
+        // Everything else in her pockets is hers or someone else's, and handing over a player's own gift is
+        // not delivery.
+        NpcToss.Tossed handed = NpcToss.allowed(npc, player, cookedCount, stack -> stack.is(cookedMeal),
+                npc.heldFor().allowance(player.getUUID(), npc.inventory(), false), this::used);
+        LOGGER.debug("Plastic Memories: tossed {} x{} to {}", cookedMeal, handed.count(), player.getGameProfile().getName());
+        finish(handed.count() > 0 ? SkillResultCode.SUCCESS
+                : handed.full() ? SkillResultCode.INVENTORY_FULL : SkillResultCode.NO_FOOD);
     }
 
     private boolean carriesRawFood() {
