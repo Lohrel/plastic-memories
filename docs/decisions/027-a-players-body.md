@@ -249,8 +249,7 @@ containers' rules (§1, §2).
   read; what her hands do may credit the asker's advancements (an axe's wear) and follow the asker's
   per-player modes in other mods (a held vein-mining key); the hands' first making in a world may load
   the chunks at its spawn, as NeoForge's own fake players do; someone else's dropped item of the same
-  kind may merge into one of her drops and be brought with it. Not yet: a real fishing hook (her
-  hands' next part); her hands' food bar (step 1, part 4).
+  kind may merge into one of her drops and be brought with it. Not yet: her food bar (step 1, part 4).
 - *Step 1, her hands, third part (2026-10-10): handing over by toss.* What she brings (fetched,
   cooked, cut or caught) she tosses at the player's feet as the game throws a player's dropped item
   (`NpcToss`): from just below her eyes, towards them, with a player's two-second pickup delay;
@@ -262,6 +261,26 @@ containers' rules (§1, §2).
   (`HeldFor`); an item the world refuses (another mod's item limit) stays in her pack and is not
   given. Still only what she may hand them, never what she holds for someone else. While collecting
   what she cut, she waits for a falling drop to come to rest before deciding how to get it.
+- *Step 1, her hands, fourth part (2026-10-10): fishing with the game's hook.* She casts the game's
+  own hook (`NpcFishingHook`, the game's FishingHook as a type of our own) held by hands in the asking
+  player's name, as all her hands are, so protection mods judge her hook as theirs: one pair per NPC
+  and asker, not shared, as a hook belongs to one player and outlives a tick; they stand where she
+  stands and hold her rod while the hook is out. So the bite and the catch are the game's: Lure
+  shortens the wait, Luck of the Sea and open water improve the catch, treasure included, rain helps,
+  and other mods hear of each catch as a player's (`ItemFishedEvent`). Two access-transformer lines
+  open the hook's own constructor, which alone keeps Lure and luck, and its bite timer. She reels in a
+  few ticks after the bobber goes under, as a player reacts; a cast that does not settle in the water,
+  as the hook judges it (the water of its own block, the bobber floating above it), she reels in and
+  casts again, and after three misses she gives up on the spot; with nothing biting for a minute she
+  casts again. Each reel wears the rod as the game says (a fish 1, the bank 2). The catch flies to
+  her; she picks it up and brings it by toss. Clients are told who holds the rod instead of her hands,
+  which they cannot see, so the bobber shows and the line runs to her hand (`NpcFishingHookRenderer`,
+  as the game draws a player's from outside); to see in play. Known: a catch's experience orbs appear
+  at her feet and go to the nearest player, until she earns experience herself (part 4); her catches
+  may count for the asker's advancements and quests, as her breaks do; her hook may catch on a
+  creature or an item in its path, and she reels it in, as a player's would, the reel counting as a
+  missed cast. Collecting what she cut, she clears leaf after leaf along her aim to get at a log that
+  came to rest up in the leaves, even one lying on a leaf's edge with its middle over air.
 
 ## Steps
 

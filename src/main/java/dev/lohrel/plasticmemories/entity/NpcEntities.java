@@ -28,6 +28,20 @@ public final class NpcEntities {
                     .clientTrackingRange(10)
                     .build(PlasticMemories.MOD_ID + ":npc"));
 
+    /**
+     * Her fishing hook (ADR 027 §1), the game's own bobber's size. Never saved: a hook outlives no cast.
+     * Its place is sent every tick, as clients draw it where the server says rather than work it out.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<NpcFishingHook>> FISHING_HOOK =
+            ENTITY_TYPES.register("fishing_hook", () -> EntityType.Builder.<NpcFishingHook>of(NpcFishingHook::new,
+                            MobCategory.MISC)
+                    .noSave()
+                    .noSummon()
+                    .sized(0.25f, 0.25f)
+                    .clientTrackingRange(4)
+                    .updateInterval(1)
+                    .build(PlasticMemories.MOD_ID + ":fishing_hook"));
+
     public static final DeferredHolder<Item, DeferredSpawnEggItem> NPC_SPAWN_EGG = ITEMS.register("npc_spawn_egg",
             () -> new NpcSpawnEggItem(NPC, 0x6a8caf, 0xe8d3a8, new Item.Properties()));
 

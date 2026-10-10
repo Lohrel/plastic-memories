@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -81,16 +82,16 @@ final class TreeChopping {
     }
 
     /**
-     * What she works first, from these eyes, to get at the log: the log itself when she sees it, else the
+     * What she works first, from these eyes, to get at a block: the block itself when she sees it, else the
      * first of what is in the way that she sees, following her aim back towards her past what she may
-     * clear, as a player clears leaf after leaf. Empty when the log is out of reach or something she may
+     * clear, as a player clears leaf after leaf. Empty when the block is out of reach or something she may
      * not clear is in the way.
      */
-    private static Optional<BlockPos> towards(Level level, Vec3 eyes, BlockPos log, Entity viewer, Set<BlockPos> avoid) {
-        if (!NpcReach.reaches(eyes, log)) {
+    static Optional<BlockPos> towards(Level level, Vec3 eyes, BlockPos block, Entity viewer, Set<BlockPos> avoid) {
+        if (!NpcReach.reaches(eyes, block)) {
             return Optional.empty();
         }
-        BlockPos target = log;
+        BlockPos target = block;
         for (int cleared = 0; cleared <= MAX_CLEARED_IN_LINE; cleared++) {
             Optional<BlockPos> blocker = inTheWay(level, eyes, target, viewer);
             if (blocker.isEmpty()) {
@@ -150,6 +151,22 @@ final class TreeChopping {
             }
         }
         return true;
+    }
+
+    /**
+     * A leaf or vine that something lies on, under any part of it: a drop on a leaf's edge lies on that
+     * leaf though its middle hangs over air. Never one in {@code avoid}.
+     */
+    static Optional<BlockPos> clearableUnder(BlockGetter level, AABB box, Set<BlockPos> avoid) {
+        for (double x : new double[] {box.minX, box.maxX}) {
+            for (double z : new double[] {box.minZ, box.maxZ}) {
+                BlockPos under = BlockPos.containing(x, box.minY - 0.2, z);
+                if (clearable(level.getBlockState(under)) && !avoid.contains(under)) {
+                    return Optional.of(under);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /** The wood at the lowest height still standing: cut before anything above it. */

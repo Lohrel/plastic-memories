@@ -185,14 +185,10 @@ public final class HandsGameTests {
     }
 
     /** A rod worn out on a catch breaks, and she brings what she caught rather than saying she has no rod. */
-    @GameTest(template = "empty", timeoutTicks = 20 * 30)
+    @GameTest(template = "empty", timeoutTicks = 20 * 60)
     public static void aRodThatBreaksOnACatchStillBringsIt(GameTestHelper helper) {
         floor(helper);
-        for (int dx = 0; dx < 3; dx++) {
-            for (int dz = 0; dz < 3; dz++) {
-                helper.setBlock(NPC.west(3 + dx).north(1 - dz).below(), Blocks.WATER);
-            }
-        }
+        GameTestWorld.pond(helper, NPC.west(3));
         PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
         PlasticNpcHandle npc = new PlasticNpcHandle(entity);
         // Lure III: a five-second cast, so the test does not wait twenty.

@@ -7,8 +7,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -17,12 +19,14 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -38,10 +42,18 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 @EventBusSubscriber(modid = PlasticMemories.MOD_ID)
 final class NpcHands {
     private static final Map<Key, HandsPlayer> PLAYERS = new HashMap<>();
+    /** The hands that hold her rod while her hook is out: one per NPC and asker, as a cast outlives a tick. */
+    private static final Map<AnglerKey, HandsPlayer> ANGLERS = new HashMap<>();
+    /** What an action in progress brings into the world as items, when it is wanted (catching). */
+    @Nullable
+    private static List<ItemEntity> catching;
     private static final EquipmentSlot[] WORN = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
             EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
 
     private record Key(ServerLevel level, UUID asker) {
+    }
+
+    private record AnglerKey(ServerLevel level, UUID npc, UUID asker) {
     }
 
     private record Applied(AttributeInstance attribute, ResourceLocation id) {
@@ -84,6 +96,36 @@ final class NpcHands {
 
     HandsPlayer player() {
         return player;
+    }
+
+    /**
+     * Hands to hold her rod for as long as her hook is out (FishTask), in the asking player's name, as all
+     * her hands are: protection mods judge her hook as theirs. One pair per NPC and asker, not shared, as a
+     * hook belongs to one player and outlives a tick.
+     */
+    static HandsPlayer angler(NpcHandle npc, ServerPlayer asker) {
+        ServerLevel level = (ServerLevel) npc.entity().level();
+        return ANGLERS.computeIfAbsent(new AnglerKey(level, npc.id(), asker.getUUID()),
+                key -> new HandsPlayer(level, new GameProfile(asker.getUUID(), asker.getGameProfile().getName())));
+    }
+
+    /** The hands holding her rod for this asker, if any were ever made. */
+    static Optional<HandsPlayer> anglerIfAny(NpcHandle npc, ServerPlayer asker) {
+        ServerLevel level = (ServerLevel) npc.entity().level();
+        return Optional.ofNullable(ANGLERS.get(new AnglerKey(level, npc.id(), asker.getUUID())));
+    }
+
+    /** Runs an action and returns the items it brought into the world: a hook's catch, flying to her. */
+    static List<ItemEntity> catching(Runnable action) {
+        List<ItemEntity> caught = new ArrayList<>();
+        List<ItemEntity> outer = catching;
+        catching = caught;
+        try {
+            action.run();
+        } finally {
+            catching = outer;
+        }
+        return caught;
     }
 
     /**
@@ -158,10 +200,20 @@ final class NpcHands {
     }
 
     /** A server's world only: a client's unloading runs on its own thread, and was never here. */
+    /** On a server's world only: a client's joining runs on its own thread. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    static void joined(EntityJoinLevelEvent event) {
+        if (!event.getLevel().isClientSide() && catching != null && !event.isCanceled()
+                && event.getEntity() instanceof ItemEntity item) {
+            catching.add(item);
+        }
+    }
+
     @SubscribeEvent
     static void unloaded(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel) {
             PLAYERS.keySet().removeIf(key -> key.level() == event.getLevel());
+            ANGLERS.keySet().removeIf(key -> key.level() == event.getLevel());
         }
     }
 
@@ -169,10 +221,12 @@ final class NpcHands {
     @SubscribeEvent
     static void left(PlayerEvent.PlayerLoggedOutEvent event) {
         PLAYERS.keySet().removeIf(key -> key.asker().equals(event.getEntity().getUUID()));
+        ANGLERS.keySet().removeIf(key -> key.asker().equals(event.getEntity().getUUID()));
     }
 
     @SubscribeEvent
     static void stopped(ServerStoppedEvent event) {
         PLAYERS.clear();
+        ANGLERS.clear();
     }
 }

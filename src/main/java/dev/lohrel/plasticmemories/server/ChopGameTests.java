@@ -155,6 +155,47 @@ public final class ChopGameTests {
                         "the player has " + GameTestWorld.given(player, Items.DARK_OAK_LOG) + " of the 16 logs"));
     }
 
+    /**
+     * Something up in the leaves, two leaves above her: she clears the nearer one first, then the one it
+     * rests on, as a player clears leaf after leaf along their aim; a placed leaf she leaves alone.
+     */
+    @GameTest(template = "empty")
+    public static void leafAfterLeafAlongHerAim(GameTestHelper helper) {
+        floor(helper);
+        BlockPos lower = NPC.above(2);
+        BlockPos upper = NPC.above(3);
+        helper.setBlock(lower, Blocks.OAK_LEAVES);
+        helper.setBlock(upper, Blocks.OAK_LEAVES);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            Vec3 eyes = entity.getEyePosition();
+            java.util.Optional<BlockPos> first = TreeChopping.towards(helper.getLevel(), eyes, helper.absolutePos(upper),
+                    entity, java.util.Set.of());
+            helper.assertTrue(first.equals(java.util.Optional.of(helper.absolutePos(lower))),
+                    "not the nearer leaf first: " + first);
+            helper.setBlock(lower, Blocks.OAK_LEAVES.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true));
+            helper.assertTrue(TreeChopping.towards(helper.getLevel(), eyes, helper.absolutePos(upper), entity,
+                    java.util.Set.of()).isEmpty(), "she would clear a placed leaf");
+            helper.succeed();
+        });
+    }
+
+    /** A drop lying on a leaf's edge, its middle over air, lies on that leaf: the leaf to clear so it falls. */
+    @GameTest(template = "empty")
+    public static void aDropOnALeafsEdgeLiesOnTheLeaf(GameTestHelper helper) {
+        floor(helper);
+        BlockPos leaf = NPC.above(3);
+        helper.setBlock(leaf, Blocks.OAK_LEAVES);
+        Vec3 edge = helper.absoluteVec(Vec3.atBottomCenterOf(leaf.above()).add(-0.6, 0.0, 0.0));
+        net.minecraft.world.entity.item.ItemEntity drop = new net.minecraft.world.entity.item.ItemEntity(
+                helper.getLevel(), edge.x, edge.y, edge.z, new ItemStack(Items.OAK_LOG));
+        java.util.Optional<BlockPos> under = TreeChopping.clearableUnder(helper.getLevel(), drop.getBoundingBox(),
+                java.util.Set.of());
+        helper.assertTrue(under.equals(java.util.Optional.of(helper.absolutePos(leaf))), "lying on " + under);
+        helper.succeed();
+    }
+
     /** Taller than she can reach from the ground: without FallingTree she leaves it standing, uncut. */
     @GameTest(template = "empty")
     public static void aTreeTallerThanSheCanReachIsLeftStanding(GameTestHelper helper) {

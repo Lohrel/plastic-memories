@@ -18,6 +18,7 @@ public final class NpcRendering {
     @SubscribeEvent
     static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(NpcEntities.NPC.get(), NpcRenderer::new);
+        event.registerEntityRenderer(NpcEntities.FISHING_HOOK.get(), NpcFishingHookRenderer::new);
     }
 
     /** A resource pack can replace parts: stacked skins are rebuilt from the new files (F3+T too). */

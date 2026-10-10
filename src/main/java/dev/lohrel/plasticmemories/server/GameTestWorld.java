@@ -66,6 +66,15 @@ final class GameTestWorld {
                 .stream().mapToInt(drop -> drop.getItem().getCount()).sum();
     }
 
+    /** Open water to fish in, one deep in the floor, five by five, its near edge at {@code edge}, westward. */
+    static void pond(GameTestHelper helper, BlockPos edge) {
+        for (int dx = 0; dx < 5; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                helper.setBlock(edge.west(dx).south(dz).below(), Blocks.WATER);
+            }
+        }
+    }
+
     static void floor(GameTestHelper helper) {
         for (int x = 0; x < SIZE; x++) {
             for (int z = 0; z < SIZE; z++) {

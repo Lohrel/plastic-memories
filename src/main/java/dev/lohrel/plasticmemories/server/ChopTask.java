@@ -370,11 +370,14 @@ final class ChopTask implements NpcTask {
             navigator.waitAt(drop.blockPosition(), gameTime);
             return;
         }
-        BlockPos resting = BlockPos.containing(drop.getX(), drop.getY() - 0.2, drop.getZ());
-        if (TreeChopping.clearable(originLevel.getBlockState(resting)) && !uncleared.contains(resting)) {
-            if (NpcReach.canWork(body, resting)) {
-                if (permitted(resting)) {
-                    digging = new Digging(resting);
+        Optional<BlockPos> leaf = TreeChopping.clearableUnder(originLevel, drop.getBoundingBox(), uncleared);
+        if (leaf.isPresent()) {
+            BlockPos resting = leaf.get();
+            // That leaf, or leaf after leaf in the way of her aim at it.
+            Optional<BlockPos> clear = TreeChopping.towards(originLevel, body.getEyePosition(), resting, body, uncleared);
+            if (clear.isPresent()) {
+                if (permitted(clear.get())) {
+                    digging = new Digging(clear.get());
                 }
                 return;
             }
