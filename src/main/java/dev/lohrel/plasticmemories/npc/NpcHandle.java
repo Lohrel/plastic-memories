@@ -66,6 +66,18 @@ public interface NpcHandle {
         return ItemStack.EMPTY;
     }
 
+    /**
+     * Eats one of something, already out of whoever's hands it was in, as a player eats: into the food bar,
+     * with what the food does. False for an NPC without a food bar (MCA's villagers): it is just gone.
+     */
+    default boolean eatNow(ItemStack one) {
+        return false;
+    }
+
+    /** Work done for her by her hands tires her, as a player's tires them (ADR 027 §1). */
+    default void tire(float exhaustion) {
+    }
+
     /** Nothing in her main hand, for work done by hand: an empty hotbar slot, when the NPC has hands and one. */
     default void emptyHand() {
     }

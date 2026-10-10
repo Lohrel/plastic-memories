@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.npc.ExpressionState;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
+import dev.lohrel.plasticmemories.npc.NpcFood;
 import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcAttachments;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
@@ -24,6 +25,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ContainerHelper;
@@ -53,7 +56,11 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -126,6 +133,45 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private final SimpleContainer inventory = new SimpleContainer(INVENTORY_SIZE);
     /** The hotbar slot in her main hand, as a player's selected slot (ADR 027 §1); saved. */
     private int selected;
+    /** Her food bar, a player's (ADR 027 §1); saved. */
+    private NpcFood food = new NpcFood();
+    /** What her food bar asks of her body and her world. */
+    private final NpcFood.Body foodBody = new NpcFood.Body() {
+        @Override
+        public NpcFood.Difficulty difficulty() {
+            return switch (level().getDifficulty()) {
+                case PEACEFUL -> NpcFood.Difficulty.PEACEFUL;
+                case EASY -> NpcFood.Difficulty.EASY;
+                case NORMAL -> NpcFood.Difficulty.NORMAL;
+                case HARD -> NpcFood.Difficulty.HARD;
+            };
+        }
+
+        @Override
+        public boolean naturalRegeneration() {
+            return level().getGameRules().getBoolean(GameRules.RULE_NATURAL_REGENERATION);
+        }
+
+        @Override
+        public boolean hurt() {
+            return getHealth() > 0.0f && getHealth() < getMaxHealth();
+        }
+
+        @Override
+        public float health() {
+            return getHealth();
+        }
+
+        @Override
+        public void heal(float amount) {
+            PlasticNpc.this.heal(amount);
+        }
+
+        @Override
+        public void starve() {
+            PlasticNpc.this.hurt(damageSources().starve(), 1.0f);
+        }
+    };
     /** How many players have her inventory open now; not saved. */
     private int inventoryViewers;
     /** Our saved fields, kept together and versioned (NpcSaveData); vanilla's stay where vanilla puts them. */
@@ -215,6 +261,61 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** The hotbar slot she holds, 0 to 8. */
     public int selectedSlot() {
         return selected;
+    }
+
+    /** Her food bar (ADR 027 §1). */
+    public NpcFood food() {
+        return food;
+    }
+
+    /** Hurt, she tires as a player does: when the hurt gets past her armour and absorption. */
+    @Override
+    protected void actuallyHurt(DamageSource source, float amount) {
+        float health = getHealth();
+        float absorbed = getAbsorptionAmount();
+        super.actuallyHurt(source, amount);
+        if (getHealth() < health || getAbsorptionAmount() < absorbed) {
+            food.addExhaustion(source.getFoodExhaustion());
+        }
+    }
+
+    /** A jump tires her as a player's does; a sprinting jump more. */
+    @Override
+    public void jumpFromGround() {
+        super.jumpFromGround();
+        if (!level().isClientSide()) {
+            food.addExhaustion(isSprinting() ? 0.2f : 0.05f);
+        }
+    }
+
+    /**
+     * As a player eats (Player.eat): it fills her food bar, she burps, and the food does what it does (the
+     * game's effects); a stew's bowl or a bottle goes into her pack.
+     */
+    @Override
+    public ItemStack eat(Level level, ItemStack stack, FoodProperties properties) {
+        food.eat(properties.nutrition(), properties.saturation());
+        level.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_BURP, SoundSource.NEUTRAL, 0.5f,
+                level.random.nextFloat() * 0.1f + 0.9f);
+        ItemStack left = super.eat(level, stack, properties);
+        properties.usingConvertsTo().ifPresent(container -> keep(container.copy()));
+        return left;
+    }
+
+    /** Eats one of something at once, already out of whoever's hands it was in (EatTask, a shared meal). */
+    public void eatNow(ItemStack one) {
+        ItemStack left = one.finishUsingItem(level(), this);
+        if (left != one && !left.isEmpty()) {
+            keep(left);
+        }
+    }
+
+    /** Into her pack, or at her feet when it is full. */
+    private void keep(ItemStack stack) {
+        ItemStack rest = inventory.addItem(stack);
+        if (!rest.isEmpty()) {
+            spawnAtLocation(rest);
+        }
     }
 
     /**
@@ -334,6 +435,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         // tasks expect when they stand still because the NPC is threatened.
         goalSelector.addGoal(1, new PanicGoal(this, 0.75));
         goalSelector.addGoal(2, new AvoidEntityGoal<>(this, Monster.class, 8.0f, 0.6, 0.75));
+        goalSelector.addGoal(3, new WhenIdle(new EatWhenHungry()));
         goalSelector.addGoal(4, new WhenIdle(new MoveTowardsRestrictionGoal(this, 0.6)));
         goalSelector.addGoal(5, new WhenIdle(new WaterAvoidingRandomStrollGoal(this, 0.5)));
         goalSelector.addGoal(6, new WhenIdle(new LookAtPlayerGoal(this, Player.class, 8.0f)));
@@ -555,6 +657,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        food.tick(foodBody, tickCount);
         // The towel goes once the bath is over, however the bath ended.
         if (!NpcActivity.busy(getUUID()) && bathing()) {
             setBathing(false);
@@ -650,6 +753,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         ContainerHelper.saveAllItems(items, inventory.getItems(), registryAccess());
         data.setInventory(items.getList("Items", Tag.TAG_COMPOUND));
         data.setSelectedSlot(selected);
+        data.setFood(food.save());
         tag.put(SAVE_KEY, data.save());
     }
 
@@ -662,6 +766,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         items.put("Items", data.inventory());
         ContainerHelper.loadAllItems(items, inventory.getItems(), registryAccess());
         selected = data.selectedSlot();
+        food = NpcFood.load(data.food());
         // Saves from before her hands were a player's may keep a copy shown in her hand: it was never hers.
         super.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         BlockPos home = home();
@@ -701,6 +806,86 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     }
 
     /** An idle habit that stands aside while the NPC has a task, so the two never pull against each other. */
+    /**
+     * As a player tops up (Mineflayer's auto-eat): idle and hungry, or hurt and short of the food that
+     * heals her, she eats the best of her own food, as a player eats, taking it in hand and using it.
+     * Never food she holds for someone (HeldFor), nor food that does more than feed (golden apples,
+     * rotten flesh, chorus fruit, a suspicious stew): those are kept for when someone means her to.
+     */
+    private final class EatWhenHungry extends Goal {
+        EatWhenHungry() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        private boolean hungry() {
+            return food.foodLevel() < NpcFood.EATS_BELOW || foodBody.hurt() && food.foodLevel() < 18
+                    && foodBody.naturalRegeneration();
+        }
+
+        /**
+         * Food that only feeds, hers to eat: not one with effects, chorus fruit, a suspicious stew, nor a
+         * honey bottle (its glass goes only to a player's pockets). Starving, as a player would, she also
+         * eats what only makes her hungrier (rotten flesh, raw chicken), but never poison.
+         */
+        private boolean wholesome(ItemStack stack) {
+            FoodProperties properties = stack.getFoodProperties(PlasticNpc.this);
+            if (properties == null || stack.is(Items.CHORUS_FRUIT) || stack.is(Items.SUSPICIOUS_STEW)
+                    || stack.is(Items.HONEY_BOTTLE) || !heldFor().ownOne(stack, inventory)) {
+                return false;
+            }
+            return properties.effects().isEmpty() || food.foodLevel() <= 0 && properties.effects().stream()
+                    .allMatch(effect -> effect.effect().is(MobEffects.HUNGER));
+        }
+
+        @Override
+        public boolean canUse() {
+            return !isUsingItem() && hungry() && bestFood().isPresent();
+        }
+
+        /** What fills her best without waste: the most saturation among what she has room for, else the least. */
+        private Optional<ItemStack> bestFood() {
+            int room = NpcFood.MAX_FOOD - food.foodLevel();
+            ItemStack best = ItemStack.EMPTY;
+            float bestScore = Float.NEGATIVE_INFINITY;
+            for (ItemStack stack : inventory.getItems()) {
+                if (stack.isEmpty() || !wholesome(stack)) {
+                    continue;
+                }
+                FoodProperties properties = stack.getFoodProperties(PlasticNpc.this);
+                float score = properties.nutrition() <= room ? properties.saturation() : -properties.nutrition();
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = stack;
+                }
+            }
+            return best.isEmpty() ? Optional.empty() : Optional.of(best);
+        }
+
+        @Override
+        public void start() {
+            bestFood().ifPresent(choice -> {
+                ItemStack held = hold(stack -> ItemStack.isSameItemSameComponents(stack, choice));
+                if (!held.isEmpty()) {
+                    getNavigation().stop();
+                    startUsingItem(InteractionHand.MAIN_HAND);
+                }
+            });
+        }
+
+        /** While she uses it: a stack emptied under her (a command) ends the meal, rather than freezing her. */
+        @Override
+        public boolean canContinueToUse() {
+            return isUsingItem() && !getUseItem().isEmpty();
+        }
+
+        @Override
+        public void stop() {
+            if (isUsingItem()) {
+                stopUsingItem();
+            }
+        }
+    }
+
     private final class WhenIdle extends Goal {
         private final Goal habit;
 

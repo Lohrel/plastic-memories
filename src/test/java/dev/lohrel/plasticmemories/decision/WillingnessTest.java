@@ -63,4 +63,21 @@ final class WillingnessTest {
         assertEquals(List.of("you are worn out"), Willingness.reasons(tired, SkillId.CHOP));
         assertEquals(Compliance.OBEY, Willingness.of(tired, SkillId.HUG).choice());
     }
+
+    /** Too hungry to sprint, she leaves hard work for after a meal (ADR 027 §5); light things she still does. */
+    @Test
+    void aHungryNpcLeavesHardWorkForLater() {
+        NpcState hungry = new NpcState("villager", 70, NpcMood.CONTENT, 80, Optional.empty(), NpcDisposition.NEUTRAL,
+                false, 5);
+        assertEquals(Compliance.REFUSE, Willingness.of(hungry, SkillId.CHOP).choice());
+        assertEquals(List.of("you are too hungry for hard work"), Willingness.reasons(hungry, SkillId.CHOP));
+        assertEquals(Compliance.OBEY, Willingness.of(hungry, SkillId.FOLLOW).choice());
+        assertEquals(Compliance.OBEY, Willingness.of(hungry, SkillId.COOK).choice(), "cooking is how she would eat");
+
+        NpcState starving = new NpcState("villager", 70, NpcMood.CONTENT, 80, Optional.empty(), NpcDisposition.NEUTRAL,
+                false, 0);
+        assertEquals(List.of("you are starving"), Willingness.reasons(starving, SkillId.CHOP));
+        assertEquals(Compliance.OBEY, Willingness.of(state(70, NpcMood.CONTENT, 80, false), SkillId.CHOP).choice(),
+                "an NPC without a food bar is never hungry");
+    }
 }

@@ -77,6 +77,8 @@ final class NpcHands {
         player.lookAt(EntityAnchorArgument.Anchor.EYES, lookingAt);
         player.getInventory().selected = 0;
         player.getInventory().setItem(0, held);
+        // What the action costs the hands in exhaustion is hers (giveBack).
+        player.getFoodData().setExhaustion(0.0f);
         wear(held, EquipmentSlot.MAINHAND);
         for (EquipmentSlot worn : WORN) {
             wear(body.getItemBySlot(worn), worn);
@@ -151,6 +153,11 @@ final class NpcHands {
         }
         applied.forEach(modifier -> modifier.attribute().removeModifier(modifier.id()));
         applied.clear();
+        float spent = player.getFoodData().getExhaustionLevel();
+        if (spent > 0.0f) {
+            npc.tire(spent);
+            player.getFoodData().setExhaustion(0.0f);
+        }
         player.collectDrops(null);
         player.lend(null);
     }

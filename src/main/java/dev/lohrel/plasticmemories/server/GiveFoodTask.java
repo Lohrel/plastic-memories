@@ -416,7 +416,9 @@ final class GiveFoodTask implements NpcTask {
             return;
         }
         npc.heldFor().gave(player.getUUID(), eaten);
-        meal.burp();
+        if (!npc.eatNow(eaten)) {
+            meal.burp();
+        }
         finish(SkillResultCode.SUCCESS);
     }
 

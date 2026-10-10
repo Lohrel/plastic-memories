@@ -122,27 +122,30 @@ final class EatTask implements NpcTask {
 
     /** Used up only now, from where it came; gone from there mid-meal, nothing was eaten. */
     private void swallow() {
-        boolean eaten;
+        ItemStack swallowed;
         if (fromHand) {
             ItemStack held = player.getMainHandItem();
-            eaten = ItemStack.isSameItemSameComponents(held, meal.food());
+            boolean there = ItemStack.isSameItemSameComponents(held, meal.food());
+            swallowed = there ? held.copyWithCount(1) : ItemStack.EMPTY;
             // As when a player feeds an animal: in creative, the food stays.
-            if (eaten && !player.hasInfiniteMaterials()) {
+            if (there && !player.hasInfiniteMaterials()) {
                 held.shrink(1);
             }
         } else {
-            ItemStack swallowed = FoodTransfer.takeOneAllowed(npc.inventory(),
+            swallowed = FoodTransfer.takeOneAllowed(npc.inventory(),
                     stack -> ItemStack.isSameItemSameComponents(stack, meal.food()), mayEat(player, npc));
-            eaten = !swallowed.isEmpty();
             if (!handed) {
                 npc.heldFor().gave(player.getUUID(), swallowed);
             }
         }
-        if (!eaten) {
+        if (swallowed.isEmpty()) {
             finish(SkillResultCode.INTERRUPTED);
             return;
         }
-        meal.burp();
+        // Into her food bar, with what the food does (ADR 027 §1); an NPC without one only burps.
+        if (!npc.eatNow(swallowed)) {
+            meal.burp();
+        }
         finish(SkillResultCode.SUCCESS);
     }
 

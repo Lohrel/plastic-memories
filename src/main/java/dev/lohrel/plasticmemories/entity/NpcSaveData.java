@@ -18,8 +18,8 @@ import net.minecraft.nbt.Tag;
 public final class NpcSaveData {
     /**
      * Version 1: relationships, home and its dimension, inventory; later without a bump, as optional
-     * fields: appearance, owner, the home she is assigned to (ADR 021), and the hotbar slot she holds
-     * (ADR 027). Bump with a migration and a new fixture.
+     * fields: appearance, owner, the home she is assigned to (ADR 021), the hotbar slot she holds and her
+     * food bar (ADR 027). Bump with a migration and a new fixture.
      */
     public static final int VERSION = 1;
 
@@ -30,6 +30,8 @@ public final class NpcSaveData {
     private ListTag inventory = new ListTag();
     /** The hotbar slot in her main hand, 0 to 8 (ADR 027 §1). */
     private int selectedSlot;
+    /** Her food bar (ADR 027 §1), as NpcFood saves it; empty before she had one. */
+    private CompoundTag food = new CompoundTag();
     private NpcAppearance appearance = NpcAppearance.DEFAULT;
     /** The look as it was saved, with anything this build cannot read, such as a newer build's parts. */
     private CompoundTag appearanceTag = new CompoundTag();
@@ -47,6 +49,7 @@ public final class NpcSaveData {
                 ? Optional.of(tag.getString("HomeDimension")) : Optional.empty();
         data.inventory = tag.getList("Inventory", Tag.TAG_COMPOUND);
         data.selectedSlot = Math.clamp(tag.getInt("SelectedSlot"), 0, PlasticNpc.HOTBAR - 1);
+        data.food = tag.getCompound("Food");
         data.appearanceTag = tag.getCompound("Appearance");
         data.appearance = NpcAppearance.load(data.appearanceTag);
         data.owner = tag.hasUUID("Owner") ? Optional.of(tag.getUUID("Owner")) : Optional.empty();
@@ -64,6 +67,7 @@ public final class NpcSaveData {
         homeDimension.ifPresent(dimension -> tag.putString("HomeDimension", dimension));
         tag.put("Inventory", inventory.copy());
         tag.putInt("SelectedSlot", selectedSlot);
+        tag.put("Food", food.copy());
         tag.remove("Appearance");
         CompoundTag look = appearanceToSave();
         if (!look.isEmpty()) {
@@ -107,6 +111,14 @@ public final class NpcSaveData {
 
     void setSelectedSlot(int slot) {
         selectedSlot = Math.clamp(slot, 0, PlasticNpc.HOTBAR - 1);
+    }
+
+    public CompoundTag food() {
+        return food;
+    }
+
+    void setFood(CompoundTag saved) {
+        food = saved;
     }
 
     public NpcAppearance appearance() {

@@ -67,7 +67,7 @@ public final class PlasticNpcHandle implements NpcHandle {
     public NpcState stateFor(ServerPlayer player) {
         boolean night = !npc.level().isDay();
         return new NpcState("villager", npc.relationships().with(player.getUUID()), NpcMood.CONTENT,
-                ENERGY, Optional.empty(), NpcDisposition.NEUTRAL, night);
+                ENERGY, Optional.empty(), NpcDisposition.NEUTRAL, night, npc.food().foodLevel());
     }
 
     @Override
@@ -98,6 +98,17 @@ public final class PlasticNpcHandle implements NpcHandle {
     @Override
     public void emptyHand() {
         npc.emptyHand();
+    }
+
+    @Override
+    public boolean eatNow(ItemStack one) {
+        npc.eatNow(one);
+        return true;
+    }
+
+    @Override
+    public void tire(float exhaustion) {
+        npc.food().addExhaustion(exhaustion);
     }
 
     @Override

@@ -281,6 +281,23 @@ containers' rules (§1, §2).
   creature or an item in its path, and she reels it in, as a player's would, the reel counting as a
   missed cast. Collecting what she cut, she clears leaf after leaf along her aim to get at a log that
   came to rest up in the leaves, even one lying on a leaf's edge with its middle over air.
+- *Step 1, her needs, first part (2026-10-10): her food bar.* She has a player's food bar (`NpcFood`)
+  with the game's own numbers (FoodData): what she does tires her (exhaustion, carried over from what
+  her hands do, from her jumps, and from hurt that gets past her armour), which spends saturation
+  first, then food; full and saturated she heals quickly, well fed slowly (she never healed before),
+  and starving she is hurt as the difficulty allows, all as the regeneration rule says; in peaceful
+  the world feeds and heals her as it does a player. Saved with her; an older save is a full stomach.
+  She eats as a player eats, taking the food in hand and using it (the game's own use of an item, with
+  its particles, sounds and events), and the game's food does what it does: its effects, a stew's bowl
+  into her pack. Idle, below 15 food or hurt below 18, she tops up (Mineflayer's auto-eat) with the
+  best of her own food: never food she holds for someone, nor food that does more than feed (golden
+  apples, rotten flesh, chorus fruit, a suspicious stew, a honey bottle, whose glass the game gives
+  only to a player), though starving she eats what only makes her hungrier, as a player would, never
+  poison; a meal taken from under her ends. What she is given to eat (EAT) or shares (GIVE_FOOD's
+  meal) now feeds her too. Her food bar is in the state the client is sent (protocol 20; an NPC
+  without one, MCA's villagers, is always full): at 6 or less, too hungry to sprint, she leaves hard
+  work for after a meal, saying why (cooking excepted: it is how she would eat), and her reply is told
+  she is hungry, or starving, so she can say so.
 
 ## Steps
 

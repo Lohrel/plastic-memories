@@ -40,6 +40,7 @@ public record NpcStatePayload(UUID npcId, long requestId, NpcSnapshot snapshot) 
                 buffer.writeUtf(state.currentActivity().orElse(""), MAX_ACTIVITY_LENGTH);
                 buffer.writeEnum(state.disposition());
                 buffer.writeBoolean(state.night());
+                buffer.writeVarInt(state.food());
                 writeHome(buffer, payload.snapshot().home());
             },
             buffer -> {
@@ -52,10 +53,11 @@ public record NpcStatePayload(UUID npcId, long requestId, NpcSnapshot snapshot) 
                 String activity = buffer.readUtf(MAX_ACTIVITY_LENGTH);
                 NpcDisposition disposition = buffer.readEnum(NpcDisposition.class);
                 boolean night = buffer.readBoolean();
+                int food = buffer.readVarInt();
                 HomeContents home = readHome(buffer);
                 return new NpcStatePayload(npcId, requestId, new NpcSnapshot(
                         new NpcState(identifier(profession), relationship, mood, energy,
-                                activity(activity), disposition, night),
+                                activity(activity), disposition, night, food),
                         home));
             });
 

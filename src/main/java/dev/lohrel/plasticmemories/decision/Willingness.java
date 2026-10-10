@@ -49,6 +49,11 @@ public final class Willingness {
             if (state.energy() < WORN_OUT) {
                 reasons.add("you are worn out");
             }
+            // A player too hungry to sprint does not take on hard work before eating (ADR 027 §5); cooking
+            // is how she would eat.
+            if (state.hungry() && asked != SkillId.COOK) {
+                reasons.add(state.starving() ? "you are starving" : "you are too hungry for hard work");
+            }
         }
         return reasons;
     }

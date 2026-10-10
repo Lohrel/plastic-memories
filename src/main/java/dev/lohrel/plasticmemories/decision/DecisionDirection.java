@@ -74,6 +74,10 @@ public final class DecisionDirection {
         if (!reasons.isEmpty()) {
             direction.append(" Why: ").append(String.join("; ", reasons)).append('.');
         }
+        // Her hunger is hers to speak of whatever was asked (ADR 027 §1), unless it was already the reason.
+        if (state.hungry() && reasons.stream().noneMatch(reason -> reason.contains("hungry") || reason.contains("starving"))) {
+            direction.append(state.starving() ? " You are starving." : " You are hungry.");
+        }
         tone(decision.tone().choice()).ifPresent(tone -> direction.append(' ').append(tone));
         return direction.toString();
     }

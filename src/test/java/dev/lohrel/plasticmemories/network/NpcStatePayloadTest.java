@@ -37,4 +37,18 @@ final class NpcStatePayloadTest {
         assertEquals(12, NpcStatePayload.count(12));
         assertEquals(0, NpcStatePayload.count(-3));
     }
+
+    /** Her food bar reaches the client whole (protocol 20), so her reply can say she is hungry. */
+    @Test
+    void herFoodBarReachesTheClient() {
+        dev.lohrel.plasticmemories.npc.NpcState state = new dev.lohrel.plasticmemories.npc.NpcState("villager", 10,
+                dev.lohrel.plasticmemories.npc.NpcMood.CONTENT, 80, Optional.empty(),
+                dev.lohrel.plasticmemories.npc.NpcDisposition.NEUTRAL, false, 7);
+        NpcStatePayload sent = new NpcStatePayload(java.util.UUID.randomUUID(), 3L,
+                new dev.lohrel.plasticmemories.npc.NpcSnapshot(state, dev.lohrel.plasticmemories.npc.HomeContents.unknown()));
+        net.minecraft.network.RegistryFriendlyByteBuf buffer = new net.minecraft.network.RegistryFriendlyByteBuf(
+                io.netty.buffer.Unpooled.buffer(), net.minecraft.core.RegistryAccess.EMPTY);
+        NpcStatePayload.STREAM_CODEC.encode(buffer, sent);
+        assertEquals(7, NpcStatePayload.STREAM_CODEC.decode(buffer).snapshot().state().food());
+    }
 }

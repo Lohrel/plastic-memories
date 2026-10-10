@@ -269,4 +269,21 @@ final class DecisionDirectionTest {
                 Optional.of(ServerAnswer.started("there are only 575 " + name + " to bring, not 576")));
         assertTrue(direction.length() <= PromptBuilder.MAX_DIRECTION_LENGTH, "fetch direction: " + direction.length());
     }
+
+    /** Her hunger is hers to speak of, whatever was asked; said once, as the reason when it is one. */
+    @Test
+    void herHungerIsHersToSpeakOf() {
+        NpcState hungry = new NpcState("villager", 70, NpcMood.CONTENT, 80, Optional.empty(), NpcDisposition.NEUTRAL,
+                false, 4);
+        String chatting = DecisionDirection.describe(decision(Compliance.OBEY, SkillId.NONE, Tone.WARM), hungry, true);
+        assertTrue(chatting.contains("You are hungry."), chatting);
+
+        String refusing = DecisionDirection.describe(decision(Compliance.REFUSE, SkillId.CHOP, Tone.WARM), hungry, true);
+        assertTrue(refusing.contains("too hungry for hard work"), refusing);
+        assertFalse(refusing.contains("You are hungry."), refusing);
+
+        String fed = DecisionDirection.describe(decision(Compliance.OBEY, SkillId.NONE, Tone.WARM),
+                state(70, NpcMood.CONTENT, 80, Optional.empty(), false), true);
+        assertFalse(fed.contains("hungry"), fed);
+    }
 }
