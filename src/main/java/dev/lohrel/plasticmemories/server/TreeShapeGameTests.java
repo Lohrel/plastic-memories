@@ -13,32 +13,25 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeavesBlock;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * In-world checks that a tree comes down whole, and nothing else does (ADR 021), run by
+ * In-world checks of what is one tree, which she may cut, and what is not (ADR 021, 027), run by
  * {@code ./gradlew runGameTestServer}. The world is built with GameTestWorld.
  */
 @GameTestHolder(PlasticMemories.MOD_ID)
 @PrefixGameTestTemplate(false)
-public final class TreeFellingGameTests {
+public final class TreeShapeGameTests {
     private static final BlockPos TREE = new BlockPos(24, 1, 20);
-    /** Long enough for freshly placed leaves to learn how far their log is. */
-    private static final int SETTLE = 10;
 
-    private TreeFellingGameTests() {
+    private TreeShapeGameTests() {
     }
 
-    /** A trunk with a branch off to the side: all of it comes down, nothing is left floating. */
+    /** A trunk with a branch off to the side is one tree, branch and all. */
     @GameTest(template = "empty")
-    public static void aBranchingTreeComesDownWhole(GameTestHelper helper) {
+    public static void aBranchingTreeIsOneTree(GameTestHelper helper) {
         floor(helper);
         tree(helper, TREE, 5);
         // A branch: up and out diagonally from the trunk, with its own leaves.
@@ -48,13 +41,6 @@ public final class TreeFellingGameTests {
 
         TreeShape.Tree tree = TreeShape.of(helper.getLevel(), helper.absolutePos(TREE)).orElseThrow();
         helper.assertTrue(tree.logs().size() == 7, "the tree is 7 logs, found " + tree.logs().size());
-
-        SimpleContainer bag = fell(helper, tree);
-
-        for (BlockPos log : tree.logs()) {
-            helper.assertBlockNotPresent(Blocks.OAK_LOG, helper.relativePos(log));
-        }
-        helper.assertTrue(bag.countItem(Items.OAK_LOG) == 7, "7 logs in her bag, found " + bag.countItem(Items.OAK_LOG));
         helper.succeed();
     }
 
@@ -74,20 +60,19 @@ public final class TreeFellingGameTests {
         helper.succeed();
     }
 
-    /** A cabin of another wood, right beside the tree, stays standing. */
+    /** A cabin of another wood, right beside the tree, is no part of it. */
     @GameTest(template = "empty")
-    public static void theCabinNextDoorStands(GameTestHelper helper) {
+    public static void theCabinNextDoorIsNoPartOfTheTree(GameTestHelper helper) {
         floor(helper);
         tree(helper, TREE, 4);
         for (int dz = -2; dz <= 2; dz++) {
             column(helper, TREE.offset(1, 0, dz), 4, Blocks.SPRUCE_LOG);
         }
 
-        fell(helper, TreeShape.of(helper.getLevel(), helper.absolutePos(TREE)).orElseThrow());
+        TreeShape.Tree tree = TreeShape.of(helper.getLevel(), helper.absolutePos(TREE)).orElseThrow();
 
-        for (int dz = -2; dz <= 2; dz++) {
-            helper.assertBlockPresent(Blocks.SPRUCE_LOG, TREE.offset(1, 2, dz));
-        }
+        helper.assertTrue(tree.logs().size() == 4 && tree.logs().stream()
+                .allMatch(log -> helper.getLevel().getBlockState(log).is(Blocks.OAK_LOG)), "the cabin is in the tree");
         helper.succeed();
     }
 
@@ -201,54 +186,5 @@ public final class TreeFellingGameTests {
         helper.assertTrue(NearbyTreeLocator.trees(helper.getLevel(), npc, 18).contains(helper.absolutePos(foot)),
                 "the far tree was not found, or not by its foot");
         helper.succeed();
-    }
-
-    /**
-     * The crown does not float once the trunk is gone: its leaves fall a moment later (FallingLeaves),
-     * once the game has spread the news that no log holds them. Leaves a player placed stay.
-     */
-    @GameTest(template = "empty", timeoutTicks = 120)
-    public static void theCrownFallsWithTheTree(GameTestHelper helper) {
-        floor(helper);
-        tree(helper, TREE, 4);
-        BlockPos placed = TREE.above(4).north(2);
-        helper.setBlock(placed, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
-
-        // Settled first, as a grown tree is: the leaves know how far their log is.
-        helper.runAfterDelay(SETTLE, () -> fell(helper, TreeShape.of(helper.getLevel(), helper.absolutePos(TREE))
-                .orElseThrow()));
-        helper.runAfterDelay(SETTLE + 60, () -> {
-            helper.assertBlockNotPresent(Blocks.OAK_LEAVES, TREE.above(4));
-            helper.assertBlockNotPresent(Blocks.OAK_LEAVES, TREE.above(4).east());
-            helper.assertBlockPresent(Blocks.OAK_LEAVES, placed);
-            helper.succeed();
-        });
-    }
-
-    /** A neighbour's crown grown into the felled one keeps its own trunk: its leaves all stay. */
-    @GameTest(template = "empty", timeoutTicks = 120)
-    public static void aNeighboursCrownStays(GameTestHelper helper) {
-        floor(helper);
-        tree(helper, TREE, 4);
-        BlockPos neighbour = TREE.east(3);
-        tree(helper, neighbour, 4);
-
-        helper.runAfterDelay(SETTLE, () -> fell(helper, TreeShape.of(helper.getLevel(), helper.absolutePos(TREE))
-                .orElseThrow()));
-        helper.runAfterDelay(SETTLE + 60, () -> {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    helper.assertBlockPresent(Blocks.OAK_LEAVES, neighbour.above(4).offset(dx, 0, dz));
-                }
-            }
-            helper.succeed();
-        });
-    }
-
-    private static SimpleContainer fell(GameTestHelper helper, TreeShape.Tree tree) {
-        ServerPlayer player = FakePlayerFactory.getMinecraft(helper.getLevel());
-        SimpleContainer bag = new SimpleContainer(8);
-        TreeFelling.fell(helper.getLevel(), player, tree, bag);
-        return bag;
     }
 }

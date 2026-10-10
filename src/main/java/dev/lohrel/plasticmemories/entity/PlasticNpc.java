@@ -249,6 +249,14 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         return fromOffHand(what);
     }
 
+    /** Chooses an empty hotbar slot, if she has one, for work done by hand. */
+    public void emptyHand() {
+        int free = freeSlot(0, HOTBAR);
+        if (free >= 0) {
+            selected = free;
+        }
+    }
+
     /**
      * Into her pack, never anything out of it: a delivery takes only from her pack, and only her pack is
      * counted for whom she holds what (HeldFor). Into a free hotbar slot; else what she holds moves to a

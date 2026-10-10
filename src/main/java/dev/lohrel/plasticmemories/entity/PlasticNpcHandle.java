@@ -96,6 +96,11 @@ public final class PlasticNpcHandle implements NpcHandle {
     }
 
     @Override
+    public void emptyHand() {
+        npc.emptyHand();
+    }
+
+    @Override
     public void setBathing(boolean inTheBath) {
         npc.setBathing(inTheBath);
     }

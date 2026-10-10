@@ -3,6 +3,7 @@ package dev.lohrel.plasticmemories.server;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import java.util.function.Predicate;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
@@ -20,6 +21,19 @@ final class NpcTools {
 
     static boolean rod(ItemStack stack) {
         return stack.canPerformAction(ItemAbilities.FISHING_ROD_CAST);
+    }
+
+    /** Whether she has one, in her pack or her off hand, without taking it up. */
+    static boolean has(NpcHandle npc, Predicate<ItemStack> what) {
+        Container pack = npc.inventory();
+        for (int slot = 0; slot < pack.getContainerSize(); slot++) {
+            ItemStack stack = pack.getItem(slot);
+            if (!stack.isEmpty() && what.test(stack)) {
+                return true;
+            }
+        }
+        ItemStack offhand = npc.entity().getItemBySlot(EquipmentSlot.OFFHAND);
+        return !offhand.isEmpty() && what.test(offhand);
     }
 
     /** An axe of her own: never one she holds for a player (HeldFor.ownOne). */

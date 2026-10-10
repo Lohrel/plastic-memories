@@ -210,6 +210,47 @@ containers' rules (§1, §2).
   what was cut or caught. Food held out to her she takes into her pack and hand and eats from there,
   as hers, so what she holds for that player stays theirs; with no room for it, from their hand as
   before, still holding whatever she held (cosmetic).
+- *Step 1, her hands, second part (2026-10-10): chopping log by log.* Her hands are a player of their
+  own (`HandsPlayer`, a NeoForge fake player that never joins the world), one per world and asker,
+  made with the asker's profile, so protection mods judge what her hands do as the asker's; for one
+  action (`NpcHands`) it stands in her place, looks where she looks, holds the very stack she holds
+  and wears what she wears (their attributes and enchantments, so Efficiency and Aqua Affinity count),
+  and it asks her whether it is on the ground, has its eyes in water or is hasted; afterwards
+  everything goes back, a broken tool leaving its slot empty. A block is broken by `Digging`: the
+  game's dig time for those hands (`getDestroyProgress`, which other mods' break-speed hooks also
+  see), cracks shown to everyone, hits heard, then `destroyBlock` in the asker's name, which fires the
+  break event protection mods and FallingTree hear, drops through the game's loot (Fortune, Silk
+  Touch) and wears the tool as for a player. Only within a survival player's reach of her eyes
+  (`NpcReach`, 4.5 blocks, to the nearest point) and only what she sees, leaves stopping her aim as
+  they stop a player's; stepping away starts the block over. CHOP cuts from the bottom up
+  (`TreeChopping`): the wood at the lowest height first, from beside the trunk, then from where it
+  stood, looking up; a leaf of the tree (never a placed one), a vine or a cocoa pod in the way of her
+  aim she clears first by hand, leaf after leaf along her aim, each asked on the asker's authority.
+  She takes on only a tree that will not be left floating: one she can finish herself, every block of
+  its wood within reach of somewhere she can stand once the wood below is cut and seen from there past
+  nothing but what she may clear (so a tree taller than about seven logs waits until she can climb, §3
+  step 7), or one that FallingTree, as its settings file says it is set up, brings down whole for her
+  when she cuts its first log: her hands never sneak and carry no player tags, her axe has no chopper
+  enchantment, and its wood and her tool must not be denied, nor her tool left off a list of allowed
+  ones; shifting down a log at a time is not felling; FallingTree's defaults fell up to 100 logs,
+  Duskendale's 1,000. Trees are judged in order, only until one she can get to is found. Trees there,
+  but none she could finish, are no tree for her if she could get to one, and "no way there" if not.
+  Every log is still asked on the asker's authority before the first is cut (`BreakPermission`): one
+  off limits and none is cut. What her breaks drop (`BlockDropsEvent`, by the hands that broke it, and
+  only what reaches the world) she picks up as a player does, within a player's pickup reach once its
+  delay is over; what fell farther off she walks to, what came to rest on leaves she clears the leaves
+  under from below, and she gives up on what she gets no closer to for two seconds; anything else on
+  the ground is not hers to take. If her last axe breaks on a tree, she finishes it by hand, as a
+  player would. The leaves are no longer brought down with the trunk (`FallingLeaves` and
+  `TreeFelling` are gone): they decay as the game decays them, or as FallingTree does where it is
+  installed. Known, accepted: whether she may clear a leaf is asked as she comes to it, so a claim's
+  edge through a canopy, refusing the only leaf in the way of a branch, could leave that branch
+  standing over a cut trunk; FallingTree's minimum of leaves around a tree and its scan limit are not
+  read; what her hands do may credit the asker's advancements (an axe's wear) and follow the asker's
+  per-player modes in other mods (a held vein-mining key); the hands' first making in a world may load
+  the chunks at its spawn, as NeoForge's own fake players do; someone else's dropped item of the same
+  kind may merge into one of her drops and be brought with it. Not yet: the tossed delivery and a real
+  fishing hook (her hands' next parts); her hands' food bar (step 1, part 4).
 
 ## Steps
 

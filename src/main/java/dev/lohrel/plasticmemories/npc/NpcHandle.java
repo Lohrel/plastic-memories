@@ -66,6 +66,10 @@ public interface NpcHandle {
         return ItemStack.EMPTY;
     }
 
+    /** Nothing in her main hand, for work done by hand: an empty hotbar slot, when the NPC has hands and one. */
+    default void emptyHand() {
+    }
+
     /** In the bath or out of it (ADR 017: the towel instead of the clothes). */
     default void setBathing(boolean inTheBath) {
     }
