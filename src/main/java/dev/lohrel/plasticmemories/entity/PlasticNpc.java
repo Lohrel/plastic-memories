@@ -58,7 +58,6 @@ import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
 import net.minecraft.world.entity.ai.goal.PanicGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
@@ -71,13 +70,8 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
-import net.minecraft.world.level.pathfinder.PathFinder;
-import net.minecraft.world.level.pathfinder.PathType;
-import net.minecraft.world.level.pathfinder.PathfindingContext;
-import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -205,6 +199,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     public PlasticNpc(EntityType<? extends PlasticNpc> type, Level level) {
         super(type, level);
         setPersistenceRequired();
+        moveControl = new NpcWalking.Steering(this);
     }
 
     /**
@@ -534,34 +529,12 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     }
 
     /**
-     * She walks as a player does (ADR 027 §1): through wooden doors and fence gates, which she opens (see
-     * PassDoors). The game's own pathfinding, told that a closed gate is a door: for its mobs a gate is a
-     * fence.
+     * She gets about as a player does (ADR 027 §1): through wooden doors and fence gates, which she opens
+     * (see PassDoors), and up and down ladders and vines (NpcWalking).
      */
     @Override
     protected PathNavigation createNavigation(Level level) {
-        GroundPathNavigation navigation = new GroundPathNavigation(this, level) {
-            @Override
-            protected PathFinder createPathFinder(int maxVisitedNodes) {
-                nodeEvaluator = new GatesAsDoors();
-                nodeEvaluator.setCanPassDoors(true);
-                return new PathFinder(nodeEvaluator, maxVisitedNodes);
-            }
-        };
-        navigation.setCanOpenDoors(true);
-        return navigation;
-    }
-
-    /** The game's walking pathfinder, with a closed fence gate counted as the wooden door it is to a player. */
-    private static final class GatesAsDoors extends WalkNodeEvaluator {
-        @Override
-        public PathType getPathType(PathfindingContext context, int x, int y, int z) {
-            BlockState state = context.level().getBlockState(new BlockPos(x, y, z));
-            if (state.getBlock() instanceof FenceGateBlock && !state.getValue(FenceGateBlock.OPEN)) {
-                return PathType.DOOR_WOOD_CLOSED;
-            }
-            return super.getPathType(context, x, y, z);
-        }
+        return NpcWalking.navigation(this, level);
     }
 
     @Override

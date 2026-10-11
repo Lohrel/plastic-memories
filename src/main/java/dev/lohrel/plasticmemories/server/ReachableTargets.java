@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import java.util.List;
 import java.util.Optional;
@@ -61,6 +62,14 @@ final class ReachableTargets {
     }
 
     /**
+     * Whether the pathfinder plans for her where she is: on the ground or in water, and for our own NPC
+     * on a ladder or vine too (NpcWalking). Mid-jump or falling it plans nothing, and drops its path.
+     */
+    static boolean plansFromHere(Mob mob) {
+        return mob.onGround() || mob.isInLiquid() || mob instanceof PlasticNpc && mob.onClimbable();
+    }
+
+    /**
      * Whether she can arrive at the target, by the game's pathfinder: true when she already has. The
      * pathfinder plans nothing for a mob in mid-air (a jump, a fall); then the answer is not known,
      * and she tries it, as before this check existed.
@@ -69,7 +78,7 @@ final class ReachableTargets {
         if (arrivedFrom(mob, mob.blockPosition(), target, arrival)) {
             return true;
         }
-        if (!mob.onGround() && !mob.isInLiquid()) {
+        if (!plansFromHere(mob)) {
             return true;
         }
         Path path = pathTo(mob, target, arrival.reach());

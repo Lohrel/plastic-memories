@@ -329,6 +329,31 @@ containers' rules (§1, §2).
   an online player's); what the hands earn there is the owner's, but its reward would go to the hands,
   and it is kept only if the owner logs in before the server stops. Not yet: trapdoors, and ladders
   and vines (the next part).
+- *Step 1, her movement, second part (2026-10-10): ladders and vines.* She climbs ladders and vines
+  as a player does, up and down, and whatever a mod makes climbable (`isLadder`). The game's mobs
+  never plan a climb: their pathfinder takes a ladder for air to fall through, a way asked for off the
+  ground is refused, and their steering hops them up a ladder they only walk past. Hers (`NpcWalking`)
+  takes a ladder or vine with more of it below for somewhere to be, as a floor, with a step up to one
+  above her and down to one below. The lowest block of one hanging over a drop, water or lava is no
+  floor, since from it she would only slide off (the review found her way could end there, nearest to
+  an end out of reach); she still climbs onto it from below, jumping for vines that start above her
+  head. Under water a ladder is water: she floats there, and a way planned there starts where she
+  floats up to, as the game starts a swimmer's. Blocks are read from the region the
+  pathfinder plans in, as the game's own are; `isLadder` is given the world, as a region is not one (the
+  game's only reader, the trapdoor's, looks at the block below). A way planned while she climbs starts
+  where she holds on, not at the ladder's foot, and she follows it there as on the ground; her skills'
+  own walking and their "can she get there" plan there too (`ReachableTargets.plansFromHere`: they had
+  copied the game's rule, ground or water only, and left her hanging). On it she
+  keeps to its middle and does not walk into its wall, which would climb her: she goes up holding
+  jump, at the game's climbing speed, and down letting go, at its sliding speed, so a long way down
+  costs her no fall, sprinting or not. Her walking pace stays set meanwhile, so the navigation still
+  gives up a way she makes no headway on. Stopped on one, she holds on where she is, as a player
+  sneaking does, rather than sliding to its foot (a follower behind someone on a ladder went up and
+  down); a blow still knocks her off, as it would a player. Out at the top she steps out still holding
+  jump, so she climbs on as she goes (walking alone, a vine left her sliding back until she reached
+  the wall, and a follower's way, planned afresh twice a second, never got her over); off at the foot
+  she steps without the mobs' hop, which would lift her and drop her further. Not yet: scaffolding
+  (down it a player sneaks), and trapdoors, so a closed hatch over a ladder is a lid to her.
 
 ## Steps
 

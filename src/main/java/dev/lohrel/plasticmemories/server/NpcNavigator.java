@@ -93,11 +93,11 @@ final class NpcNavigator {
 
     /**
      * For an NPC without a brain, which walks by its navigation directly. The pathfinder refuses to
-     * plan while the NPC is off the ground, mid-jump or stepping down, and would drop the path it has
-     * too, so planning waits until it lands; that refusal is not "cannot get there".
+     * plan while the NPC is mid-jump or stepping down, and would drop the path it has too, so planning
+     * waits until it lands (ReachableTargets.plansFromHere); that refusal is not "cannot get there".
      */
     private void planPath(Vec3 position, long gameTime) {
-        if (!mob.onGround() && !mob.isInLiquid()) {
+        if (!ReachableTargets.plansFromHere(mob)) {
             return;
         }
         BlockPos block = BlockPos.containing(position);
