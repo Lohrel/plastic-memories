@@ -354,6 +354,18 @@ containers' rules (§1, §2).
   the wall, and a follower's way, planned afresh twice a second, never got her over); off at the foot
   she steps without the mobs' hop, which would lift her and drop her further. Not yet: scaffolding
   (down it a player sneaks), and trapdoors, so a closed hatch over a ladder is a lid to her.
+- *Step 1, her movement, third part (2026-10-21): trapdoors.* A shut trapdoor over a ladder, which
+  open would be part of it (the game's rule: it faces the ladder's way), is a hatch to her: her
+  pathfinder counts it as part of the ladder, and her door goal opens it on her way, up or down, by her
+  hands' right-click as for doors (claims and spawn protection have their say), and shuts it behind her
+  once two blocks past, unless someone is in it or a player is near. She clicks it as a player would,
+  on its underside from below and its top from above. She opens one only where her way climbs through
+  it: a trapdoor lying on a floor, even over a ladder, she walks over shut, as a player does; an iron
+  one no hand opens; a hatch facing another way than its ladder, which a player could not climb
+  through either, is a lid. That ends her movement in step 1: she walks, sprints, jumps, swims as the
+  game's mobs swim (at the surface), climbs, and opens doors, gates and trapdoors. Known: a hatch that
+  protection refuses stays on her ways, so she climbs up to it and tries again every five seconds, as
+  at a refused door, but holding on to the ladder. Not yet: scaffolding.
 
 ## Steps
 

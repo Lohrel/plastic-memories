@@ -17,9 +17,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -484,6 +486,207 @@ public final class MovementGameTests {
             int surface = helper.absolutePos(NPC.offset(1, TOWER - 1, 0)).getY();
             helper.assertTrue(path.getNode(0).y >= surface, "her way starts " + (surface - path.getNode(0).y)
                     + " blocks under water");
+            helper.succeed();
+        });
+    }
+
+    /** A hatch shut over her ladder: she opens it as she comes up, climbs through, and shuts it behind her. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 20)
+    public static void sheOpensAHatchToClimbUpAndClosesIt(GameTestHelper helper) {
+        floor(helper);
+        climbThroughAHatch(helper, Half.TOP);
+    }
+
+    /** A hatch hung low in its block, its underside a full block above the top rung: still in her reach. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 20)
+    public static void sheOpensALowHatchToClimbUp(GameTestHelper helper) {
+        floor(helper);
+        climbThroughAHatch(helper, Half.BOTTOM);
+    }
+
+    /** Up through a hatch, which she opens by its underside, as a player below it would, and shuts behind her. */
+    private static void climbThroughAHatch(GameTestHelper helper, Half half) {
+        BlockPos hatch = hatchedLadder(helper, Blocks.OAK_TRAPDOOR, Direction.WEST, half);
+        java.util.List<Direction> faces = new java.util.ArrayList<>();
+        Consumer<PlayerInteractEvent.RightClickBlock> clicks = clicksOn(helper, hatch, faces);
+        climb(helper, NPC, ON_TOP, entity -> {
+            // Held, as her idle habits would walk her home, back through the hatch; on across the top, so
+            // she is well past it, as a door is shut once two blocks past.
+            entity.inventoryOpened();
+            Vec3 across = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.offset(4, TOWER, 0)));
+            entity.getNavigation().moveTo(across.x, across.y, across.z, 0.6);
+            helper.runAfterDelay(40, () -> {
+                NeoForge.EVENT_BUS.unregister(clicks);
+                helper.assertTrue(!helper.getBlockState(hatch).getValue(TrapDoorBlock.OPEN), "the hatch was left open");
+                helper.assertTrue(!faces.isEmpty() && faces.get(0) == Direction.DOWN,
+                        "she opened the hatch above her by its faces " + faces + ", not its underside");
+                entity.inventoryClosed();
+                helper.succeed();
+            });
+        });
+    }
+
+    /** Records the faces her hands click the block on, into {@code faces}; unregister when done. */
+    private static Consumer<PlayerInteractEvent.RightClickBlock> clicksOn(GameTestHelper helper, BlockPos block,
+                                                                         java.util.List<Direction> faces) {
+        BlockPos at = helper.absolutePos(block);
+        Consumer<PlayerInteractEvent.RightClickBlock> heard = event -> {
+            if (event.getPos().equals(at)) {
+                faces.add(event.getFace());
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(heard);
+        return heard;
+    }
+
+    /** And from above: she opens it, climbs down through it, and shuts it after her. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 20)
+    public static void sheOpensAHatchToClimbDownAndClosesIt(GameTestHelper helper) {
+        floor(helper);
+        BlockPos hatch = hatchedLadder(helper, Blocks.OAK_TRAPDOOR, Direction.WEST);
+        java.util.List<Direction> faces = new java.util.ArrayList<>();
+        Consumer<PlayerInteractEvent.RightClickBlock> clicks = clicksOn(helper, hatch, faces);
+        climb(helper, NPC.offset(-1, TOWER, 0), NPC.west(8), entity -> {
+            // Held, as her idle habits would walk her home, back through the hatch.
+            entity.inventoryOpened();
+            helper.runAfterDelay(20, () -> {
+                NeoForge.EVENT_BUS.unregister(clicks);
+                helper.assertTrue(!helper.getBlockState(hatch).getValue(TrapDoorBlock.OPEN), "the hatch was left open");
+                helper.assertTrue(!faces.isEmpty() && faces.get(0) == Direction.UP,
+                        "she opened the hatch below her by its faces " + faces + ", not its top");
+                entity.inventoryClosed();
+                helper.succeed();
+            });
+        });
+    }
+
+    /** An iron hatch no hand opens: below it, she stays below. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void anIronHatchIsALid(GameTestHelper helper) {
+        floor(helper);
+        stayBelow(helper, hatchedLadder(helper, Blocks.IRON_TRAPDOOR, Direction.WEST));
+    }
+
+    /** A hatch facing another way than its ladder, which open would be no part of it (the game's rule): a lid. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void aHatchFacingAwayFromItsLadderIsALid(GameTestHelper helper) {
+        floor(helper);
+        stayBelow(helper, hatchedLadder(helper, Blocks.OAK_TRAPDOOR, Direction.NORTH));
+    }
+
+    /** A trapdoor lying shut on the floor in her way is floor to her, as to a player: she walks over it. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void sheWalksOverATrapdoorWithoutOpeningIt(GameTestHelper helper) {
+        floor(helper);
+        BlockPos trapdoor = NPC.east(2);
+        // A corridor, so her way crosses it.
+        for (int dx = 1; dx <= 3; dx++) {
+            for (int y = 0; y < 2; y++) {
+                helper.setBlock(NPC.offset(dx, y, -1), Blocks.STONE);
+                helper.setBlock(NPC.offset(dx, y, 1), Blocks.STONE);
+            }
+        }
+        helper.setBlock(trapdoor, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING, Direction.WEST));
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        entity.inventoryOpened();
+        Vec3 target = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.east(5)));
+        boolean[] opened = new boolean[1];
+        helper.onEachTick(() -> {
+            if (helper.getTick() < LANDING_TICKS) {
+                return;
+            }
+            opened[0] |= helper.getBlockState(trapdoor).getValue(TrapDoorBlock.OPEN);
+            if (entity.getNavigation().isDone()) {
+                entity.getNavigation().moveTo(target.x, target.y, target.z, 0.6);
+            }
+            if (entity.position().distanceToSqr(target) < 1.5 * 1.5) {
+                helper.assertTrue(!opened[0], "she opened the trapdoor she walked over");
+                entity.inventoryClosed();
+                helper.succeed();
+            }
+        });
+    }
+
+    /**
+     * A trapdoor lying shut at the height she walks, over a ladder, which she walks across: floor to her,
+     * not a hatch, as her way does not go down through it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void aTrapdoorOverALadderSheWalksAcrossStaysShut(GameTestHelper helper) {
+        floor(helper);
+        // A floor three up over a ladder shaft, its hole covered by the trapdoor, and a corridor across it.
+        for (int dx = -2; dx <= 5; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                helper.setBlock(NPC.offset(dx, 3, dz), Blocks.STONE);
+            }
+        }
+        for (int y = 0; y < 4; y++) {
+            helper.setBlock(NPC.offset(2, y, 0), Blocks.STONE);
+            helper.setBlock(NPC.offset(1, y, 0), ladder());
+        }
+        for (int dx = 0; dx <= 2; dx++) {
+            for (int y = 4; y < 6; y++) {
+                helper.setBlock(NPC.offset(dx, y, -1), Blocks.STONE);
+                helper.setBlock(NPC.offset(dx, y, 1), Blocks.STONE);
+            }
+        }
+        BlockPos trapdoor = NPC.offset(1, 4, 0);
+        helper.setBlock(trapdoor, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING, Direction.WEST));
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC.offset(-1, 4, 0));
+        entity.inventoryOpened();
+        Vec3 target = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.offset(4, 4, 0)));
+        boolean[] opened = new boolean[1];
+        helper.onEachTick(() -> {
+            if (helper.getTick() < LANDING_TICKS) {
+                return;
+            }
+            opened[0] |= helper.getBlockState(trapdoor).getValue(TrapDoorBlock.OPEN);
+            if (entity.getNavigation().isDone()) {
+                entity.getNavigation().moveTo(target.x, target.y, target.z, 0.6);
+            }
+            if (entity.position().distanceToSqr(target) < 1.5 * 1.5) {
+                helper.assertTrue(!opened[0], "she opened the trapdoor she walked across");
+                entity.inventoryClosed();
+                helper.succeed();
+            }
+        });
+    }
+
+    /** The ladder up the tower ending in a shut hatch, in a floor on its side level with the tower's top. */
+    private static BlockPos hatchedLadder(GameTestHelper helper, Block trapdoor, Direction facing) {
+        return hatchedLadder(helper, trapdoor, facing, Half.TOP);
+    }
+
+    /** The same, the hatch hung in the top or the bottom half of its block. */
+    private static BlockPos hatchedLadder(GameTestHelper helper, Block trapdoor, Direction facing, Half half) {
+        tower(helper, ladder(), 0);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx != 1 || dz != 0) {
+                    helper.setBlock(NPC.offset(dx, TOWER - 1, dz), Blocks.STONE);
+                }
+            }
+        }
+        BlockPos hatch = NPC.offset(1, TOWER - 1, 0);
+        helper.setBlock(hatch, trapdoor.defaultBlockState().setValue(TrapDoorBlock.FACING, facing)
+                .setValue(TrapDoorBlock.HALF, half));
+        return hatch;
+    }
+
+    /** Asks her up the ladder again and again; after six seconds she must still be below the hatch, shut. */
+    private static void stayBelow(GameTestHelper helper, BlockPos hatch) {
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        entity.inventoryOpened();
+        Vec3 target = helper.absoluteVec(Vec3.atBottomCenterOf(ON_TOP));
+        helper.onEachTick(() -> {
+            if (helper.getTick() >= LANDING_TICKS && entity.getNavigation().isDone()) {
+                entity.getNavigation().moveTo(target.x, target.y, target.z, 0.6);
+            }
+        });
+        helper.runAfterDelay(20 * 6, () -> {
+            helper.assertTrue(entity.getY() < helper.absoluteVec(Vec3.atBottomCenterOf(hatch)).y, "she got up past the hatch");
+            helper.assertTrue(!helper.getBlockState(hatch).getValue(TrapDoorBlock.OPEN), "the hatch was opened");
+            entity.inventoryClosed();
             helper.succeed();
         });
     }

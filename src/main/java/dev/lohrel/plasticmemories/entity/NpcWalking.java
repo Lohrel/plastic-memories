@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.entity;
 
 import javax.annotation.Nullable;
+import dev.lohrel.plasticmemories.server.NpcDoors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
@@ -75,7 +76,11 @@ final class NpcWalking {
             return false;
         }
         LevelReader reader = level instanceof LevelReader own ? own : body != null ? body.level() : null;
-        return reader != null ? state.isLadder(reader, pos, body) : state.is(BlockTags.CLIMBABLE);
+        if (reader == null) {
+            return state.is(BlockTags.CLIMBABLE);
+        }
+        // A shut hatch over a ladder is part of it: she opens it on her way (PlasticNpc.PassDoors).
+        return state.isLadder(reader, pos, body) || NpcDoors.hatch(reader, pos, state, body);
     }
 
     /** The game's walking pathfinder, with a player's gates, ladders and vines. */

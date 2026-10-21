@@ -6,14 +6,18 @@ import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -30,15 +34,34 @@ public final class NpcDoors {
     private NpcDoors() {
     }
 
-    /** A door or gate she could open or close by hand: wooden doors and fence gates, never iron. */
+    /** One she could open or close by hand: wooden doors, fence gates and trapdoors, never iron. */
     public static boolean byHand(BlockState state) {
         return state.getBlock() instanceof DoorBlock door ? door.type().canOpenByHand()
+                : state.getBlock() instanceof TrapDoorBlock trapdoor ? trapdoor.getType().canOpenByHand()
                 : state.getBlock() instanceof FenceGateBlock;
     }
 
     public static boolean isOpen(BlockState state) {
         return state.getBlock() instanceof DoorBlock ? state.getValue(DoorBlock.OPEN)
+                : state.getBlock() instanceof TrapDoorBlock ? state.getValue(TrapDoorBlock.OPEN)
                 : state.getBlock() instanceof FenceGateBlock && state.getValue(FenceGateBlock.OPEN);
+    }
+
+    /**
+     * In her way when on it: a door or gate she can open, and a trapdoor only as a hatch. One lying on a
+     * floor she walks over shut, as a player does.
+     */
+    public static boolean inTheWay(LevelReader level, BlockPos pos, BlockState state, @Nullable LivingEntity body) {
+        return state.getBlock() instanceof TrapDoorBlock ? hatch(level, pos, state, body) : byHand(state);
+    }
+
+    /**
+     * A hatch: a shut trapdoor she can open over a ladder, which open is part of the ladder (the game's
+     * rule: it faces the ladder's way), so she climbs through it.
+     */
+    public static boolean hatch(LevelReader level, BlockPos pos, BlockState state, @Nullable LivingEntity body) {
+        return state.getBlock() instanceof TrapDoorBlock && byHand(state) && !state.getValue(TrapDoorBlock.OPEN)
+                && state.setValue(TrapDoorBlock.OPEN, true).isLadder(level, pos, body);
     }
 
     /**
@@ -59,7 +82,10 @@ public final class NpcDoors {
             if (!level.mayInteract(hands.player(), pos)) {
                 return false;
             }
-            Direction facing = Direction.getNearest(body.getX() - middle.x, 0.0, body.getZ() - middle.z);
+            // A hatch is clicked on its underside from below and on its top from above, a door from her side.
+            Direction facing = before.getBlock() instanceof TrapDoorBlock
+                    ? body.getY() < pos.getY() ? Direction.DOWN : Direction.UP
+                    : Direction.getNearest(body.getX() - middle.x, 0.0, body.getZ() - middle.z);
             hands.player().gameMode.useItemOn(hands.player(), level, ItemStack.EMPTY, InteractionHand.MAIN_HAND,
                     new BlockHitResult(middle, facing, pos, false));
         } finally {

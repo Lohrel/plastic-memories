@@ -70,6 +70,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -1049,8 +1050,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
             for (int index = Math.max(0, path.getNextNodeIndex() - 1); index < last; index++) {
                 BlockPos at = path.getNode(index).asBlockPos();
                 BlockState state = level().getBlockState(at);
-                if (!NpcDoors.byHand(state) || NpcDoors.isOpen(state) || refused.containsKey(at)
-                        || distanceToSqr(Vec3.atBottomCenterOf(at)) > REACH_SQUARED + 1.0) {
+                if (!NpcDoors.inTheWay(level(), at, state, PlasticNpc.this) || NpcDoors.isOpen(state) || refused.containsKey(at)
+                        || distanceToSqr(Vec3.atBottomCenterOf(at)) > REACH_SQUARED + 1.0
+                        || state.getBlock() instanceof TrapDoorBlock && !upOrDownThrough(path, index)) {
                     continue;
                 }
                 if (NpcDoors.use(PlasticNpc.this, at)) {
@@ -1085,6 +1087,18 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
                 NpcDoors.use(PlasticNpc.this, at);
                 return true;
             });
+        }
+
+        /** Whether her way climbs through this step, from or to the one right above or below it: a hatch, not a floor. */
+        private boolean upOrDownThrough(Path path, int index) {
+            BlockPos at = path.getNode(index).asBlockPos();
+            for (int other = Math.max(0, index - 1); other <= Math.min(path.getNodeCount() - 1, index + 1); other++) {
+                BlockPos step = path.getNode(other).asBlockPos();
+                if (other != index && step.getX() == at.getX() && step.getZ() == at.getZ()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** Whether her way still goes through it: then it stays open for her. */
