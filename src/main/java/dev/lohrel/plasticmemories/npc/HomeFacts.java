@@ -13,10 +13,13 @@ import java.util.stream.Collectors;
  * client's own game; one it does not know is left out, never named by the server.
  */
 public final class HomeFacts {
+    // A search tells her only whether the thing asked for is there: told she looked, a model fills the chests in.
+    private static final String LOOKING = "When you look in the chests here for something, you learn only whether it"
+            + " is there: name nothing else in them.";
+
     private HomeFacts() {
     }
 
-    /** @param name the item's name in the player's language, if this game knows the item */
     /**
      * What she carries and whose home it is come first: a list too long for the prompt is cut at a
      * sentence (PromptBuilder), and what is cut is then the end of the areas, never these.
@@ -29,10 +32,10 @@ public final class HomeFacts {
         }
         String carried = "You carry " + list(contents.carried(), name).orElse("nothing") + ".";
         return switch (contents.access()) {
-            case NO_HOME -> carried + " You have no home of your own, so you know nothing of what the chests around"
-                    + " here hold until you look.";
-            case AWAY -> carried + " Your home is in another world: you cannot tell from here what it holds, and"
-                    + " you know nothing of the chests around here until you look.";
+            case NO_HOME -> carried + " You have no home of your own, so you do not know what the chests around here"
+                    + " hold. " + LOOKING;
+            case AWAY -> carried + " Your home is in another world: you cannot tell from here what it holds, nor"
+                    + " what the chests around here hold. " + LOOKING;
             case STRANGER -> carried + " The player does not live in your home: do not tell them what is in it.";
             default -> (carried + " Your home holds only what is listed below: name nothing else in it. "
                     + areas(contents, name)).strip();

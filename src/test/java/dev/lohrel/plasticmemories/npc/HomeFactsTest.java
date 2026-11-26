@@ -84,10 +84,14 @@ final class HomeFactsTest {
     void whatIsNotThereIsNotToBeInvented() {
         String homeless = HomeFacts.describe(new HomeContents(HomeContents.Access.NO_HOME, List.of(), Map.of()),
                 HomeFactsTest::name);
+        String away = HomeFacts.describe(new HomeContents(HomeContents.Access.AWAY, List.of(), Map.of()),
+                HomeFactsTest::name);
         String member = HomeFacts.describe(new HomeContents(HomeContents.Access.MEMBER, List.of(),
                 Map.of(HomeArea.KITCHEN, List.of(new HomeContents.Stack("minecraft:apple", 3)))), HomeFactsTest::name);
 
-        assertTrue(homeless.contains("until you look"), homeless);
+        // Play, 2026-11-26: told she looked in the chests near her for iron, she listed "cloth bandages, a spare haori".
+        assertTrue(homeless.contains("you learn only whether it is there: name nothing else in them"), homeless);
+        assertTrue(away.contains("you learn only whether it is there: name nothing else in them"), away);
         assertTrue(member.contains("only what is listed below"), member);
         assertTrue(member.indexOf("only what is listed") < member.indexOf("In your kitchen"), "the guard comes before the list");
     }
