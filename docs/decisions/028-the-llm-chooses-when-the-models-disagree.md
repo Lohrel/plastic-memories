@@ -71,8 +71,9 @@ line was escalated and what was chosen, so escalated lines can be reviewed as tr
 
 Option B's thresholds were picked on the play set, so its numbers are optimistic; a real threshold
 would be fitted on held-out lines. Option A amends ADR 024: the gate stops being retired in v15 and
-becomes the escalation trigger, since three of its five fixes ("let's dance", "you should eat too",
-"follow me") are lines only the gate read as requests.
+becomes the escalation trigger: of its five fixes (two SIT lines, "...follow me", "You should eat
+too", "Love you! *kiss*"), two ("follow me", "you should eat too") are lines only the gate read as
+requests, and without it one more line breaks.
 
 **Chosen by the owner: A** (2026-11-26), for v14 and v15; revisited when the v15 router is measured.
 
@@ -86,8 +87,9 @@ With option A that is 15% of real play lines and 3% of generated ones; the hard 
 
 - The commonest miss, a request read as talk, is answered by a model that reads it, on the lines
   where our models disagree.
-- A new kind of error: the LLM acting on talk ("after that you can go back to your swamp" ->
-  GO_HOME). The trigger bounds it to disagreement lines; the server's checks still apply.
+- A new kind of error: the LLM acting on talk (option A broke one of Zeh's lines, "this fish
+  sucks, I can't eat that" -> COOK). The trigger bounds it to disagreement lines; the server's
+  checks still apply.
 - Escalated lines cost a second call and a second or two.
 - Without a provider, or when it fails, she behaves as today.
 - Escalated lines and the LLM's choices are labelled candidates for the decision models' data,
