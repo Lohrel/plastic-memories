@@ -24,6 +24,15 @@ public final class NpcFishingHook extends FishingHook {
     /** Who holds the rod, by entity id: the line runs to her hand. */
     private int angler = -1;
 
+    // Where the server last said the hook is, and in how many ticks a client's copy gets there. The
+    // game's hook ignores this (a client flies its own), so without it hers hangs where it was cast.
+    private double serverX;
+    private double serverY;
+    private double serverZ;
+    private float serverYRot;
+    private float serverXRot;
+    private int stepsToServer;
+
     /** A client's copy, made from what the server sends. */
     public NpcFishingHook(EntityType<? extends NpcFishingHook> type, Level level) {
         super(type, level);
@@ -82,14 +91,45 @@ public final class NpcFishingHook extends FishingHook {
         angler = packet.getData();
     }
 
-    /**
-     * The server runs the game's hook; a client only shows it where the server says it is (its type
-     * sends that every tick), as the game's hook would drop itself there for want of a player owner.
-     */
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+        serverX = x;
+        serverY = y;
+        serverZ = z;
+        serverYRot = yRot;
+        serverXRot = xRot;
+        stepsToServer = Math.max(1, steps);
+    }
+
+    @Override
+    public double lerpTargetX() {
+        return stepsToServer > 0 ? serverX : getX();
+    }
+
+    @Override
+    public double lerpTargetY() {
+        return stepsToServer > 0 ? serverY : getY();
+    }
+
+    @Override
+    public double lerpTargetZ() {
+        return stepsToServer > 0 ? serverZ : getZ();
+    }
+
+    /** Client only (public for the game test): one step toward where the server last said the hook is. */
+    public void followServer() {
+        if (stepsToServer > 0) {
+            lerpPositionAndRotationStep(stepsToServer, serverX, serverY, serverZ, serverYRot, serverXRot);
+            stepsToServer--;
+        }
+    }
+
+    /** The server runs the game's hook; a client only follows the server, as the game's hook would drop itself there. */
     @Override
     public void tick() {
         if (level().isClientSide()) {
             baseTick();
+            followServer();
             return;
         }
         super.tick();

@@ -87,6 +87,24 @@ public final class FishGameTests {
         });
     }
 
+    /** A client's copy of her hook goes where the server says, not hang where it was cast (no client here: driven by hand). */
+    @GameTest(template = "empty")
+    public static void herHookIsShownWhereTheServerSaysItIs(GameTestHelper helper) {
+        NpcFishingHook hook = new NpcFishingHook(NpcEntities.FISHING_HOOK.get(), helper.getLevel());
+        Vec3 cast = helper.absoluteVec(Vec3.atCenterOf(NPC.above(2)));
+        Vec3 water = helper.absoluteVec(Vec3.atCenterOf(NPC.west(3)));
+        hook.moveTo(cast.x, cast.y, cast.z);
+        hook.lerpTo(water.x, water.y, water.z, 0.0f, 0.0f, 3);
+        helper.assertTrue(hook.lerpTargetX() == water.x && hook.lerpTargetY() == water.y
+                && hook.lerpTargetZ() == water.z, "the server's word on where her hook is was thrown away");
+        for (int step = 0; step < 3; step++) {
+            hook.followServer();
+        }
+        helper.assertTrue(hook.position().distanceTo(water) < 1.0e-6,
+                "her hook did not get where the server says it is: " + hook.position() + " not " + water);
+        helper.succeed();
+    }
+
     /** Asked something else mid-cast, she reels her line in: no hook is left out in the water. */
     @GameTest(template = "empty", timeoutTicks = 20 * 20)
     public static void aCastCancelledMidwayLeavesNoHook(GameTestHelper helper) {
