@@ -33,8 +33,8 @@ group (two groups when the router is below 0.6), as now. The gate, its wording a
 opinion" are retired. The router's TALKING and BEYOND options keep the wording approved for v15.
 
 > **Amended by ADR 028 (2026-11-26).** The gate stays. Where it and the router disagree, the reply
-> LLM chooses instead of the engine doing nothing; without the gate that trigger fixed two fewer
-> of the play set's misses and broke one more line. The gate's wording is trained in v15 like the others.
+> LLM chooses instead of the engine doing nothing; at the same 26 escalations the play set read
+> 173/179 with the gate and 170/179 with the best trigger two stages allow. The gate's wording is trained in v15 like the others.
 
 ### 2. The skills model also reads her reply for a gesture
 

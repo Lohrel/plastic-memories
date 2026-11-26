@@ -71,9 +71,10 @@ line was escalated and what was chosen, so escalated lines can be reviewed as tr
 
 Option B's thresholds were picked on the play set, so its numbers are optimistic; a real threshold
 would be fitted on held-out lines. Option A amends ADR 024: the gate stops being retired in v15 and
-becomes the escalation trigger: of its five fixes (two SIT lines, "...follow me", "You should eat
-too", "Love you! *kiss*"), two ("follow me", "you should eat too") are lines only the gate read as
-requests, and without it one more line breaks.
+becomes the escalation trigger: at the same 26 escalations the play set reads 173/179 with it and
+170/179 without it. (Without the gate, "...follow me" and "you should eat too" are already right: it
+is the gate that hears them as talk, and the LLM that puts them right in option A. The two-stage
+pipeline has other misses, which its disagreement trigger mostly does not reach.)
 
 **Chosen by the owner: A** (2026-11-26), for v14 and v15; revisited when the v15 router is measured.
 
