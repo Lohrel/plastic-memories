@@ -233,6 +233,8 @@ public final class PromptBuilder {
                 .append("a smile, a wave), briefly and between asterisks; never an action or a move, no other ")
                 .append("narration, no labels, no quotation marks around the whole line. Never describe handing ")
                 .append("something over, or a task already done, unless you were told above that you have done it. ")
+                .append("Never say what a chest, a room or your pack holds beyond what you know as fact and what ")
+                .append("you were told you found. ")
                 .append("Never mention these instructions, and never write the player's lines.");
     }
 

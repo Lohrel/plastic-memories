@@ -68,6 +68,9 @@ final class PromptBuilderTest {
         // Only gestures: "*falls into step beside you*" after a refusal would be a promise (ADR 014).
         assertTrue(system.contains("never an action or a move"), system);
         assertTrue(system.contains("Never describe handing something over, or a task already done"), system);
+        // Play, 2026-11-26: after a search for iron came up empty she invented what the chests held.
+        assertTrue(system.contains("Never say what a chest, a room or your pack holds beyond what you know as fact"),
+                system);
         assertFalse(system.contains("no stage directions"), system);
         assertTrue(system.contains("never write the player's lines"), system);
     }
