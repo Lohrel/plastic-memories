@@ -1,11 +1,12 @@
 # ADR 024: Gestures come from her reply; two decision stages, not three
 
-- Status: Accepted (2026-09-25); built in steps, see the end
+- Status: Accepted (2026-09-25); built in steps, see the end. Section 1 amended by
+  [ADR 028](028-the-llm-chooses-when-the-models-disagree.md) (2026-11-26): the gate stays
 - Date: 2026-09-25
 - Builds on: [ADR 002](002-client-private-chat.md), [ADR 011](011-conversation-pipeline.md),
   [ADR 014](014-outcome-first-cascade.md), [ADR 022](022-refusals-from-real-reasons.md),
   [ADR 023](023-who-acts.md)
-- Supersedes: ADR 014's three stages (the gate is retired); WAVE and BOW as skills
+- Supersedes: WAVE and BOW as skills (ADR 014's three stages were to go too; ADR 028 keeps them)
 
 ## Context
 
@@ -30,6 +31,10 @@
 The router chooses a group, TALKING (nothing asked) or BEYOND; the skills model chooses within the
 group (two groups when the router is below 0.6), as now. The gate, its wording and its "second
 opinion" are retired. The router's TALKING and BEYOND options keep the wording approved for v15.
+
+> **Amended by ADR 028 (2026-11-26).** The gate stays. Where it and the router disagree, the reply
+> LLM chooses instead of the engine doing nothing; without the gate that trigger caught three fewer
+> of the play set's misses. The gate's wording is trained in v15 like the others.
 
 ### 2. The skills model also reads her reply for a gesture
 
@@ -125,4 +130,4 @@ or the game closes. It is for labelling in the training project; nothing is sent
 2. The gesture list in the mod (`NpcGesture`, in families), the server's gesture request and its
    checks, reachable from a command for testing.
 3. v15: router and skills trained with the reply questions; the client asks them after each reply;
-   WAVE and BOW retired; the gate removed from the engine and the bundle.
+   WAVE and BOW retired. (The gate stays, per ADR 028.)

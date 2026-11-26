@@ -1,10 +1,10 @@
 # ADR 028: When the decision models disagree, the reply LLM chooses
 
-- Status: Proposed (2026-11-26)
+- Status: Accepted (2026-11-26), with option A (the gate stays, as the trigger)
 - Date: 2026-11-26
 - Builds on: [ADR 010](010-decision-engine.md), [ADR 011](011-conversation-pipeline.md),
   [ADR 014](014-outcome-first-cascade.md), [ADR 024](024-gestures-from-her-reply.md)
-- Amends, with option A below: ADR 024 section 1 and step 3 (the gate stays, as the trigger)
+- Amends: [ADR 024](024-gestures-from-her-reply.md) section 1 and step 3: the gate stays, as the trigger
 
 ## Context
 
@@ -74,7 +74,7 @@ would be fitted on held-out lines. Option A amends ADR 024: the gate stops being
 becomes the escalation trigger, since three of its five fixes ("let's dance", "you should eat too",
 "follow me") are lines only the gate read as requests.
 
-**Recommended: A** for v14 and v15, revisited when the v15 router is measured.
+**Chosen by the owner: A** (2026-11-26), for v14 and v15; revisited when the v15 router is measured.
 
 ### 6. Latency
 
