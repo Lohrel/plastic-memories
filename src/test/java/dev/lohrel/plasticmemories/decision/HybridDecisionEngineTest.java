@@ -125,6 +125,53 @@ final class HybridDecisionEngineTest {
         assertEquals(SkillId.implemented(), offered);
     }
 
+    // ADR 028: where the gate and the router disagree whether anything is asked, the reply LLM chooses.
+
+    @Test
+    void theGateHearingTalkAndTheRouterARequestIsADispute() {
+        DecisionResult decided = decided(answers(Map.of("TALKING", 0.9)), answers(Map.of("GOING", 0.9)));
+
+        assertTrue(decided.disputed());
+        assertEquals(SkillId.NONE, decided.intent().choice());
+    }
+
+    @Test
+    void theGateHearingARequestAndTheRouterTalkIsADispute() {
+        assertTrue(decided(answers(Map.of("WORK", 0.9)), answers(Map.of("TALKING", 0.7, "FOOD", 0.3))).disputed());
+        assertTrue(decided(answers(Map.of("WORK", 0.9)), answers(Map.of("BEYOND", 0.8, "FOOD", 0.2))).disputed());
+    }
+
+    /** Still read as beyond her, as before; the LLM may say otherwise. */
+    @Test
+    void theGateHearingBeyondHerAndTheRouterARequestIsADispute() {
+        DecisionResult decided = decided(answers(Map.of("BEYOND", 0.9)), answers(Map.of("FOOD", 0.9)));
+
+        assertTrue(decided.disputed());
+        assertTrue(decided.beyond());
+    }
+
+    @Test
+    void whenTheyAgreeThereIsNoDispute() {
+        assertFalse(decided(answers(Map.of("WORK", 0.9)), answers(Map.of("FOOD", 0.9))).disputed());
+        assertFalse(decided(answers(Map.of("TALKING", 0.9)), answers(Map.of("TALKING", 0.9))).disputed());
+        assertFalse(decided(answers(Map.of("TALKING", 0.9)), answers(Map.of("BEYOND", 0.9))).disputed());
+        assertFalse(decided(answers(Map.of("BEYOND", 0.9)), answers(Map.of("TALKING", 0.9))).disputed());
+    }
+
+    /** The router now reads talk too; failing there leaves talk as talk, not every skill offered. */
+    @Test
+    void aRouterFailingOnTalkLeavesItTalk() {
+        OptionScorer broken = (text, options) -> {
+            throw new IllegalStateException("model gone");
+        };
+        Skills skills = new Skills();
+        DecisionResult decided = new HybridDecisionEngine(answers(Map.of("TALKING", 0.9)), broken, skills)
+                .decide(new DecisionRequest(FRIEND, "anything", SkillId.implemented())).join();
+
+        assertEquals(List.of(), skills.offered);
+        assertFalse(decided.disputed());
+    }
+
     /** Talk ranked second does not stop the next group from being offered, as the models were measured. */
     @Test
     void widenedGroupsSkipTalkAndBeyond() {

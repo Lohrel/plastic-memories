@@ -19,6 +19,7 @@ import dev.lohrel.plasticmemories.decision.DecisionOptions;
 import dev.lohrel.plasticmemories.decision.DecisionRequest;
 import dev.lohrel.plasticmemories.decision.DecisionResult;
 import dev.lohrel.plasticmemories.decision.ServerAnswer;
+import dev.lohrel.plasticmemories.decision.SkillChoice;
 import dev.lohrel.plasticmemories.decision.OnnxDecisionEngine;
 import dev.lohrel.plasticmemories.decision.WeightedDecisionEngine;
 import dev.lohrel.plasticmemories.decision.Willingness;
@@ -115,6 +116,8 @@ public final class ConversationOrchestrator {
     private SessionRecording recording;
     /** One reaction a minute at most: the world can be exciting without emptying the player's wallet. */
     private static final long DANGER_QUIET_MILLIS = 60_000;
+    /** How long a disputed line waits for the reply LLM's choice (ADR 028); measured: 2.4 s for 9 in 10. */
+    private static final java.time.Duration CHOICE_TIMEOUT = java.time.Duration.ofSeconds(5);
     private long lastDangerReaction;
 
     public ConversationOrchestrator() {
@@ -252,11 +255,16 @@ public final class ConversationOrchestrator {
             return;
         }
         snapshot.thenCombine(profile, ProviderContext::new)
-                .thenCompose(context -> decide(context, message).thenApply(
-                        decision -> new DecidedTurn(context, decision, Optional.empty())))
+                // Where the models disagree whether anything was asked, the reply LLM chooses (ADR 028).
+                .thenCompose(context -> decide(context, message)
+                        .thenCompose(models -> SkillChoice.settle(models, provider, settings.orElseThrow(),
+                                memory.turns(), message, context.snapshot().state(), offeredSkills(), CHOICE_TIMEOUT))
+                        .thenApply(settled -> new DecidedTurn(context, settled.decision(), Optional.empty(),
+                                settled.chosen())))
                 .thenApply(turn -> {
                     if (DeveloperMode.enabled()) {
-                        tellPlayer(describeDecision(turn.decision(), turn.context().snapshot().state()));
+                        tellPlayer(describeDecision(turn.decision(), turn.context().snapshot().state())
+                                + describeDispute(turn.decision(), turn.chosen()));
                     }
                     return turn;
                 })
@@ -264,7 +272,7 @@ public final class ConversationOrchestrator {
                 // for what the server did with it, so she never says she is doing something she is
                 // not. The wait is a tick or two; she is already walking while she finds the words.
                 .thenCompose(turn -> requestSkillFor(turn, convTarget.npcId(), message)
-                        .thenApply(server -> new DecidedTurn(turn.context(), turn.decision(), server)))
+                        .thenApply(server -> new DecidedTurn(turn.context(), turn.decision(), server, turn.chosen())))
                 // Item names come from the client's game, read on its own thread (ADR 025).
                 .thenCompose(turn -> CompletableFuture.supplyAsync(
                                 () -> HomeFacts.describe(turn.context().snapshot().home(), ClientItemNames::name),
@@ -333,7 +341,8 @@ public final class ConversationOrchestrator {
                             showLocal(Component.literal("[Plastic Memories] Reply received, but private memory could not be saved."));
                         }
                     }
-                    recordExchange(convTarget.name(), message, dialogue, turn.decided().decision(), targetStillActive);
+                    recordExchange(convTarget.name(), message, dialogue, turn.decided().decision(),
+                            turn.decided().chosen(), targetStillActive);
                     if (!targetStillActive) {
                         return;
                     }
@@ -433,6 +442,15 @@ public final class ConversationOrchestrator {
         return "Read: " + read(decision.intent()) + "; " + answer + ".";
     }
 
+    /** Whether the models disagreed, and what the reply LLM made of it (ADR 028); empty when they agreed. */
+    private static String describeDispute(DecisionResult decision, Optional<SkillChoice.Chosen> chosen) {
+        if (!decision.disputed()) {
+            return "";
+        }
+        return chosen.map(choice -> " The models disagreed; the reply model chose " + choice.label() + ".")
+                .orElse(" The models disagreed; the reply model gave no usable answer, so their reading stands.");
+    }
+
     /**
      * What the engine made of a message. A reading too close to call is reported as what it nearly
      * was, because "NONE at 24%" reads like a bug rather than an NPC deciding nothing was asked.
@@ -515,9 +533,13 @@ public final class ConversationOrchestrator {
     }
 
     private CompletableFuture<DecisionResult> decide(ProviderContext context, String message) {
-        List<SkillId> options = DecisionOptions.offer(SkillId.implemented());
         return decisions().thenCompose(engine -> engine.decide(
-                new DecisionRequest(context.snapshot().state(), message, options)));
+                new DecisionRequest(context.snapshot().state(), message, offeredSkills())));
+    }
+
+    /** The skills a player's line may start: the ones the models are offered, and the LLM's choice is held to. */
+    private static List<SkillId> offeredSkills() {
+        return DecisionOptions.offer(SkillId.implemented());
     }
 
     /**
@@ -729,14 +751,15 @@ public final class ConversationOrchestrator {
         return 1;
     }
 
-    private void recordExchange(String npc, String message, String dialogue, DecisionResult decision, boolean tell) {
+    private void recordExchange(String npc, String message, String dialogue, DecisionResult decision,
+                                Optional<SkillChoice.Chosen> chosen, boolean tell) {
         if (recording == null || !recording.active()) {
             return;
         }
         SkillId skill = decision.intent().choice();
         String decided = skill != SkillId.NONE ? skill.name() : decision.beyond() ? "BEYOND" : "NONE";
         try {
-            recording.record(npc, message, dialogue, decided);
+            recording.record(npc, message, dialogue, decided, decision.disputed(), chosen.map(SkillChoice.Chosen::label));
         } catch (IOException exception) {
             if (tell) {
                 showLocal(Component.literal("[Plastic Memories] This exchange could not be recorded."));
@@ -1198,7 +1221,8 @@ public final class ConversationOrchestrator {
     }
 
     /** @param server what the server did with the skill request, when one was sent */
-    private record DecidedTurn(ProviderContext context, DecisionResult decision, Optional<ServerAnswer> server) {
+    private record DecidedTurn(ProviderContext context, DecisionResult decision, Optional<ServerAnswer> server,
+                               Optional<SkillChoice.Chosen> chosen) {
     }
 
     /** A finished turn: what was decided, and the model's reply, or null when the NPC ignored the player. */

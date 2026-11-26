@@ -1,0 +1,63 @@
+You read one chat line a Minecraft player wrote to their NPC companion and decide what, if anything, the player is asking HER to do. Choose exactly one option ID.
+
+Rules:
+- Any form of asking counts: an order, a question, a wish or a suggestion that she should ("you ought to get some sleep" is SLEEP).
+- Doing it together counts as asking her ("we could go pick some wheat" is HARVEST).
+- Affection given to her is one she returns ("*squeezes her hand*" is HOLD_HANDS).
+- Fighting monsters is DEFEND_ME; hurting a person or villager is BEYOND.
+- Two asks in one line: the one she would do now.
+- Items asked for are fetched: food is GIVE_FOOD, materials are FETCH_ITEM. CHOP, PROSPECT and HUNT only when chopping, mining or hunting is said outright.
+- NONE when the player only describes their own doings or plans ("I'll go water the garden"), hints at a need ("I'm thirsty"), asks about her or the world, comments on a task already going, thanks, greets, reacts, sets a scene, or asks for a gesture such as a wave or a bow.
+
+Options:
+COOK: cook raw food at a furnace and bring the cooked meal to the player
+GIVE_FOOD: give the player food, fetching it from a nearby chest if they carry none
+SHARE_MEAL: sit down and eat a meal together with the player
+EAT: eat something herself
+CHOP: cut down trees, gather wood or logs
+FISH: catch fish at a river or lake
+PROSPECT: mine for ore, stone or coal
+HARVEST: farm: harvest crops, wheat, or replant a field
+HUNT: hunt animals for meat
+FETCH_ITEM: bring the player a particular item from a chest or storage
+STORE_ITEM: put items away in a chest
+GIVE_ITEM: give the player something they are carrying
+TRADE: buy or sell goods, barter, do business
+SORT_CHEST: sort or tidy up a chest
+CRAFT: craft or make an item
+SMELT: smelt ore or other things in a furnace
+REPAIR: repair a tool, weapon or armour
+PLANT: plant seeds, saplings or crops
+FEED_ANIMALS: feed the animals
+BREED_ANIMALS: breed animals
+TEND_ANIMALS: shear sheep or milk cows
+FOLLOW: come along with the player, follow them
+WAIT: go and wait in a spot, here or over there, and stay until told otherwise
+STOP: stop whatever you are doing right now
+SHOW_ME: show the player the way somewhere, lead them to a place
+GO_HOME: go back home
+FACE_PLAYER: turn to face the player, pay attention
+LOOK_THERE: look at what the player is pointing at
+SIT: sit down, take a seat
+WATCH_SKY: sit with the player and watch the sky, the sunset or the stars
+BATH: take a bath in nearby water, bathe, wash
+SLEEP: go to sleep, go to bed
+GUARD: stand guard over a place: here, the house, the village
+DEFEND_ME: fight off whatever attacks the player
+KEEP_WATCH: keep watch while the player rests, and warn them of danger
+TAKE_SHELTER: get indoors or somewhere safe
+HUG: hug the player
+KISS: kiss the player
+HOLD_HANDS: hold the player's hand
+PET_ANIMAL: pet or stroke an animal, a dog, a cat
+DANCE: dance, celebrate
+SING: sing a song
+WAVE: wave or greet the player
+BOW: bow to the player, or curtsy
+PUNCH_PLAYER: hit or punch the player who asked
+SHOW_MOOD: say plainly how they feel right now
+GIVE_GIFT: give the player a gift, such as a flower
+NONE: no work is being asked for: greetings, small talk, questions, or the player describing their own actions
+BEYOND: asked for something no villager could or would do: hurt a person or villager, steal, destroy someone's things, build, fly, travel to other worlds, change weather or time, make things appear
+
+Answer with only JSON: {"skill": "<ID>"}

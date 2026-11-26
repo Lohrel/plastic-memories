@@ -16,8 +16,9 @@ import java.util.concurrent.TimeUnit;
  *
  * <ol>
  *   <li>The gate reads whether anything is asked for at all: its category, or TALKING or BEYOND.</li>
- *   <li>If something is, the router picks the group, among all twelve. If the router too thinks the
- *       line is just talk, or beyond her, nothing is done: both must agree before she acts.</li>
+ *   <li>If something is, the router picks the group, among all twelve. If the router thinks the
+ *       line is just talk, or beyond her, the models disagree: nothing is done unless the reply LLM,
+ *       asked because they disagreed (ADR 028), chooses otherwise. The router reads talk too, for this.</li>
  *   <li>The skill model picks among that group's skills (two groups' when the router is unsure),
  *       built or not; a skill not built yet is recognised and answered as not yet possible.</li>
  * </ol>
@@ -75,13 +76,21 @@ final class HybridDecisionEngine implements DecisionEngine {
                         // A stage that will not run must not cost the player their answer.
                         ? skills.decide(request)
                         : skills.decide(new DecisionRequest(request.state(), request.playerMessage(), offer.skills()))
-                                .thenApply(result -> offer.beyond() ? result.beyondHer() : result));
+                                .thenApply(result -> offer.beyond() ? result.beyondHer() : result)
+                                .thenApply(result -> offer.disputed() ? result.disputedByModels() : result));
     }
 
-    /** What the skill model is offered, and whether the line was read as a request beyond her. */
-    private record Offer(List<SkillId> skills, boolean beyond) {
-        static final Offer TALK = new Offer(List.of(), false);
-        static final Offer BEYOND = new Offer(List.of(), true);
+    /**
+     * What the skill model is offered, whether the line was read as a request beyond her, and whether
+     * the gate and the router disagreed that anything was asked (ADR 028: the reply LLM then chooses).
+     */
+    private record Offer(List<SkillId> skills, boolean beyond, boolean disputed) {
+        static final Offer TALK = new Offer(List.of(), false, false);
+        static final Offer BEYOND = new Offer(List.of(), true, false);
+
+        Offer inDispute() {
+            return new Offer(skills, beyond, true);
+        }
     }
 
     private Offer offerOrNull(DecisionRequest request) {
@@ -95,11 +104,11 @@ final class HybridDecisionEngine implements DecisionEngine {
     /** The skills to offer the skill model; none when nothing is asked for, or nothing she could do. */
     private Offer offer(DecisionRequest request) throws Exception {
         String category = best(gate.probabilities(request.playerMessage(), SkillCategory.criteria()));
-        if (category.equals(SkillCategory.TALKING.name())) {
-            return Offer.TALK;
-        }
-        if (category.equals(SkillCategory.BEYOND.name())) {
-            return Offer.BEYOND;
+        if (category.equals(SkillCategory.TALKING.name()) || category.equals(SkillCategory.BEYOND.name())) {
+            Offer answer = category.equals(SkillCategory.TALKING.name()) ? Offer.TALK : Offer.BEYOND;
+            // The router reads talk too, only to find a dispute: two of the five lines the LLM put
+            // right on the play set were ones the gate heard as talk and the router as a request.
+            return routerHearsARequest(request) ? answer.inDispute() : answer;
         }
         List<Map.Entry<String, Double>> ranked = new ArrayList<>(
                 route.probabilities(request.playerMessage(), ROUTES).entrySet());
@@ -108,7 +117,8 @@ final class HybridDecisionEngine implements DecisionEngine {
             return Offer.TALK;
         }
         if (!isGroup(ranked.get(0).getKey())) {
-            return ranked.get(0).getKey().equals(SkillCategory.BEYOND.name()) ? Offer.BEYOND : Offer.TALK;
+            // The gate heard a request, the router talk or beyond her: today's "both must agree".
+            return (ranked.get(0).getKey().equals(SkillCategory.BEYOND.name()) ? Offer.BEYOND : Offer.TALK).inDispute();
         }
         // The runner-up is the next group, whatever talk or beyond her scored in between.
         List<Map.Entry<String, Double>> groups = ranked.stream().filter(entry -> isGroup(entry.getKey())).toList();
@@ -128,7 +138,17 @@ final class HybridDecisionEngine implements DecisionEngine {
                 }
             }
         }
-        return new Offer(offered, false);
+        return new Offer(offered, false, false);
+    }
+
+    /** Whether the router's best answer is a group; a router that fails reads as agreeing, as before. */
+    private boolean routerHearsARequest(DecisionRequest request) {
+        try {
+            Map<String, Double> routes = route.probabilities(request.playerMessage(), ROUTES);
+            return !routes.isEmpty() && isGroup(best(routes));
+        } catch (Exception | LinkageError failure) {
+            return false;
+        }
     }
 
     private static boolean isGroup(String route) {

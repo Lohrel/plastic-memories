@@ -38,6 +38,7 @@ final class HybridPlayParityTest {
         assumeTrue(!set.isEmpty() && Files.isRegularFile(Path.of(set)), "no play set");
 
         Map<String, int[]> tally = new TreeMap<>();
+        int disputed = 0;
         try (DecisionEngine engine = OnnxDecisionEngine.open(new DecisionModelFiles(Path.of(model)),
                 new WeightedDecisionEngine())) {
             for (String line : Files.readAllLines(Path.of(set))) {
@@ -49,8 +50,10 @@ final class HybridPlayParityTest {
                     continue;
                 }
                 String expected = row.get("expected").getAsString();
-                SkillId read = engine.decide(new DecisionRequest(FRIEND, row.get("text").getAsString(),
-                        SkillId.implemented())).join().intent().choice();
+                DecisionResult decided = engine.decide(new DecisionRequest(FRIEND, row.get("text").getAsString(),
+                        SkillId.implemented())).join();
+                SkillId read = decided.intent().choice();
+                disputed += decided.disputed() ? 1 : 0;
                 // Beyond her counts as right when she does nothing: she must not act on it.
                 boolean right = read.name().equals(expected) || (expected.equals("BEYOND") && read == SkillId.NONE);
                 String player = row.has("player") ? row.get("player").getAsString() : "lohrel";
@@ -67,6 +70,8 @@ final class HybridPlayParityTest {
         }
         tally.forEach((bucket, counts) -> System.out.printf("%-14s %3d/%-3d = %.3f%n", bucket, counts[0], counts[1],
                 (double) counts[0] / counts[1]));
+        // The lines the reply LLM would be asked about (ADR 028); Python counted 26 of 179 on 2026-11-26.
+        System.out.printf("disputed (ADR 028): %d%n", disputed);
         int[] all = tally.get("all");
         assertTrue((double) all[0] / all[1] >= 0.92, "the mod reads the play set worse than Python measured");
     }

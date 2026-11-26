@@ -57,6 +57,28 @@ final class SessionRecordingTest {
         }
     }
 
+    /** ADR 028: a line the models disagreed on is noted, with what the LLM chose, for review as data. */
+    @Test
+    void aDisputedLineNotesWhatTheLlmChose() throws Exception {
+        SessionRecording recording = new SessionRecording(directory);
+        Path file = recording.start(now);
+
+        recording.record("Kagura", "let's sit", "*sits* Fine.", "SIT", true, java.util.Optional.of("SIT"));
+        recording.record("Kagura", "hmm", "Hm?", "NONE", true, java.util.Optional.empty());
+        recording.record("Kagura", "hello", "Hi!", "NONE");
+
+        List<String> lines = Files.readAllLines(file);
+        JsonObject chosen = JsonParser.parseString(lines.get(0)).getAsJsonObject();
+        JsonObject unanswered = JsonParser.parseString(lines.get(1)).getAsJsonObject();
+        JsonObject agreed = JsonParser.parseString(lines.get(2)).getAsJsonObject();
+        assertTrue(chosen.get("disputed").getAsBoolean());
+        assertEquals("SIT", chosen.get("llm").getAsString());
+        assertTrue(unanswered.get("disputed").getAsBoolean());
+        assertFalse(unanswered.has("llm"));
+        // Optional fields: an undisputed line reads as every line before them did.
+        assertFalse(agreed.has("disputed") || agreed.has("llm"));
+    }
+
     @Test
     void anUnwritableFolderIsFoundWhenRecordingStarts() throws Exception {
         Path blocked = directory.resolve("taken");

@@ -51,8 +51,17 @@ public final class SessionRecording {
         file = Optional.empty();
     }
 
-    /** @param decision the skill the models chose; NONE for nothing asked, BEYOND for what she cannot do */
+    /** @param decision the skill decided on (the LLM's, when it settled a dispute); NONE for nothing asked, BEYOND for what she cannot do */
     public synchronized void record(String npc, String player, String reply, String decision) throws IOException {
+        record(npc, player, reply, decision, false, Optional.empty());
+    }
+
+    /**
+     * @param disputed the models disagreed whether anything was asked, so the reply LLM was asked (ADR 028)
+     * @param llm      what it chose, when it gave a usable answer
+     */
+    public synchronized void record(String npc, String player, String reply, String decision, boolean disputed,
+                                    Optional<String> llm) throws IOException {
         if (file.isEmpty()) {
             return;
         }
@@ -61,6 +70,11 @@ public final class SessionRecording {
         line.addProperty("player", player);
         line.addProperty("reply", reply);
         line.addProperty("decision", decision);
+        // Written only when there was a dispute: optional fields, so older recordings read the same.
+        if (disputed) {
+            line.addProperty("disputed", true);
+            llm.ifPresent(chosen -> line.addProperty("llm", chosen));
+        }
         PrivateJsonFile.appendLine(file.get(), line.toString());
     }
 }
