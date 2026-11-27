@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -81,6 +82,19 @@ record ClientScene(String pointedAt, String sky) {
 
     private static String away(double distance) {
         return distance < 3 ? " right next to you" : ", about " + Math.round(distance) + " blocks away";
+    }
+
+    /** The weather where the player stands, as ADR 029's marker says it: rain falls as snow in the cold. */
+    static String weather(ClientLevel level, BlockPos at) {
+        if (!level.isRaining()) {
+            return "Clear";
+        }
+        // Where it does not rain (a desert, the Nether) a storm passes overhead; in the cold it snows.
+        return switch (level.getBiome(at).value().getPrecipitationAt(at)) {
+            case SNOW -> "Snow";
+            case RAIN -> level.isThundering() ? "Thunderstorm" : "Rain";
+            case NONE -> "Clear";
+        };
     }
 
     private static String sky(ClientLevel level) {

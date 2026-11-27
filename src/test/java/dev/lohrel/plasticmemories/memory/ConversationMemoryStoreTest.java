@@ -15,6 +15,39 @@ final class ConversationMemoryStoreTest {
     @TempDir
     Path directory;
 
+    /** ADR 029: when each turn was said, kept beside it; a turn from before has no time, and loads so. */
+    @Test
+    void whenATurnWasSaidIsKept() throws Exception {
+        ConversationMemoryStore store = new ConversationMemoryStore(directory);
+        ConversationMemoryKey key = new ConversationMemoryKey("singleplayer:test-world", UUID.randomUUID(), UUID.randomUUID());
+        ConversationMemory expected = ConversationMemory.empty()
+                .append("Hello", "Welcome back.")
+                .append("Fetch me apples", "Right away.", java.util.Optional.of(new TurnTime(290_500L, 9_000L, 1_764_200_000_000L)));
+
+        store.save(key, expected);
+        ConversationMemory loaded = store.load(key);
+
+        assertEquals(expected, loaded);
+        assertEquals(java.util.Optional.empty(), loaded.turns().get(0).time());
+        assertEquals(java.util.Optional.of(new TurnTime(290_500L, 9_000L, 1_764_200_000_000L)), loaded.turns().get(1).time());
+    }
+
+    /** A time this build cannot read (hand-edited, a future format) costs the turn its time, not the turn. */
+    @Test
+    void anUnreadableTimeLeavesTheTurnWithoutOne() throws Exception {
+        ConversationMemoryStore store = new ConversationMemoryStore(directory);
+        ConversationMemoryKey key = new ConversationMemoryKey("singleplayer:test-world", UUID.randomUUID(), UUID.randomUUID());
+        store.save(key, ConversationMemory.empty().append("Hello", "Hi."));
+        Path file = store.fileForTesting(key);
+        Files.writeString(file, Files.readString(file).replace("\"npc\":\"Hi.\"",
+                "\"npc\":\"Hi.\",\"dayTime\":\"soon\",\"ticks\":-4,\"realTime\":null"));
+
+        ConversationMemory loaded = store.load(key);
+
+        assertEquals(1, loaded.turns().size());
+        assertEquals(java.util.Optional.empty(), loaded.turns().get(0).time());
+    }
+
     @Test
     void isolatesAndRoundTripsPrivateMemoryByWorldPlayerAndNpc() throws Exception {
         ConversationMemoryStore store = new ConversationMemoryStore(directory);

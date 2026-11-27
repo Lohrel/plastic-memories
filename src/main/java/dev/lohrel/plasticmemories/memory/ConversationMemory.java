@@ -2,6 +2,7 @@ package dev.lohrel.plasticmemories.memory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** The recent turns with one NPC that get replayed into the prompt. Oldest turns drop off first. */
 public record ConversationMemory(List<ConversationTurn> turns) {
@@ -20,8 +21,12 @@ public record ConversationMemory(List<ConversationTurn> turns) {
     }
 
     public ConversationMemory append(String playerMessage, String npcReply) {
+        return append(playerMessage, npcReply, Optional.empty());
+    }
+
+    public ConversationMemory append(String playerMessage, String npcReply, Optional<TurnTime> time) {
         ArrayList<ConversationTurn> updated = new ArrayList<>(turns);
-        updated.add(new ConversationTurn(playerMessage, npcReply));
+        updated.add(new ConversationTurn(playerMessage, npcReply, time));
         while (updated.size() > MAX_TURNS || characterCount(updated) > MAX_TOTAL_CHARACTERS) {
             updated.removeFirst();
         }

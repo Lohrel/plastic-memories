@@ -8,6 +8,9 @@ import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcState;
+import dev.lohrel.plasticmemories.provider.Moment;
+import dev.lohrel.plasticmemories.server.ServerSkillTasks;
+import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -66,8 +69,12 @@ public final class PlasticNpcHandle implements NpcHandle {
     @Override
     public NpcState stateFor(ServerPlayer player) {
         boolean night = !npc.level().isDay();
-        return new NpcState("villager", npc.relationships().with(player.getUUID()), NpcMood.CONTENT,
-                ENERGY, Optional.empty(), NpcDisposition.NEUTRAL, night, npc.food().foodLevel());
+        // What she does for this player, by name; for anyone else only that she is busy (ADR 029).
+        Optional<String> activity = ServerSkillTasks.runsFor(npc.getUUID(), player.getUUID())
+                ? ServerSkillTasks.activity(npc.getUUID()).map(SkillId::name)
+                : ServerSkillTasks.activity(npc.getUUID()).map(skill -> Moment.OTHERS);
+        return new NpcState("villager", npc.relationships().with(player.getUUID()), NpcMood.CONTENT, ENERGY,
+                activity, NpcDisposition.NEUTRAL, night, npc.food().foodLevel());
     }
 
     @Override

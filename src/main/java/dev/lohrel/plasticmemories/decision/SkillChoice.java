@@ -1,8 +1,10 @@
 package dev.lohrel.plasticmemories.decision;
 
 import dev.lohrel.plasticmemories.memory.ConversationTurn;
+import dev.lohrel.plasticmemories.memory.TurnTime;
 import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.provider.AiProvider;
+import dev.lohrel.plasticmemories.provider.Moment;
 import dev.lohrel.plasticmemories.provider.OpenAiCompatibleProvider;
 import dev.lohrel.plasticmemories.provider.ProviderRequest;
 import dev.lohrel.plasticmemories.provider.ProviderSettings;
@@ -69,15 +71,16 @@ public final class SkillChoice {
      * time. Any failure, late or malformed answer leaves the models' decision: she does as before.
      */
     public static CompletableFuture<Outcome> settle(DecisionResult models, AiProvider provider, ProviderSettings settings,
-                                                    List<ConversationTurn> recent, String playerMessage, NpcState state,
-                                                    List<SkillId> available, Duration timeout) {
+                                                    List<ConversationTurn> recent, String playerMessage,
+                                                    Optional<TurnTime> said, NpcState state, List<SkillId> available,
+                                                    Duration timeout) {
         Outcome unchanged = new Outcome(models, Optional.empty());
         if (!models.disputed()) {
             return CompletableFuture.completedFuture(unchanged);
         }
         CompletableFuture<String> reply;
         try {
-            reply = provider.reply(request(settings, recent, playerMessage));
+            reply = provider.reply(request(settings, recent, playerMessage, said));
         } catch (RuntimeException failure) {
             LOGGER.debug("Plastic Memories: the skill choice failed: {}", OpenAiCompatibleProvider.describeFailure(failure));
             return CompletableFuture.completedFuture(unchanged);
@@ -107,15 +110,25 @@ public final class SkillChoice {
 
     /** The question, with her last few turns for context; sent to the provider that writes her replies. */
     public static ProviderRequest request(ProviderSettings settings, List<ConversationTurn> recent, String playerMessage) {
+        return request(settings, recent, playerMessage, Optional.empty());
+    }
+
+    /** @param said when the new line was said: stamped like the turns before it, to tell a repeat from a new ask */
+    public static ProviderRequest request(ProviderSettings settings, List<ConversationTurn> recent, String playerMessage,
+                                          Optional<TurnTime> said) {
         StringBuilder asked = new StringBuilder();
         List<ConversationTurn> last = recent.subList(Math.max(0, recent.size() - RECENT_TURNS), recent.size());
         if (!last.isEmpty()) {
             asked.append("Recent conversation, for context only:\n");
             for (ConversationTurn turn : last) {
-                asked.append("Player: ").append(cut(turn.playerMessage())).append('\n')
+                // When it was said (ADR 029): the same words a while ago are a new request, not insistence.
+                String when = turn.time().map(time -> " [" + Moment.stamp(time.dayTime()) + "]").orElse("");
+                asked.append("Player").append(when).append(": ").append(cut(turn.playerMessage())).append('\n')
                         .append("Her: ").append(cut(turn.npcReply())).append('\n');
             }
-            asked.append("\nThe player's new line, to decide on:\n");
+            asked.append("\nThe player's new line")
+                    .append(said.map(time -> " [" + Moment.stamp(time.dayTime()) + "]").orElse(""))
+                    .append(", to decide on:\n");
         }
         asked.append(playerMessage);
         return new ProviderRequest(settings.withSampling(SAMPLING), List.of(

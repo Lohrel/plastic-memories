@@ -12,6 +12,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -26,6 +27,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 @EventBusSubscriber(modid = PlasticMemories.MOD_ID)
 public final class ServerSkillTasks {
     private static final Map<UUID, NpcTask> ACTIVE_TASKS = new HashMap<>();
+    /** Which skill each running task is, for what she is doing (ADR 029); gone with the task itself. */
+    private static final Map<NpcTask, SkillId> SKILL_OF = new WeakHashMap<>();
 
     static {
         NpcActivity.answeredBy(ServerSkillTasks::isBusy);
@@ -36,6 +39,11 @@ public final class ServerSkillTasks {
 
     public static boolean isBusy(UUID npcId) {
         return ACTIVE_TASKS.containsKey(npcId);
+    }
+
+    /** The skill she is doing now, if any: her activity as the player's prompt tells it (ADR 029). */
+    public static Optional<SkillId> activity(UUID npcId) {
+        return Optional.ofNullable(ACTIVE_TASKS.get(npcId)).map(SKILL_OF::get);
     }
 
     /** What this NPC is doing now, if anything. */
@@ -127,6 +135,7 @@ public final class ServerSkillTasks {
             ACTIVE_TASKS.remove(npc.id()).abortQuietly();
         }
         ACTIVE_TASKS.put(npc.id(), start.task());
+        SKILL_OF.put(start.task(), skill);
         PacketDistributor.sendToPlayer(player,
                 new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount()));
     }

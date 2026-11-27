@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Optional;
 
 /**
  * Saves each conversation's memory as a JSON file under config/. A file that can't be read loads
@@ -38,6 +39,12 @@ public final class ConversationMemoryStore {
             JsonObject storedTurn = new JsonObject();
             storedTurn.addProperty("player", turn.playerMessage());
             storedTurn.addProperty("npc", turn.npcReply());
+            // Optional fields (ADR 029): an older build reads the turn and leaves them out.
+            turn.time().ifPresent(time -> {
+                storedTurn.addProperty("dayTime", time.dayTime());
+                storedTurn.addProperty("ticks", time.ticks());
+                storedTurn.addProperty("realTime", time.realMillis());
+            });
             turns.add(storedTurn);
         }
         json.add("turns", turns);
@@ -60,9 +67,22 @@ public final class ConversationMemoryStore {
         ConversationMemory memory = ConversationMemory.empty();
         for (var element : json.getAsJsonArray("turns")) {
             JsonObject storedTurn = element.getAsJsonObject();
-            memory = memory.append(storedTurn.get("player").getAsString(), storedTurn.get("npc").getAsString());
+            memory = memory.append(storedTurn.get("player").getAsString(), storedTurn.get("npc").getAsString(),
+                    time(storedTurn));
         }
         return memory;
+    }
+
+    /** When the turn was said, if this file kept it and it reads as a time; a turn without one is still a turn. */
+    private static Optional<TurnTime> time(JsonObject storedTurn) {
+        try {
+            return storedTurn.has("dayTime") && storedTurn.has("ticks") && storedTurn.has("realTime")
+                    ? Optional.of(new TurnTime(storedTurn.get("dayTime").getAsLong(), storedTurn.get("ticks").getAsLong(),
+                            storedTurn.get("realTime").getAsLong()))
+                    : Optional.empty();
+        } catch (RuntimeException unreadable) {
+            return Optional.empty();
+        }
     }
 
     /** Hashed so file names don't reveal server addresses or world paths. */

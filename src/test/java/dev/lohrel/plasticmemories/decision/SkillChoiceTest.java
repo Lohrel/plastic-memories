@@ -86,6 +86,20 @@ final class SkillChoiceTest {
         assertTrue(asked.contains("second line") && asked.contains("fourth reply"), asked);
     }
 
+    /** ADR 029: her recent turns carry their moments here too, so a fresh request is not taken for a repeat. */
+    @Test
+    void recentTurnsCarryTheirMoments() {
+        ConversationTurn earlier = new ConversationTurn("fetch me 3 apples", "Right away.",
+                Optional.of(new dev.lohrel.plasticmemories.memory.TurnTime(11 * 24_000L + 2_167, 100L, 1_000L)));
+        Optional<dev.lohrel.plasticmemories.memory.TurnTime> now =
+                Optional.of(new dev.lohrel.plasticmemories.memory.TurnTime(12 * 24_000L + 2_167, 24_100L, 2_000_000L));
+
+        String asked = SkillChoice.request(SETTINGS, List.of(earlier), "fetch me 3 apples", now).messages().get(1).content();
+
+        assertTrue(asked.contains("Player [Day 12, 08:10]: fetch me 3 apples"), asked);
+        assertTrue(asked.contains("The player's new line [Day 13, 08:10], to decide on:"), asked);
+    }
+
     @Test
     void aLongReplyInTheContextIsCut() {
         String rambling = "a".repeat(ConversationTurn.MAX_NPC_REPLY_LENGTH);
@@ -213,7 +227,7 @@ final class SkillChoiceTest {
     }
 
     private static SkillChoice.Outcome settle(DecisionResult models, Provider provider) {
-        return SkillChoice.settle(models, provider, SETTINGS, List.of(), "let's sit down", FRIEND,
+        return SkillChoice.settle(models, provider, SETTINGS, List.of(), "let's sit down", Optional.empty(), FRIEND,
                 SkillId.implemented(), SOON).join();
     }
 
@@ -248,7 +262,7 @@ final class SkillChoiceTest {
         DecisionResult models = modelsSaidNothing();
         SkillChoice.Outcome outcome = SkillChoice.settle(models,
                 new Provider(() -> java.util.concurrent.CompletableFuture.completedFuture("{\"skill\": \"SIT\"}")),
-                SETTINGS, List.of(), "sit", FRIEND, List.of(SkillId.FOLLOW), SOON).join();
+                SETTINGS, List.of(), "sit", Optional.empty(), FRIEND, List.of(SkillId.FOLLOW), SOON).join();
 
         assertSame(models, outcome.decision());
         assertEquals(Optional.empty(), outcome.chosen());

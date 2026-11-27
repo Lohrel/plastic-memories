@@ -10,6 +10,14 @@ import org.junit.jupiter.api.Test;
  * models add out of habit.
  */
 final class ModelReplyParserTest {
+    /** ADR 029: the notes about the moment are for her to read, not to say; copied anyway, they go. */
+    @Test
+    void notesAboutTheMomentAreNotSaid() {
+        assertEquals("*nods* Hello.", ModelReplyParser.dialogue("[Day 12, 08:15 morning · Rain] *nods* Hello."));
+        assertEquals("*nods* Hello.", ModelReplyParser.dialogue("*nods* Hello.\n[Now reply as John: one short turn]"));
+        assertEquals("[sighs] Fine.", ModelReplyParser.dialogue("[sighs] Fine."), "brackets of her own stay");
+    }
+
     @Test
     void plainDialoguePassesThrough() {
         assertEquals("I'll bring you something to eat.",

@@ -175,6 +175,30 @@ public final class ReachableTargetGameTests {
         });
     }
 
+    /** ADR 029: what she is doing reaches the player's prompt; nothing while she is idle. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void herRunningTaskIsHerActivity(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        PlasticNpcHandle handle = new PlasticNpcHandle(npc);
+        ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "activity-test"));
+        Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.south(2)));
+        player.moveTo(at.x, at.y, at.z);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            helper.assertTrue(handle.stateFor(player).currentActivity().isEmpty(), "idle, yet doing something");
+            ServerSkillTasks.start(player, handle, SkillId.FOLLOW, 1L, "");
+            helper.assertTrue(handle.stateFor(player).currentActivity().equals(java.util.Optional.of("FOLLOW")),
+                    "following, but reported " + handle.stateFor(player).currentActivity());
+            ServerPlayer other = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "someone-else"));
+            helper.assertTrue(handle.stateFor(other).currentActivity().equals(java.util.Optional.of(
+                    dev.lohrel.plasticmemories.provider.Moment.OTHERS)), "another player was told what she does: "
+                    + handle.stateFor(other).currentActivity());
+            ServerSkillTasks.start(player, handle, SkillId.STOP, 2L, "");
+            helper.assertTrue(handle.stateFor(player).currentActivity().isEmpty(), "stopped, yet still doing something");
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty")
     public static void saysSoWhenThereIsNoTree(GameTestHelper helper) {
         floor(helper);

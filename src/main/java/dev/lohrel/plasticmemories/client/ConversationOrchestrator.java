@@ -33,6 +33,7 @@ import dev.lohrel.plasticmemories.memory.ConversationMemory;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryKey;
 import dev.lohrel.plasticmemories.memory.ConversationMemoryStore;
 import dev.lohrel.plasticmemories.memory.SessionRecording;
+import dev.lohrel.plasticmemories.memory.TurnTime;
 import dev.lohrel.plasticmemories.network.DeveloperMode;
 import dev.lohrel.plasticmemories.network.DirectRequests;
 import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
@@ -62,6 +63,7 @@ import dev.lohrel.plasticmemories.npc.NpcSnapshot;
 import dev.lohrel.plasticmemories.npc.NpcState;
 import dev.lohrel.plasticmemories.persona.PersonaStore;
 import dev.lohrel.plasticmemories.provider.AiProvider;
+import dev.lohrel.plasticmemories.provider.Moment;
 import dev.lohrel.plasticmemories.provider.OpenAiCompatibleProvider;
 import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.provider.PromptPersona;
@@ -227,6 +229,12 @@ public final class ConversationOrchestrator {
         var memory = store.load(memoryKey.orElseThrow());
         // Now, while the player is still looking at whatever they are talking about.
         ClientScene scene = ClientScene.capture(Minecraft.getInstance(), convTarget.npcId());
+        // The moment it was said (ADR 029): kept with the turn, and marked on the line.
+        Minecraft game = Minecraft.getInstance();
+        boolean inWorld = game.level != null && game.player != null;
+        TurnTime said = new TurnTime(inWorld ? Math.max(0, game.level.getDayTime()) : 0,
+                inWorld ? Math.max(0, game.level.getGameTime()) : 0, System.currentTimeMillis());
+        String weather = inWorld ? ClientScene.weather(game.level, game.player.blockPosition()) : "Clear";
         requestPending = true;
         if (DeveloperMode.enabled()) {
             showLocal(Component.literal("[Plastic Memories] " + convTarget.name() + " is thinking..."));
@@ -258,7 +266,8 @@ public final class ConversationOrchestrator {
                 // Where the models disagree whether anything was asked, the reply LLM chooses (ADR 028).
                 .thenCompose(context -> decide(context, message)
                         .thenCompose(models -> SkillChoice.settle(models, provider, settings.orElseThrow(),
-                                memory.turns(), message, context.snapshot().state(), offeredSkills(), CHOICE_TIMEOUT))
+                                memory.turns(), message, Optional.of(said), context.snapshot().state(), offeredSkills(),
+                                CHOICE_TIMEOUT))
                         .thenApply(settled -> new DecidedTurn(context, settled.decision(), Optional.empty(),
                                 settled.chosen())))
                 .thenApply(turn -> {
@@ -300,7 +309,10 @@ public final class ConversationOrchestrator {
                                     importedLore,
                                     persona,
                                     true,
-                                    facts);
+                                    facts,
+                                    Optional.of(new Moment(said.dayTime(), said.ticks(), weather,
+                                            turn.context().snapshot().state().currentActivity().map(Moment::doing),
+                                            said.realMillis())));
                             return provider.reply(providerRequest).thenApply(reply -> new Turn(turn, reply));
                         }))
                 // Back to the main thread: chat, memory and packets must not be touched from the HTTP thread.
@@ -335,7 +347,7 @@ public final class ConversationOrchestrator {
                                 PacketDistributor.sendToServer(new NpcExpressionRequestPayload(convTarget.npcId(), face)));
                     }
                     try {
-                        store.save(memoryKey.orElseThrow(), memory.append(message, dialogue));
+                        store.save(memoryKey.orElseThrow(), memory.append(message, dialogue, Optional.of(said)));
                     } catch (IOException exception) {
                         if (targetStillActive) {
                             showLocal(Component.literal("[Plastic Memories] Reply received, but private memory could not be saved."));

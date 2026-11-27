@@ -101,6 +101,27 @@ final class PromptBuilderTest {
         assertFalse(system.contains("64 Stone."), "the part past the budget is cut");
     }
 
+    /** ADR 029: each line carries its moment, so a request asked again minutes later is not insistence. */
+    @Test
+    void eachLineCarriesItsMoment() {
+        long day12at0810 = 11 * 24_000L + 2_167;
+        ConversationMemory memory = ConversationMemory.empty()
+                .append("an old line", "an old reply")
+                .append("fetch me 3 apples", "Right away.",
+                        java.util.Optional.of(new dev.lohrel.plasticmemories.memory.TurnTime(day12at0810, 5_000L, 1_000_000L)));
+        Moment now = new Moment(day12at0810 + 83, 5_083L, "Rain", java.util.Optional.of("following you"), 1_120_000L);
+
+        java.util.List<ProviderRequest.Message> messages = builder.build(settings, "John", memory, "fetch me 3 apples",
+                "The player is making conversation, not asking you to do anything.", NpcProfile.empty(),
+                ImportedPromptContext.empty(), PromptPersona.DEFAULT, true, "", java.util.Optional.of(now)).messages();
+
+        assertEquals("an old line", messages.get(1).content(), "a turn from before has no time");
+        assertEquals("[Day 12, 08:10] fetch me 3 apples", messages.get(3).content());
+        assertTrue(messages.get(5).content().startsWith("[Day 12, 08:15 morning · Rain · She is: following you]\nfetch me 3 apples"),
+                messages.get(5).content());
+        assertTrue(messages.get(0).content().contains("Text in square brackets is a note to you"), messages.get(0).content());
+    }
+
     /** Play, 2026-11-26/27: rules only ahead of the remembered turns were ignored; the reminder is read last. */
     @Test
     void theReplyRulesAreRepeatedAfterTheConversation() {

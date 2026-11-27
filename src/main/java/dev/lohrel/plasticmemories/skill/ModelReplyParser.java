@@ -33,8 +33,13 @@ public final class ModelReplyParser {
         return result.length() <= MAX_DIALOGUE_LENGTH ? result : result.substring(0, MAX_DIALOGUE_LENGTH);
     }
 
+    /** The prompt's own notes (ADR 029's moment, the rules' reminder) copied back: hers to read, not to say. */
+    private static final java.util.regex.Pattern NOTE =
+            java.util.regex.Pattern.compile("^\\[(Day \\d+, \\d{2}:\\d{2}[^\\]]*|Now reply as [^\\]]*)\\]\\s*");
+
     /** Older prompts asked for "REPLY:" and "SKILL:" lines; models still produce them sometimes. */
     private static String stripLabel(String line) {
+        line = NOTE.matcher(line).replaceFirst("");
         String lower = line.toLowerCase(java.util.Locale.ROOT);
         if (lower.startsWith("skill:")) {
             return "";
