@@ -101,6 +101,25 @@ final class PromptBuilderTest {
         assertFalse(system.contains("64 Stone."), "the part past the budget is cut");
     }
 
+    /** Play, 2026-11-26/27: rules only ahead of the remembered turns were ignored; the reminder is read last. */
+    @Test
+    void theReplyRulesAreRepeatedAfterTheConversation() {
+        ConversationMemory memory = ConversationMemory.empty().append("First", "First reply");
+
+        ProviderRequest request = builder.build(settings, "John", memory, "Second",
+                "The player is making conversation, not asking you to do anything.", NpcProfile.empty(),
+                ImportedPromptContext.empty());
+        java.util.List<ProviderRequest.Message> messages = request.messages();
+        ProviderRequest.Message last = messages.get(messages.size() - 1);
+
+        // A note on the player's line, not a message of its own: some backends refuse a system message last.
+        assertEquals("user", last.role());
+        assertEquals("Second\n\n[" + PromptBuilder.reminder("John") + "]", last.content());
+        assertTrue(last.content().contains("between asterisks") && last.content().contains("Act nothing out"));
+        assertTrue(PromptBuilder.reminder("John").length() < 500, "the reminder grew");
+        assertTrue(messages.get(0).content().contains("square brackets"), "the system prompt says what the note is");
+    }
+
     @Test
     void appendsRememberedHistoryThenThePlayerMessageInOrder() {
         ConversationMemory memory = ConversationMemory.empty()
@@ -126,7 +145,7 @@ final class PromptBuilderTest {
         assertEquals("assistant", request.messages().get(4).role());
         assertEquals("Second reply", request.messages().get(4).content());
         assertEquals("user", request.messages().get(5).role());
-        assertEquals("Third", request.messages().get(5).content());
+        assertTrue(request.messages().get(5).content().startsWith("Third\n\n["));
     }
 
     @Test
@@ -142,7 +161,7 @@ final class PromptBuilderTest {
 
         ProviderRequest.Message last = request.messages().get(request.messages().size() - 1);
         assertEquals("user", last.role());
-        assertEquals("This is private", last.content());
+        assertTrue(last.content().startsWith("This is private\n\n["), last.content());
     }
 
     @Test

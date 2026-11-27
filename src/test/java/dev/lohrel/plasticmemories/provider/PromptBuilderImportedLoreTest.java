@@ -107,11 +107,12 @@ final class PromptBuilderImportedLoreTest {
                         new ImportedPromptContext.PlacedLoreEntry(depthZero, LorebookPlacement.AT_DEPTH))));
 
         List<ProviderRequest.Message> messages = request.messages();
-        // system, earlier user, earlier assistant, [depth 1], current user, [depth 0]
+        // system, earlier user, earlier assistant, [depth 1], current user, [depth 0 + the rules' reminder]
         assertEquals(6, messages.size());
         assertEquals(new ProviderRequest.Message("user", "Depth one lore."), messages.get(3));
         assertEquals(new ProviderRequest.Message("user", "Hello"), messages.get(4));
-        assertEquals(new ProviderRequest.Message("system", "Depth zero lore."), messages.get(5));
+        assertEquals(new ProviderRequest.Message("system",
+                "Depth zero lore.\n\n[" + PromptBuilder.reminder("John") + "]"), messages.get(5));
     }
 
     @Test
@@ -122,7 +123,8 @@ final class PromptBuilderImportedLoreTest {
                 new ImportedPromptContext.PlacedLoreEntry(deep, LorebookPlacement.AT_DEPTH)))).messages();
 
         assertEquals(new ProviderRequest.Message("system", "Deep lore."), messages.get(1));
-        assertEquals(new ProviderRequest.Message("user", "Hello"), messages.get(2));
+        assertEquals("user", messages.get(2).role());
+        assertTrue(messages.get(2).content().startsWith("Hello\n\n["), "the player's line, then the rules' note");
     }
 
     private static ProviderRequest build(ImportedPromptContext context) {

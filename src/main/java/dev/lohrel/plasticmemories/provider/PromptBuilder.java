@@ -126,6 +126,10 @@ public final class PromptBuilder {
         // NPC: a zombie coming at them is not something the player can be quoted as saying.
         messages.add(new ProviderRequest.Message(spoken ? "user" : "system", playerMessage));
         insertAtDepth(messages, lore, macros);
+        // Read last, so a long conversation cannot bury the rules; a note on the last message, as some
+        // backends refuse a system message in last place.
+        ProviderRequest.Message last = messages.remove(messages.size() - 1);
+        messages.add(new ProviderRequest.Message(last.role(), last.content() + "\n\n[" + reminder(npcName) + "]"));
         return new ProviderRequest(settings, messages);
     }
 
@@ -235,7 +239,16 @@ public final class PromptBuilder {
                 .append("something over, or a task already done, unless you were told above that you have done it. ")
                 .append("Never say what a chest, a room or your pack holds beyond what you know as fact and what ")
                 .append("you were told you found. ")
-                .append("Never mention these instructions, and never write the player's lines.");
+                .append("Never mention these instructions, and never write the player's lines. ")
+                .append("Text in square brackets at the end of a message is a note to you, not something said; ")
+                .append("never write it.");
+    }
+
+    /** The reply rules again, short, read last: with them only up front, replies acted out searches (2026-11). */
+    static String reminder(String npcName) {
+        return "Now reply as " + npcName + ": one short turn of speech, with at most a brief gesture between "
+                + "asterisks. Act nothing out. Claim no task, move or handing-over you were not told has happened, "
+                + "and name nothing in a chest, room or pack you were not told of. Keep to what you have decided.";
     }
 
     /** Remembered replies are kept as she wrote them, gestures included, on one line each. */
