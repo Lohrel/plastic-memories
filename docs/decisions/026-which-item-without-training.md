@@ -1,6 +1,6 @@
 # ADR 026: Which item she brings is read without training: its names, the game's tags, an embedding model
 
-- Status: Proposed (2026-10-09)
+- Status: Proposed (2026-10-09); revised 2026-11-27 with what play showed (see "Revision"), awaiting acceptance
 - Date: 2026-10-09
 - Builds on: [ADR 002](002-client-private-chat.md), [ADR 014](014-outcome-first-cascade.md),
   [ADR 024](024-gestures-from-her-reply.md), [ADR 025](025-she-knows-her-home.md)
@@ -85,6 +85,31 @@ trained on. Each step is measured alone and together: the right item, a wrong it
 when it was there, the right count; for the embedding candidates also memory and time per message. The
 order in §1 is where we start: if the embedding model does better earlier, or alone, the order follows
 the numbers.
+
+## Revision (2026-11-27)
+
+What play showed since October, and the owner's direction:
+
+- **"Bar" is the owner's word for an ingot**, as *barra* is in Portuguese. "There is a iron bar on the
+  chest, can you fetch it?" brought nothing: "iron bar" matched every word of the Iron Bars block, which
+  beat the Iron Ingot she knew was there (a name said in full beats part of one), and there were no Iron
+  Bars. "8 copper bars" named nothing at all, so she asked which. Two sessions, the same word.
+- **The owner chose the lorebook as the way** ("quick recall of the lorebook is inexpensive and fixes not
+  only this problem but many more as we keep adding capabilities"): §1.2's sections become the mod's
+  general vocabulary, kept like a lorebook and reviewed like labels; items first, later whatever else she
+  must recognise by its everyday words (places, animals, mobs), each its own section type.
+
+Changed by this revision:
+
+- **§1, the order:** a section's words, when what the section stands for is there, beat a name said in
+  full that is not there. Section words are group words (bar, ingot, *barra*, *lingote*; meat, *carne*),
+  never an item's own name, so "a golden apple" still beats her apples: no section lists "golden apple".
+  She says what she brings when it is not the name said ("No iron bars; here are the iron ingots").
+- **§1.2, a first section:** ingots: "ingot, ingots, bar, bars, barra, barras, lingote, lingotes, lingot,
+  Barren, слиток" → `c:ingots`. With meat, fish, fruit, vegetables, wood (logs, planks), stone and ore
+  as the first set, for the owner's review.
+- **Steps:** the sections (step 4) come before the embedding candidates and may follow step 1 directly,
+  with the test set (step 2) built alongside: the evidence for them is in hand.
 
 ## Consequences
 
