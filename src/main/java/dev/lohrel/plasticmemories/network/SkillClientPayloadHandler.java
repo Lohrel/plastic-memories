@@ -1,10 +1,15 @@
 package dev.lohrel.plasticmemories.network;
 
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public final class SkillClientPayloadHandler {
+    /** Something in the world to fix, which only the player can: told to everyone, with how to fix it. */
+    private static final Set<SkillResultCode> SETUP = Set.of(SkillResultCode.NO_CONTAINER, SkillResultCode.NO_FURNACE,
+            SkillResultCode.KITCHEN_NOT_MARKED, SkillResultCode.STORAGE_NOT_MARKED, SkillResultCode.BEDROOM_NOT_MARKED);
+
     private SkillClientPayloadHandler() {
     }
 
@@ -33,7 +38,7 @@ public final class SkillClientPayloadHandler {
      */
     static Optional<String> messageFor(SkillResultPayload payload) {
         boolean command = DirectRequests.answers(payload.requestId(), payload.result());
-        return command || DeveloperMode.enabled()
+        return command || DeveloperMode.enabled() || SETUP.contains(payload.result())
                 ? Optional.of(SkillResultMessages.message(payload.skill(), payload.result()))
                 : Optional.empty();
     }

@@ -114,6 +114,42 @@ public final class FetchGameTests {
         });
     }
 
+    /** Play, 2026-11-27: a home with no kitchen marked; she says that, not that there is no chest. */
+    @GameTest(template = "empty")
+    public static void aKitchenNotMarkedIsSaid(GameTestHelper helper) {
+        floor(helper);
+        BlockPos storage = chest(helper, NPC.west(3), new ItemStack(Items.APPLE, 10));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer owner = player(helper, "fetch-test");
+        GameTestWorld.home(helper, npc, owner, HomeArea.STORAGE, storage.west(), storage.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(owner, new PlasticNpcHandle(npc), 1L, SkillId.GIVE_FOOD,
+                    "minecraft:apple 3");
+            helper.assertTrue(start.failure() == SkillResultCode.KITCHEN_NOT_MARKED,
+                    "expected KITCHEN_NOT_MARKED, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** A kitchen marked where no chest stands is still "no chest": the area exists, it is empty. */
+    @GameTest(template = "empty")
+    public static void aMarkedKitchenWithNoChestIsNoChest(GameTestHelper helper) {
+        floor(helper);
+        BlockPos storage = chest(helper, NPC.west(3), new ItemStack(Items.APPLE, 10));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer owner = player(helper, "fetch-test");
+        Home home = GameTestWorld.home(helper, npc, owner, HomeArea.STORAGE, storage.west(), storage.east());
+        HomesSavedData.get(helper.getLevel()).put(home.withArea(HomeArea.KITCHEN,
+                HomeBox.of(helper.absolutePos(NPC.east(4)), helper.absolutePos(NPC.east(6).above(2)))));
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(owner, new PlasticNpcHandle(npc), 1L, SkillId.GIVE_FOOD,
+                    "minecraft:apple 3");
+            helper.assertTrue(start.failure() == SkillResultCode.NO_CONTAINER,
+                    "expected NO_CONTAINER, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
     /** Nothing asked for is there (the client found none): the server says why, as for any fetch. */
     @GameTest(template = "empty")
     public static void nothingNamedIsNothingThere(GameTestHelper helper) {

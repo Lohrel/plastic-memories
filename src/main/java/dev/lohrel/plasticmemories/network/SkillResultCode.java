@@ -35,5 +35,11 @@ public enum SkillResultCode {
     /** They may be opened, but something is in the way: a cat or a block on the lid, the far half unloaded. */
     CONTAINERS_BLOCKED,
     /** She has none of the tool it takes, an axe to chop, a rod to fish: nothing is conjured (ADR 027 §1). */
-    NO_TOOL
+    NO_TOOL,
+    /** She has a home, but its kitchen is not marked, so she knows of no food, chest or furnace there. */
+    KITCHEN_NOT_MARKED,
+    /** She has a home, but its storage is not marked: where everything but food and clothes is kept. */
+    STORAGE_NOT_MARKED,
+    /** She has a home, but its bedroom is not marked: where armour and clothes are kept. */
+    BEDROOM_NOT_MARKED
 }

@@ -272,6 +272,26 @@ public final class EatGameTests {
         });
     }
 
+    /** A home with no kitchen marked: she says so, not that there is no furnace (one stands beside her). */
+    @GameTest(template = "empty")
+    public static void aKitchenNotMarkedIsSaidWhenCooking(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(NPC.east(3), Blocks.FURNACE);
+        BlockPos chest = NPC.west(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        npc.inventory().setItem(0, new ItemStack(Items.BEEF, 2));
+        npc.inventory().setItem(1, new ItemStack(Items.COAL, 2));
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.STORAGE, chest.west(), chest.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = CookTask.start(player, new PlasticNpcHandle(npc), 1L);
+            helper.assertTrue(start.failure() == SkillResultCode.KITCHEN_NOT_MARKED,
+                    "expected KITCHEN_NOT_MARKED, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
     /** With no home she cooks at a furnace near her, if the asker could use it. */
     @GameTest(template = "empty")
     public static void withNoHomeSheCooksAtAFurnaceNearHer(GameTestHelper helper) {

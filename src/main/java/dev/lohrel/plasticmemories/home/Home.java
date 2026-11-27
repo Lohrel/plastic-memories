@@ -46,7 +46,12 @@ public record Home(UUID id, UUID owner, Set<UUID> members, String dimension, Hom
         for (int i = 0; i < all.size(); i++) {
             HomeBox box = all.get(i);
             if (!bounds.contains(box)) {
-                throw new IllegalArgumentException("An area lies inside its home.");
+                // A flat home (two floor clicks, play 2026-11-27) refuses every room marked floor to ceiling.
+                throw new IllegalArgumentException(bounds.min().getY() == bounds.max().getY()
+                        ? "The home is only one block tall, so no area fits inside it. Mark the home again first: "
+                                + "sneak and right-click the air until it says \"Marking the home\", then click a floor "
+                                + "corner and the opposite ceiling corner."
+                        : "An area lies inside its home: this one reaches outside it.");
             }
             for (int j = i + 1; j < all.size(); j++) {
                 if (box.overlaps(all.get(j))) {

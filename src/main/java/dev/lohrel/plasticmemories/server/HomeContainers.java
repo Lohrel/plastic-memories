@@ -1,10 +1,12 @@
 package dev.lohrel.plasticmemories.server;
 
+
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.home.Home;
 import dev.lohrel.plasticmemories.home.HomeArea;
 import dev.lohrel.plasticmemories.home.HomeBox;
 import dev.lohrel.plasticmemories.home.HomesSavedData;
+import dev.lohrel.plasticmemories.network.SkillResultCode;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -28,6 +30,19 @@ final class HomeContainers {
     static final int AROUND_VERTICAL = 8;
 
     private HomeContainers() {
+    }
+
+    /** Why there is nowhere to look when she has a home here but has not been shown that area of it. */
+    static Optional<SkillResultCode> unmarked(ServerLevel level, Mob npc, HomeArea area) {
+        return homeOf(level, npc)
+                .filter(home -> home.dimension().equals(dimension(level)) && home.boxes(area).isEmpty())
+                .map(home -> switch (area) {
+                    case KITCHEN -> SkillResultCode.KITCHEN_NOT_MARKED;
+                    case STORAGE -> SkillResultCode.STORAGE_NOT_MARKED;
+                    case BEDROOM -> SkillResultCode.BEDROOM_NOT_MARKED;
+                    // Nothing is kept in a bathroom: no chest is ever looked for there.
+                    case BATHROOM -> SkillResultCode.NO_CONTAINER;
+                });
     }
 
     static Optional<Home> homeOf(ServerLevel level, Mob npc) {

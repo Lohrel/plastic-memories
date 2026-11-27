@@ -134,6 +134,14 @@ public final class HomeDeedItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         HomeMarking.State state = read(stack);
         lines.add(Component.literal(state.homeId().isPresent() ? "Marks " + state.target().label() : "Marks a new home"));
+        // The boxes drawn while it is held (HomeOutlineRenderer), and what each colour is.
+        lines.add(Component.literal("Blue: the home (white while a new one is marked). Orange: kitchen. Yellow: "
+                + "storage. Purple: bedroom. Cyan: bathroom."));
+    }
+
+    /** What the deed marks and its first corner, read once a frame by the client for its preview box. */
+    public static HomeMarking.State state(ItemStack stack) {
+        return read(stack);
     }
 
     /** The deed keeps its new state only when the home it describes was saved. */
@@ -168,7 +176,7 @@ public final class HomeDeedItem extends Item {
         player.displayClientMessage(Component.literal(message), true);
     }
 
-    private static boolean operator(ServerPlayer player) {
+    static boolean operator(ServerPlayer player) {
         return player.getServer().getPlayerList().isOp(player.getGameProfile());
     }
 

@@ -118,7 +118,7 @@ public final class HomeMarking {
         HomeBox box = HomeBox.of(state.corner().get(), pos);
         try {
             if (state.target() == Target.HOME) {
-                return markHome(next, box, dimension, player, operator, bound, homes, newId);
+                return warnedIfFlat(markHome(next, box, dimension, player, operator, bound, homes, newId), box);
             }
             if (bound.isEmpty()) {
                 return new Result(next, Optional.empty(), "Mark the home first: its areas go inside it.");
@@ -132,11 +132,23 @@ public final class HomeMarking {
             }
             HomeArea area = state.target().area().orElseThrow();
             Home changed = home.withArea(area, box);
-            return new Result(next, Optional.of(changed), capitalized(state.target().label()) + " marked ("
-                    + changed.boxes(area).size() + " of " + Home.MAX_BOXES_PER_AREA + " parts).");
+            return warnedIfFlat(new Result(next, Optional.of(changed), capitalized(state.target().label()) + " marked ("
+                    + changed.boxes(area).size() + " of " + Home.MAX_BOXES_PER_AREA + " parts)."), box);
         } catch (IllegalArgumentException refused) {
             return new Result(next, Optional.empty(), refused.getMessage());
         }
+    }
+
+    /**
+     * Kept, as it may be meant, but said: two floor clicks make a box a block tall, and a chest standing on
+     * that floor is above it (play, 2026-11-27).
+     */
+    private static Result warnedIfFlat(Result marked, HomeBox box) {
+        if (marked.changed().isEmpty() || box.max().getY() > box.min().getY()) {
+            return marked;
+        }
+        return new Result(marked.state(), marked.changed(), marked.deleted(), marked.message()
+                + " It is only one block tall: click a floor corner and the opposite ceiling corner.");
     }
 
     private static Result markHome(State next, HomeBox box, String dimension, UUID player, boolean operator,

@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.home;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -28,6 +29,37 @@ final class HomeMarkingTest {
         assertEquals(HomeBox.of(new BlockPos(0, 60, 0), new BlockPos(12, 70, 12)), home.bounds());
         assertEquals(Optional.of(newId), result.state().homeId());
         assertEquals(Optional.empty(), result.state().corner());
+    }
+
+    /** Play, 2026-11-27: two floor clicks made a home one block tall; the chests on the floor were above it. */
+    @Test
+    void aBoxOneBlockTallIsMarkedWithAWarning() {
+        HomeMarking.Result first = HomeMarking.click(HomeMarking.State.EMPTY, new BlockPos(0, 60, 0), OVERWORLD, owner,
+                false, Optional.empty(), List.of(), newId);
+        HomeMarking.Result flat = HomeMarking.click(first.state(), new BlockPos(12, 60, 12), OVERWORLD, owner, false,
+                Optional.empty(), List.of(), newId);
+
+        assertTrue(flat.changed().isPresent());
+        assertTrue(flat.message().contains("one block tall") && flat.message().contains("ceiling"), flat.message());
+        assertFalse(markHome(HomeMarking.State.EMPTY).message().contains("one block tall"));
+    }
+
+    /** The home from play was flat: a kitchen marked floor to ceiling cannot fit, and the refusal says why. */
+    @Test
+    void anAreaRefusedByAFlatHomeSaysToMarkTheHomeAgain() {
+        HomeMarking.Result first = HomeMarking.click(HomeMarking.State.EMPTY, new BlockPos(0, 60, 0), OVERWORLD, owner,
+                false, Optional.empty(), List.of(), newId);
+        Home flat = HomeMarking.click(first.state(), new BlockPos(12, 60, 12), OVERWORLD, owner, false,
+                Optional.empty(), List.of(), newId).changed().orElseThrow();
+        HomeMarking.State kitchen = new HomeMarking.State(Optional.of(flat.id()), HomeMarking.Target.KITCHEN,
+                Optional.of(new BlockPos(1, 60, 1)), Optional.of(OVERWORLD));
+
+        HomeMarking.Result refused = HomeMarking.click(kitchen, new BlockPos(4, 63, 4), OVERWORLD, owner, false,
+                Optional.of(flat), List.of(), newId);
+
+        assertTrue(refused.changed().isEmpty());
+        assertTrue(refused.message().contains("one block tall") && refused.message().contains("Marking the home"),
+                refused.message());
     }
 
     @Test

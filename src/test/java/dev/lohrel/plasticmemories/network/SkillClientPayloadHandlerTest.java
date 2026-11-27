@@ -3,6 +3,7 @@ package dev.lohrel.plasticmemories.network;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,19 @@ final class SkillClientPayloadHandlerTest {
 
         assertTrue(SkillClientPayloadHandler.messageFor(
                 new SkillResultPayload(UUID.randomUUID(), 8L, SkillId.HUG, SkillResultCode.SUCCESS)).isEmpty());
+    }
+
+    /** What to fix in the world is the player's to know: shown to everyone, not only developers. */
+    @Test
+    void setupProblemsAreShownToEveryPlayer() {
+        DeveloperMode.set(false);
+        for (SkillResultCode setup : List.of(SkillResultCode.KITCHEN_NOT_MARKED, SkillResultCode.STORAGE_NOT_MARKED,
+                SkillResultCode.BEDROOM_NOT_MARKED, SkillResultCode.NO_CONTAINER, SkillResultCode.NO_FURNACE)) {
+            assertTrue(SkillClientPayloadHandler.messageFor(new SkillResultPayload(UUID.randomUUID(), 99L,
+                    SkillId.GIVE_FOOD, setup)).orElseThrow().contains("Home Deed"), setup.name());
+        }
+        assertTrue(SkillClientPayloadHandler.messageFor(new SkillResultPayload(UUID.randomUUID(), 99L, SkillId.FOLLOW,
+                SkillResultCode.NO_PATH)).isEmpty());
     }
 
     @Test

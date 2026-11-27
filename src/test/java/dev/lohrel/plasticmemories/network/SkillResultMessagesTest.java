@@ -10,12 +10,21 @@ import org.junit.jupiter.api.Test;
 final class SkillResultMessagesTest {
     @Test
     void explainsFailuresInPlainWords() {
-        assertEquals("[Plastic Memories] No chest where the NPC looked: her home's area, or near her without a home.",
-                SkillResultMessages.message(SkillId.COOK, SkillResultCode.NO_CONTAINER));
+        assertTrue(SkillResultMessages.message(SkillId.COOK, SkillResultCode.NO_CONTAINER)
+                .contains("floor to ceiling"));
         assertEquals("[Plastic Memories] The NPC has no home. Mark one with a Home Deed.",
                 SkillResultMessages.message(SkillId.GIVE_FOOD, SkillResultCode.NO_HOME));
         assertEquals("[Plastic Memories] The NPC has no room to carry anything.",
                 SkillResultMessages.message(SkillId.COOK, SkillResultCode.NPC_INVENTORY_FULL));
+    }
+
+    /** Each unmarked area is named, with how to mark it. */
+    @Test
+    void anUnmarkedAreaIsNamedWithHowToMarkIt() {
+        String kitchen = SkillResultMessages.message(SkillId.GIVE_FOOD, SkillResultCode.KITCHEN_NOT_MARKED);
+        assertTrue(kitchen.contains("kitchen") && kitchen.contains("Home Deed") && kitchen.contains("floor"), kitchen);
+        assertTrue(SkillResultMessages.message(SkillId.FETCH_ITEM, SkillResultCode.STORAGE_NOT_MARKED).contains("storage"));
+        assertTrue(SkillResultMessages.message(SkillId.FETCH_ITEM, SkillResultCode.BEDROOM_NOT_MARKED).contains("bedroom"));
     }
 
     @Test

@@ -58,6 +58,15 @@ final class SkillOutcomesTest {
                 .contains("near you"));
     }
 
+    /** An unmarked area, in her words: there is no such room in her home yet, not that it was empty. */
+    @Test
+    void anUnmarkedAreaIsARoomHerHomeDoesNotHaveYet() {
+        assertTrue(SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.KITCHEN_NOT_MARKED).reason()
+                .contains("no kitchen"));
+        assertTrue(SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STORAGE_NOT_MARKED, 0, ingots(4)).reason()
+                .contains("no storage"));
+    }
+
     /** A chest the player may not open is the server's protection: she says so, not that it was empty. */
     @Test
     void protectedChestsAreSaidToBe() {

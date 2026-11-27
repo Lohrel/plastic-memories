@@ -1,5 +1,7 @@
 package dev.lohrel.plasticmemories;
 
+import dev.lohrel.plasticmemories.network.HomeOutlinesClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.HomeOutlinesPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceSnapshotPayload;
@@ -45,7 +47,9 @@ public final class PlasticMemoriesNetwork {
     //     AWAY in another world; NOT_A_MEMBER no longer sent.
     // 19: NO_TOOL (ADR 027 §1): she chops and fishes only with her own axe and rod.
     // 20: her food bar in the NPC state (ADR 027 §1): hungry, she says so and leaves hard work.
-    private static final String PROTOCOL_VERSION = "20";
+    // 21: KITCHEN_, STORAGE_ and BEDROOM_NOT_MARKED: her home lacks the area where a thing is kept.
+    // 22: home outlines for a player holding the Home Deed, drawn by the client.
+    private static final String PROTOCOL_VERSION = "22";
 
     private PlasticMemoriesNetwork() {
     }
@@ -60,6 +64,10 @@ public final class PlasticMemoriesNetwork {
                 SkillResultPayload.TYPE,
                 SkillResultPayload.STREAM_CODEC,
                 SkillClientPayloadHandler::handle);
+        registrar.playToClient(
+                HomeOutlinesPayload.TYPE,
+                HomeOutlinesPayload.STREAM_CODEC,
+                HomeOutlinesClientPayloadHandler::handle);
         registrar.playToClient(
                 NpcDangerPayload.TYPE,
                 NpcDangerPayload.STREAM_CODEC,
