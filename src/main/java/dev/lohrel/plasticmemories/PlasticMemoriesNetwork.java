@@ -45,7 +45,8 @@ public final class PlasticMemoriesNetwork {
     //     AWAY in another world; NOT_A_MEMBER no longer sent.
     // 19: NO_TOOL (ADR 027 §1): she chops and fishes only with her own axe and rod.
     // 20: her food bar in the NPC state (ADR 027 §1): hungry, she says so and leaves hard work.
-    private static final String PROTOCOL_VERSION = "20";
+    // 21: KITCHEN_, STORAGE_ and BEDROOM_NOT_MARKED: her home lacks the area where a thing is kept.
+    private static final String PROTOCOL_VERSION = "21";
 
     private PlasticMemoriesNetwork() {
     }

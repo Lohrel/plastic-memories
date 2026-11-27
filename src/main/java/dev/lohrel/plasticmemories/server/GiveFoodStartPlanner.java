@@ -19,13 +19,14 @@ final class GiveFoodStartPlanner {
      * @param there      how many of the things those hold
      * @param room       how many more of them she can carry
      * @param noneThere  the failure when there are none anywhere
+     * @param noPlace    the failure when there is no container where she looks: none, or the area unmarked
      */
     static Plan resolve(int asked, int carried, int containers, int permitted, int usable, int there, int room,
-                        SkillResultCode noneThere) {
+                        SkillResultCode noneThere, SkillResultCode noPlace) {
         if (carried >= asked) {
             return Plan.deliver(asked);
         }
-        SkillResultCode missing = containers == 0 ? SkillResultCode.NO_CONTAINER
+        SkillResultCode missing = containers == 0 ? noPlace
                 : permitted == 0 ? SkillResultCode.CONTAINERS_PROTECTED
                 : usable == 0 ? SkillResultCode.CONTAINERS_BLOCKED
                 : there == 0 ? noneThere

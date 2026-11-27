@@ -10,7 +10,15 @@ import org.junit.jupiter.api.Test;
 final class GiveFoodStartPlannerTest {
     /** Every container there is usable: the asker may open it and nothing is in the way. */
     private static Plan plan(int asked, int carried, int containers, int usable, int there, int room) {
-        return GiveFoodStartPlanner.resolve(asked, carried, containers, usable, usable, there, room, SkillResultCode.NO_ITEM);
+        return GiveFoodStartPlanner.resolve(asked, carried, containers, usable, usable, there, room, SkillResultCode.NO_ITEM,
+                SkillResultCode.NO_CONTAINER);
+    }
+
+    /** Play, 2026-11-27: her home had no kitchen marked; "no chest" hid what to fix. */
+    @Test
+    void anUnmarkedAreaIsTheReasonThereIsNoChest() {
+        assertEquals(Plan.failed(SkillResultCode.KITCHEN_NOT_MARKED), GiveFoodStartPlanner.resolve(3, 0, 0, 0, 0, 0, 0,
+                SkillResultCode.NO_ITEM, SkillResultCode.KITCHEN_NOT_MARKED));
     }
 
     @Test
@@ -41,9 +49,9 @@ final class GiveFoodStartPlannerTest {
     void whatSheHasOrWhyNot() {
         assertEquals(Plan.failed(SkillResultCode.NO_CONTAINER), plan(4, 0, 0, 0, 0, 500));
         assertEquals(Plan.failed(SkillResultCode.CONTAINERS_PROTECTED),
-                GiveFoodStartPlanner.resolve(4, 0, 2, 0, 0, 0, 500, SkillResultCode.NO_ITEM));
+                GiveFoodStartPlanner.resolve(4, 0, 2, 0, 0, 0, 500, SkillResultCode.NO_ITEM, SkillResultCode.NO_CONTAINER));
         assertEquals(Plan.failed(SkillResultCode.CONTAINERS_BLOCKED),
-                GiveFoodStartPlanner.resolve(4, 0, 2, 2, 0, 0, 500, SkillResultCode.NO_ITEM),
+                GiveFoodStartPlanner.resolve(4, 0, 2, 2, 0, 0, 500, SkillResultCode.NO_ITEM, SkillResultCode.NO_CONTAINER),
                 "allowed, but a cat or a block sits on them: in the way, not protected");
         assertEquals(Plan.failed(SkillResultCode.NO_ITEM), plan(4, 0, 2, 2, 0, 500));
         assertEquals(Plan.deliver(1), plan(4, 1, 0, 0, 0, 500));

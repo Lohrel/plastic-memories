@@ -135,6 +135,9 @@ public final class SkillOutcomes {
                     + "so you may not either";
             case CONTAINERS_BLOCKED -> "something is in the way of the chests or furnaces where it is kept: a block or "
                     + "an animal on the lid";
+            case KITCHEN_NOT_MARKED -> "there is no kitchen in your home yet, so you know of no place where food is kept";
+            case STORAGE_NOT_MARKED -> "there is no storage in your home yet, so you know of no place where things are kept";
+            case BEDROOM_NOT_MARKED -> "there is no bedroom in your home yet, so you know of no place where clothes are kept";
             case NO_TOOL -> switch (skill) {
                 case CHOP -> "you have no axe of your own to chop with";
                 case FISH -> "you have no fishing rod of your own";

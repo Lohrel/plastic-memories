@@ -110,7 +110,8 @@ final class CookTask implements NpcTask {
             }
         }
         if (furnaces.isEmpty()) {
-            return TaskStartResult.failed(failure(reached, SkillResultCode.NO_FURNACE));
+            return TaskStartResult.failed(failure(reached, HomeContainers.unmarked(level, npc.entity(), HomeArea.KITCHEN)
+                    .orElse(SkillResultCode.NO_FURNACE)));
         }
         Predicate<ItemStack> raw = stack -> CookingRecipes.isRawFood(level, stack);
         Predicate<ItemStack> fuel = stack -> CookingRecipes.isSensibleFuel(level, stack);

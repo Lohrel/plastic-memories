@@ -165,7 +165,8 @@ final class GiveFoodTask implements NpcTask {
         }
         int room = sample.isEmpty() ? 0 : FoodTransfer.room(npc.inventory(), sample);
         GiveFoodStartPlanner.Plan plan = GiveFoodStartPlanner.resolve(
-                order.count(), carried, containers, permitted, targets.size(), there, room, order.noneThere());
+                order.count(), carried, containers, permitted, targets.size(), there, room, order.noneThere(),
+                HomeContainers.unmarked(originLevel, npc.entity(), order.area()).orElse(SkillResultCode.NO_CONTAINER));
         if (plan.result() == GiveFoodStartPlanner.Result.FAILED) {
             return TaskStartResult.failed(plan.failure());
         }

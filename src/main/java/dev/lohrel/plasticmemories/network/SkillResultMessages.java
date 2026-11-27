@@ -26,8 +26,14 @@ final class SkillResultMessages {
             case INVENTORY_FULL -> "Your inventory is full.";
             case PERMISSION_DENIED -> "Permission denied.";
             case INTERRUPTED -> interrupted(skill);
-            case NO_CONTAINER -> "No chest where the NPC looked: her home's area, or near her without a home.";
-            case NO_FURNACE -> "No furnace where the NPC looked: her kitchen, or near her without a home.";
+            case NO_CONTAINER -> "No chest where the NPC looked. In her home it must stand inside the area for that "
+                    + "kind of thing (food: kitchen, armour: bedroom, the rest: storage), marked with the Home Deed "
+                    + "from floor to ceiling. Without a home: near her.";
+            case NO_FURNACE -> "No furnace where the NPC looked. In her home it must stand inside her kitchen, marked "
+                    + "with the Home Deed from floor to ceiling. Without a home: near her.";
+            case KITCHEN_NOT_MARKED -> notMarked("kitchen", "food is");
+            case STORAGE_NOT_MARKED -> notMarked("storage", "everything but food and clothes is");
+            case BEDROOM_NOT_MARKED -> notMarked("bedroom", "armour and clothes are");
             case NO_FUEL -> "Nothing to burn: the furnace needs fuel.";
             case NOTHING_TO_COOK -> "Nothing raw to cook, on the NPC or in her kitchen.";
             case RELATIONSHIP_TOO_LOW -> "The NPC does not know you well enough for that.";
@@ -49,6 +55,13 @@ final class SkillResultMessages {
                 default -> "The NPC does not have the tool for that.";
             };
         };
+    }
+
+    /** Only the home's owner can mark it; the home itself must reach from floor to ceiling for a room to fit. */
+    private static String notMarked(String area, String kept) {
+        return "Her home has no " + area + " marked, where " + kept + " kept. Its owner can mark it with the Home "
+                + "Deed: sneak and right-click the air until it says \"Marking the " + area + "\", then click a floor "
+                + "corner and the opposite ceiling corner around the chests.";
     }
 
     private static String started(SkillId skill) {
