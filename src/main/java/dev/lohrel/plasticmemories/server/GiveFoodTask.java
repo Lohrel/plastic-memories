@@ -185,7 +185,7 @@ final class GiveFoodTask implements NpcTask {
                 skill,
                 order,
                 plan.amount(),
-                ownToo), plan.amount());
+                ownToo), plan.amount(), plan.shortfall());
     }
 
     private static ItemStack first(Container container, Predicate<ItemStack> wanted) {

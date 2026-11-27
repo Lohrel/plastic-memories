@@ -53,18 +53,33 @@ public final class SkillOutcomes {
      */
     public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching,
                                       Where where) {
+        return answer(skill, result, amount, fetching, where, Shortfall.NONE);
+    }
+
+    /** @param shortfall why she brings fewer than asked, when the server said: she says it, not seem to hold back */
+    public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching,
+                                      Where where, Shortfall shortfall) {
         if (fetching.isPresent()) {
             Fetching fetch = fetching.get();
             String things = fetch.itemName().isEmpty() ? "things to eat" : fetch.itemName();
             switch (result) {
                 case STARTED -> {
-                    // Fewer may be all there is or all she can carry: she says what she brings, not
-                    // why, and quotes the player's number only if they said one.
+                    // Fewer: why, when the server knows it (all there is, all she can carry), else only what
+                    // she brings; the player's number only if they said one.
                     if (amount <= 0 || amount >= fetch.asked()) {
                         return ServerAnswer.started();
                     }
-                    return ServerAnswer.started("you can bring only " + amount + " " + things
-                            + (fetch.countSaid() ? ", not the " + fetch.asked() + " the player asked for" : ""));
+                    String notAsked = fetch.countSaid() ? ", not the " + fetch.asked() + " the player asked for" : "";
+                    return ServerAnswer.started(switch (shortfall) {
+                        case ONLY_THERE -> (amount == 1 ? "there is only 1 " : "there are only " + amount + " ") + things
+                                + fetch.area().map(area -> " " + looked(where, area)).orElse("") + notAsked
+                                + ", and you bring " + (amount == 1 ? "it" : "them all");
+                        case ALL_THERE_IS -> amount + " " + things + " is all there is, counting what you carry"
+                                + notAsked + ", and you bring " + (amount == 1 ? "it" : "them all");
+                        case CAN_CARRY -> "you can carry only " + amount + " " + things + notAsked
+                                + "; there are more";
+                        case NONE -> "you can bring only " + amount + " " + things + notAsked;
+                    });
                 }
                 case SUCCESS -> {
                     return ServerAnswer.done(amount > 0 ? "you brought the player " + amount + " " + things : "");

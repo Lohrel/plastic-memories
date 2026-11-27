@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.network.Shortfall;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 
 /**
@@ -33,23 +34,52 @@ final class GiveFoodStartPlanner {
                 : room <= 0 ? SkillResultCode.NPC_INVENTORY_FULL
                 : null;
         if (missing != null) {
-            // What she has is brought; with nothing, the reason she has none.
-            return carried > 0 ? Plan.deliver(carried) : Plan.failed(missing);
+            // What she has is brought; with nothing, the reason she has none. Only a full pack says why she
+            // brings what she carries: the rest are reasons there is none to add, not counts of what is there.
+            Shortfall why = missing == SkillResultCode.NPC_INVENTORY_FULL ? Shortfall.CAN_CARRY : Shortfall.NONE;
+            return carried > 0 ? Plan.deliver(carried, why) : Plan.failed(missing);
         }
-        return Plan.search(Math.min(asked, carried + Math.min(there, room)));
+        int bringing = Math.min(asked, carried + Math.min(there, room));
+        return Plan.search(bringing, shortfall(asked, bringing, carried, containers, permitted, usable, there, room));
     }
 
-    record Plan(Result result, int amount, SkillResultCode failure) {
+    /**
+     * Why fewer than asked (play, 2026-11-27: told only "you can bring only 3", she sounded stingy). All
+     * there is only when every chest was open to her: a protected or blocked one may hold more.
+     */
+    private static Shortfall shortfall(int asked, int bringing, int carried, int containers, int permitted, int usable,
+                                       int there, int room) {
+        if (bringing >= asked) {
+            return Shortfall.NONE;
+        }
+        if (there > room) {
+            return Shortfall.CAN_CARRY;
+        }
+        if (permitted < containers || usable < permitted) {
+            return Shortfall.NONE;
+        }
+        return carried > 0 ? Shortfall.ALL_THERE_IS : Shortfall.ONLY_THERE;
+    }
+
+    record Plan(Result result, int amount, SkillResultCode failure, Shortfall shortfall) {
         static Plan deliver(int amount) {
-            return new Plan(Result.DELIVER_NPC_FOOD, amount, null);
+            return deliver(amount, Shortfall.NONE);
+        }
+
+        static Plan deliver(int amount, Shortfall shortfall) {
+            return new Plan(Result.DELIVER_NPC_FOOD, amount, null, shortfall);
         }
 
         static Plan search(int amount) {
-            return new Plan(Result.SEARCH_CONTAINERS, amount, null);
+            return search(amount, Shortfall.NONE);
+        }
+
+        static Plan search(int amount, Shortfall shortfall) {
+            return new Plan(Result.SEARCH_CONTAINERS, amount, null, shortfall);
         }
 
         static Plan failed(SkillResultCode failure) {
-            return new Plan(Result.FAILED, 0, failure);
+            return new Plan(Result.FAILED, 0, failure, Shortfall.NONE);
         }
     }
 

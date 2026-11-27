@@ -3,6 +3,7 @@ package dev.lohrel.plasticmemories.network;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.skill.ItemOrder;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -12,10 +13,11 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * Server -> client: how a skill request turned out. The skill is named so the message can be.
  *
- * @param amount for a fetch (ADR 025), how many she is bringing (STARTED) or brought (SUCCESS); else 0
+ * @param amount    for a fetch (ADR 025), how many she is bringing (STARTED) or brought (SUCCESS); else 0
+ * @param shortfall for a fetch that brings fewer than asked, why
  */
-public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result, int amount)
-        implements CustomPacketPayload {
+public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result, int amount,
+                                 Shortfall shortfall) implements CustomPacketPayload {
     public static final Type<SkillResultPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(PlasticMemories.MOD_ID, "skill_result"));
     public static final StreamCodec<RegistryFriendlyByteBuf, SkillResultPayload> STREAM_CODEC = StreamCodec.of(
@@ -25,14 +27,20 @@ public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, Skil
                 buffer.writeEnum(payload.skill());
                 buffer.writeEnum(payload.result());
                 buffer.writeVarInt(payload.amount());
+                buffer.writeEnum(payload.shortfall());
             },
             buffer -> new SkillResultPayload(buffer.readUUID(), buffer.readLong(),
                     read(buffer.readVarInt(), SkillId.values(), SkillId.NONE),
                     read(buffer.readVarInt(), SkillResultCode.values(), SkillResultCode.INVALID_REQUEST),
-                    amount(buffer.readVarInt())));
+                    amount(buffer.readVarInt()), read(buffer.readVarInt(), Shortfall.values(), Shortfall.NONE)));
 
     public SkillResultPayload {
         amount = amount(amount);
+        Objects.requireNonNull(shortfall, "shortfall");
+    }
+
+    public SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result, int amount) {
+        this(npcId, requestId, skill, result, amount, Shortfall.NONE);
     }
 
     public SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result) {

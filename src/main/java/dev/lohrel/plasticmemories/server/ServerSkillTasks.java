@@ -137,7 +137,7 @@ public final class ServerSkillTasks {
         ACTIVE_TASKS.put(npc.id(), start.task());
         SKILL_OF.put(start.task(), skill);
         PacketDistributor.sendToPlayer(player,
-                new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount()));
+                new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount(), start.shortfall()));
     }
 
     private static TaskStartResult create(

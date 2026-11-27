@@ -525,7 +525,8 @@ public final class ConversationOrchestrator {
                             .handle((result, error) -> Optional.of(error != null
                                     ? ServerAnswer.noAnswer()
                                     : SkillOutcomes.answer(skill, result.result(), result.amount(), fetching,
-                                            SkillOutcomes.Where.of(turn.context().snapshot().home().access()))));
+                                            SkillOutcomes.Where.of(turn.context().snapshot().home().access()),
+                                            result.shortfall())));
                     Minecraft.getInstance().execute(() -> PacketDistributor.sendToServer(
                             new SkillRequestPayload(npcId, requestId, skill.name(), detail)));
                     return answer;

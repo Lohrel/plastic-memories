@@ -147,6 +147,30 @@ final class SkillOutcomesTest {
                 .contains("storage"));
     }
 
+    /**
+     * Play, 2026-11-27: told only "you can bring only 3", she said "I can spare three": stingy, when only
+     * three were there. When the server says why there are fewer, she is told why.
+     */
+    @Test
+    void whyThereAreFewerIsSaidWhenKnown() {
+        String onlyThere = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 7, ingots(8),
+                SkillOutcomes.Where.HOME, Shortfall.ONLY_THERE).reason();
+        String canCarry = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 130, ingots(576),
+                SkillOutcomes.Where.HOME, Shortfall.CAN_CARRY).reason();
+        String around = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 7, ingots(8),
+                SkillOutcomes.Where.AROUND_HER, Shortfall.ONLY_THERE).reason();
+
+        assertTrue(onlyThere.contains("there are only 7 Iron Ingot in the storage") && onlyThere.contains("8"), onlyThere);
+        assertTrue(canCarry.contains("you can carry only 130 Iron Ingot"), canCarry);
+        assertTrue(around.contains("in the chests near you"), around);
+        String carried = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 8, ingots(12),
+                SkillOutcomes.Where.HOME, Shortfall.ALL_THERE_IS).reason();
+        assertTrue(carried.contains("8 Iron Ingot is all there is, counting what you carry"), carried);
+        String one = SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 1, ingots(3),
+                SkillOutcomes.Where.HOME, Shortfall.ONLY_THERE).reason();
+        assertTrue(one.contains("there is only 1 Iron Ingot"), one);
+    }
+
     /** "There were only 8": fewer than asked is said when she sets off, and how many when she is done. */
     @Test
     void fewerThanAskedIsSaid() {

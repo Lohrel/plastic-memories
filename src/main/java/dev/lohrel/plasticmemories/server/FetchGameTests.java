@@ -295,6 +295,23 @@ public final class FetchGameTests {
                 SkillResultCode.CONTAINERS_BLOCKED);
     }
 
+    /** Play, 2026-11-27: 8 asked, 7 there; she says there are only 7, not that she will spare 7. */
+    @GameTest(template = "empty")
+    public static void fewerThereThanAskedIsSaidAsAllThereIs(GameTestHelper helper) {
+        floor(helper);
+        chest(helper, NPC.west(3), new ItemStack(Items.COPPER_INGOT, 7));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = player(helper, "fetch-test");
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 1L, SkillId.FETCH_ITEM,
+                    "minecraft:copper_ingot 8");
+            helper.assertTrue(start.started() && start.amount() == 7, "promised " + start.amount());
+            helper.assertTrue(start.shortfall() == dev.lohrel.plasticmemories.network.Shortfall.ONLY_THERE,
+                    "why fewer: " + start.shortfall());
+            helper.succeed();
+        });
+    }
+
     /** With no home she looks in the chests around her; nothing named is nothing to bring. */
     @GameTest(template = "empty")
     public static void withNoHomeSheLooksAroundHer(GameTestHelper helper) {
