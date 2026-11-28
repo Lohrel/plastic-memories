@@ -11,3 +11,5 @@ plugins {
 rootProject.name = 'plastic-memories'
 
 include 'decision-runtime'
+
+include 'voice-helper'

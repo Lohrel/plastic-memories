@@ -252,6 +252,16 @@ tasks.named('test', Test).configure {
     useJUnitPlatform()
 }
 
+// The speech-to-text program (ADR 030) travels inside the mod as a resource and is unpacked into
+// config/plastic_memories/voice/ when the player turns speech to text on. It is never on the mod's
+// classpath: it runs in its own process.
+tasks.named('processResources', ProcessResources) {
+    from(project(':voice-helper').tasks.named('jar')) {
+        into 'voice'
+        rename { 'voice-helper.jar' }
+    }
+}
+
 // This block of code expands all declared replace properties in the specified resource targets.
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

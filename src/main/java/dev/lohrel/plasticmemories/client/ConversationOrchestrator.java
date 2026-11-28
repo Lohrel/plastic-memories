@@ -685,6 +685,7 @@ public final class ConversationOrchestrator {
                         + "words name the place for show_me"));
         showLocal(Component.literal("/plasticmemories character - view or edit the selected NPC's shared profile"));
         showLocal(Component.literal("/plasticmemories provider - configure the AI provider"));
+        showLocal(Component.literal("/plasticmemories voice - speak to her: push to talk or voice detection"));
         showLocal(Component.literal("/plasticmemories status - show private conversation status"));
         showLocal(Component.literal("/plasticmemories memory status|clear - manage private memory"));
         showLocal(Component.literal("/plasticmemories lorebook - open the client-only lorebook library and inbox."));
@@ -994,8 +995,13 @@ public final class ConversationOrchestrator {
 
     public int openProviderSettings() {
         Minecraft minecraft = Minecraft.getInstance();
-        minecraft.setScreen(new ProviderSettingsScreen(null, providerSettingsStore(), providerSettingsStore().load()));
+        minecraft.setScreen(providerSettingsScreen(null));
         return 1;
+    }
+
+    /** The provider form, returning to {@code parent} when closed (the settings hub opens it too). */
+    public net.minecraft.client.gui.screens.Screen providerSettingsScreen(net.minecraft.client.gui.screens.Screen parent) {
+        return new ProviderSettingsScreen(parent, providerSettingsStore(), providerSettingsStore().load());
     }
 
     public int showMemoryStatus() {

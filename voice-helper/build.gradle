@@ -1,0 +1,94 @@
+// The speech-to-text program (ADR 030). It runs in its own process, started by the mod with the game's
+// own Java, so sherpa-onnx's ONNX Runtime never shares a process with the decision model's. The mod
+// carries this jar as a resource and unpacks it on first use.
+plugins {
+    id 'java'
+}
+
+group = "${mod_group_id}.voicehelper"
+version = sherpa_onnx_version
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    mavenCentral()
+    // sherpa-onnx's Java classes are published only as GitHub release files, not on Maven Central;
+    // exclusive, so no other repository is ever asked for them.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/'
+                patternLayout {
+                    artifact 'v[revision]/[module]-[revision].[ext]'
+                }
+                metadataSources {
+                    artifact()
+                }
+            }
+        }
+        filter {
+            includeGroup 'com.k2fsa.sherpa.onnx'
+        }
+    }
+}
+
+configurations {
+    embedded
+    implementation.extendsFrom embedded
+}
+
+dependencies {
+    embedded "com.k2fsa.sherpa.onnx:sherpa-onnx-jvm:${sherpa_onnx_version}@jar"
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// A download from a release page rather than a signed repository, so the exact file is pinned.
+def checkSherpaJar = tasks.register('checkSherpaJar') {
+    def expected = sherpa_onnx_jvm_sha256
+    def jars = configurations.embedded
+    def receipt = layout.buildDirectory.file('sherpa-jar-checked.txt')
+    inputs.files(jars)
+    inputs.property('expected', expected)
+    outputs.file(receipt)
+    doLast {
+        jars.files.each { file ->
+            def actual = java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+            if (actual != expected) {
+                throw new GradleException("${file.name}: SHA-256 ${actual}, expected ${expected}")
+            }
+        }
+        receipt.get().asFile.text = expected
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn checkSherpaJar
+}
+
+tasks.named('jar', Jar) {
+    // The same jar for the same sources, so a rebuild doesn't make every player unpack it again.
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest {
+        attributes 'Main-Class': 'dev.lohrel.plasticmemories.voicehelper.VoiceHelper'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(configurations.embedded.collect { zipTree(it) }) {
+        exclude 'META-INF/maven/**'
+    }
+    // sherpa-onnx is Apache-2.0, which asks for its notice and a copy of the licence to travel with it.
+    from(files('NOTICE.txt', 'LICENSE-2.0.txt')) {
+        into 'META-INF'
+    }
+}

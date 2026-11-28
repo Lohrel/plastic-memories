@@ -131,6 +131,7 @@ their own provider.
 | `/plasticmemories "Name"` | start a private conversation with a nearby NPC |
 | `/plasticmemories leave` | go back to normal chat |
 | `/plasticmemories provider` | set up your AI provider |
+| `/plasticmemories voice` | speak to her: push to talk or voice detection |
 | `/plasticmemories character` | the NPC's shared profile, and your own private card for them |
 | `/plasticmemories persona` | who you are to the NPCs |
 | `/plasticmemories lorebook` | your lorebooks and cards |
@@ -181,6 +182,29 @@ bundled yet; there the rules engine answers.
 
 The models are trained in a separate project, against real lines from play: see
 [docs/SKILLS.md](docs/SKILLS.md) for every skill and the words the model reads for it.
+
+## Speaking to her
+
+Speech to text is off until you turn it on: **Mods > Plastic Memories > Config > Voice...**, or
+`/plasticmemories voice`. English only.
+
+- **Push to talk:** hold **B** (rebind it under Controls > Plastic Memories) while you talk, up to 30 s.
+- **Voice detection:** while a private conversation is open, each phrase you say is sent when you pause.
+
+What she hears is sent to her exactly as if you had typed it, and only during a private conversation.
+It runs on your computer: a small program the mod starts with the game's Java (Moonshine tiny with
+Silero voice detection, through sherpa-onnx), which loads only while speech to text is on, opens the
+microphone only while listening, and uses about 150 MB. Its files go in:
+
+```
+voice/
+├── native/             sherpa-onnx's library and its ONNX Runtime for your platform
+├── speech-to-text/     encoder_model.ort, decoder_model_merged.ort, tokens.txt
+└── silero_vad.onnx
+```
+
+under `config/plastic_memories/`. They are not bundled yet; the voice screen names anything missing.
+See [ADR 030](docs/decisions/030-speaking-to-her.md).
 
 ## Lorebook imports
 

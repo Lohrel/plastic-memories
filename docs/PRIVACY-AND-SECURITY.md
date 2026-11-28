@@ -77,6 +77,19 @@ Publishing is explicit and server-validated. Published data is treated as public
 - Redact authorization headers and provider bodies from logs and exceptions.
 - Never include real credentials in tests.
 
+## Microphone and speech to text
+
+Speech to text (ADR 030) is off by default and runs entirely on the player's computer, in a separate
+program the client starts with the game's own Java.
+
+- The microphone is open only while push to talk is held or voice detection is listening, and voice
+  detection listens only while a private conversation is open.
+- Sound stays in that program's memory: it is never written to disk, logged, or sent anywhere.
+- The text it hears goes only into the open private conversation, through the same path as typed
+  private chat. With no conversation open it is dropped.
+- The program's log (`config/plastic_memories/voice/helper.log`) holds only its own errors, never sound
+  or text.
+
 ## Logging
 
 Production logs may contain skill IDs, stable error codes, durations, and task state transitions. They must not contain private text, prompts, responses, credentials, authorization headers, or private memories.

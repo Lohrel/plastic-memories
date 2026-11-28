@@ -1,5 +1,7 @@
 {
   "entity.plastic_memories.npc": "Resident",
   "item.plastic_memories.npc_spawn_egg": "Resident Spawn Egg",
-  "item.plastic_memories.home_deed": "Home Deed"
+  "item.plastic_memories.home_deed": "Home Deed",
+  "key.categories.plastic_memories": "Plastic Memories",
+  "key.plastic_memories.push_to_talk": "Push to talk"
 }
