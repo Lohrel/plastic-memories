@@ -115,8 +115,9 @@ matching, and machine translation of every seed into the eight supported languag
 ## Install
 
 1. Minecraft 1.21.1, NeoForge 21.1, and MCA Reborn 7.7.36.
-2. `plastic_memories-<version>-bundled.jar` in `mods/`. It carries the decision model for Windows
-   and Linux and unpacks it on first use. (The small jar without `-bundled` works too, with a
+2. `plastic_memories-b<N>.jar` in `mods/`, **and remove any older `plastic_memories-*.jar` first**: each
+   build has its own file name, and two copies of the mod will not load. It carries the decision model
+   for Windows and Linux and unpacks it on first use. (The small jar without the model works too, with a
    rules engine that understands a short list of English phrases.)
 3. In game, `/plasticmemories provider` and an API key for any OpenAI-compatible service.
 4. Stand near a villager and `/plasticmemories "Their Name"`.
@@ -236,8 +237,14 @@ checks its SHA-256.
 ```bash
 ./gradlew test
 ./gradlew build                                        # build/libs/plastic_memories-<version>.jar
-./gradlew bundledJar -PdecisionModelBundle=<folder>    # the all-in-one jar, from pack_model.sh's bundle
+./gradlew bundledJar -PdecisionModelBundle=<folder>    # build/libs/plastic_memories-b<N>.jar, the play jar
+tools/install-test.sh "what it brings"                 # into the Prism test instance, with a backup and a log line
 ```
+
+Builds are named `b<N>`, N being the number of commits that lead to them, so a later build has a bigger
+number; `-dev` means uncommitted changes were built in. The name is in the jar's file name, the Mods
+list's version, `/plasticmemories status` and the game log. `tools/install-test.sh` backs up the jar it
+replaces as `~/pm-backups/<build>.jar` and adds a line to `~/pm-backups/INSTALLED.md`.
 
 Game-facing changes are checked by hand in a disposable Prism Launcher instance, following
 [the manual test](docs/ALPHA-4-MANUAL-TEST.md). Every player in a multiplayer game must run the

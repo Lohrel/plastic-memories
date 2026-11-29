@@ -712,6 +712,7 @@ public final class ConversationOrchestrator {
         int rememberedTurns = currentMemoryKey()
                 .map(key -> memoryStore().load(key).turns().size())
                 .orElse(0);
+        showLocal(Component.literal("[Plastic Memories] " + dev.lohrel.plasticmemories.BuildInfo.current().describe()));
         showLocal(Component.literal("[Plastic Memories] NPC: " + targetName
                 + " | persona: " + currentPersona().name()
                 + " | provider: " + (providerConfigured ? "configured" : "not configured")

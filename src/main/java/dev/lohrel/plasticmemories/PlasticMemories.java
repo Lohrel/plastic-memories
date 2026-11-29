@@ -10,6 +10,8 @@ public final class PlasticMemories {
     public static final String MOD_ID = "plastic_memories";
 
     public PlasticMemories(IEventBus modBus) {
+        // Once per launch, so a game log says which build it came from.
+        com.mojang.logging.LogUtils.getLogger().info("Plastic Memories {}", BuildInfo.current().describe());
         modBus.addListener(PlasticMemoriesNetwork::registerPayloads);
         NpcEntities.register(modBus);
     }

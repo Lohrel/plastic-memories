@@ -7,7 +7,8 @@ provider receives to write the replies. The host's world only ever sees which sk
 ## Every player
 
 1. **Minecraft 1.21.1 with NeoForge 21.1**, and these mods, identical versions for everyone:
-   - `plastic_memories-0.1.0-alpha.4-bundled.jar` (protocol 9: an older copy cannot join)
+   - `plastic_memories-b<N>.jar`, the same build for everyone (protocol 24: an older copy cannot join);
+     remove any older `plastic_memories-*.jar` first, since two copies of the mod will not load
    - `mca-neoforge-7.7.36-beta.3+1.21.1.jar`
    - Essential, if that is how the world is shared
 2. **Nothing else to install for the decision model**: the bundled jar carries it, for Windows and
