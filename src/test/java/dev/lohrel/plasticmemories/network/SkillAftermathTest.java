@@ -26,6 +26,23 @@ final class SkillAftermathTest {
         assertTrue(SkillAftermath.take(npc).isEmpty(), "told once");
     }
 
+    /**
+     * ADR 031: a hug her own reply started is told next turn when it fails, though a hug asked for is not
+     * tracked: her line already said she would, and she must not believe she did.
+     */
+    @Test
+    void anActionSheStartedHerselfIsToldWhenItFails() {
+        UUID npc = UUID.randomUUID();
+        SkillAftermath.trackOwn(npc, 7101L, SkillId.HUG);
+
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7101L, SkillId.HUG, SkillResultCode.OUT_OF_RANGE));
+
+        assertEquals(SkillResultCode.OUT_OF_RANGE, SkillAftermath.take(npc).orElseThrow().result());
+        SkillAftermath.track(npc, 7102L, SkillId.HUG);
+        SkillClientPayloadHandler.settle(new SkillResultPayload(npc, 7102L, SkillId.HUG, SkillResultCode.OUT_OF_RANGE));
+        assertTrue(SkillAftermath.take(npc).isEmpty(), "a hug asked for is still not tracked");
+    }
+
     /** The first answer goes to the reply waiting for it, not to the next turn. */
     @Test
     void theFirstAnswerIsNotKeptForLater() {

@@ -39,8 +39,9 @@ opinion" are retired. The router's TALKING and BEYOND options keep the wording a
 
 ### 2. The skills model also reads her reply for a gesture
 
-> **Amended by ADR 031 (2026-11-29).** Her reply is only her spoken words, and she ends it with one gesture
-> tag from the moment families (`{nod}`), which the client takes out. No model reads her reply back.
+> **Amended by ADR 031 (2026-11-29).** Her reply is only her spoken words, and she ends it with one tag from
+> all thirty-three gestures (`{nod}`, `{hug}`), which the client takes out. No model reads her reply back.
+> A tag that is a built skill starts it when she is free and willing (§4's checks still apply on the server).
 
 ```
 player line -> router -> skills model -> server starts the skill -> reply written -> skills model -> gesture

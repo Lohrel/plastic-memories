@@ -1,6 +1,6 @@
 package dev.lohrel.plasticmemories.skill;
 
-import dev.lohrel.plasticmemories.npc.MomentGesture;
+import dev.lohrel.plasticmemories.npc.ReplyGesture;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -25,9 +25,9 @@ public final class ModelReplyParser {
 
     /**
      * Her words; the tags she wrote, as written, kept for the recording (ADR 031); and the gesture she
-     * makes, the first of them on the list.
+     * makes: the first action on the list, else the first gesture.
      */
-    public record Reply(String dialogue, List<String> tags, Optional<MomentGesture> gesture) {
+    public record Reply(String dialogue, List<String> tags, Optional<ReplyGesture> gesture) {
     }
 
     private ModelReplyParser() {
@@ -53,7 +53,10 @@ public final class ModelReplyParser {
         }
         List<String> tags = new ArrayList<>(leading);
         tags.addAll(trailing);
-        Optional<MomentGesture> gesture = tags.stream().map(MomentGesture::fromTag).flatMap(Optional::stream).findFirst();
+        // An action she names is meant (a hug), so it wins over a plain gesture written beside it (a nod).
+        List<ReplyGesture> named = tags.stream().map(ReplyGesture::fromTag).flatMap(Optional::stream).toList();
+        Optional<ReplyGesture> gesture = named.stream().filter(tag -> tag.action().isPresent()).findFirst()
+                .or(() -> named.stream().findFirst());
         // "Fine." {nod}: the quotes were around the words, which the tag hid from the line check.
         cleaned = tags.isEmpty() ? cleaned : unquote(cleaned.strip());
         if (cleaned.isBlank()) {

@@ -19,6 +19,7 @@ import dev.lohrel.plasticmemories.decision.DecisionModelFiles;
 import dev.lohrel.plasticmemories.decision.DecisionOptions;
 import dev.lohrel.plasticmemories.decision.DecisionRequest;
 import dev.lohrel.plasticmemories.decision.DecisionResult;
+import dev.lohrel.plasticmemories.decision.ReplyAction;
 import dev.lohrel.plasticmemories.decision.ServerAnswer;
 import dev.lohrel.plasticmemories.decision.SkillChoice;
 import dev.lohrel.plasticmemories.decision.OnnxDecisionEngine;
@@ -55,7 +56,7 @@ import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
-import dev.lohrel.plasticmemories.npc.MomentGesture;
+import dev.lohrel.plasticmemories.npc.ReplyGesture;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import dev.lohrel.plasticmemories.npc.NpcNames;
@@ -320,7 +321,8 @@ public final class ConversationOrchestrator {
                                     facts,
                                     Optional.of(new Moment(said.dayTime(), said.ticks(), weather,
                                             turn.context().snapshot().state().currentActivity().map(Moment::doing),
-                                            said.realMillis())));
+                                            said.realMillis())),
+                                    ReplyAction.offered(turn.context().snapshot().state(), turn.server()));
                             return provider.reply(providerRequest).thenApply(reply -> new Turn(turn, reply));
                         }))
                 // Back to the main thread: chat, memory and packets must not be touched from the HTTP thread.
@@ -362,16 +364,25 @@ public final class ConversationOrchestrator {
                             showLocal(Component.literal("[Plastic Memories] Reply received, but private memory could not be saved."));
                         }
                     }
+                    // ADR 031: a tag that is a skill she starts herself, when she is free and willing, and only
+                    // while the player is still with her; the server checks it as any request, and refuses it
+                    // if she is busy. Other gestures have no animation yet: they are only named.
+                    Optional<SkillId> ownAction = !targetStillActive ? Optional.empty()
+                            : parsed.gesture().flatMap(gesture -> ReplyAction.toStart(
+                                    gesture, turn.decided().context().snapshot().state(), turn.decided().server()));
                     recordExchange(convTarget.name(), message, dialogue, turn.decided().decision(),
-                            turn.decided().chosen(), parsed, targetStillActive);
+                            turn.decided().chosen(), parsed, ownAction, targetStillActive);
                     if (!targetStillActive) {
                         return;
                     }
                     showLocal(Component.literal("[" + convTarget.name() + " -> You] ").append(dialogue));
-                    // ADR 031: her gesture is read from her tag; most have no animation yet, so it is only named.
+                    ownAction.ifPresent(skill -> startOnHerOwn(convTarget.npcId(), skill));
                     if (DeveloperMode.enabled()) {
-                        parsed.gesture().ifPresent(gesture -> tellPlayer("Gesture: " + gesture.tag()
-                                + " (not animated yet)."));
+                        parsed.gesture().ifPresent(gesture -> tellPlayer("Gesture: " + gesture.tag() + (
+                                ownAction.isPresent() ? ", which she starts herself."
+                                : gesture.action().isPresent() ? " (not started: she is busy, was just asked "
+                                        + "something, is unwilling, or it is not built)."
+                                : " (not animated yet).")));
                     }
                 }));
     }
@@ -541,10 +552,25 @@ public final class ConversationOrchestrator {
                                     : SkillOutcomes.answer(skill, result.result(), result.amount(), fetching,
                                             SkillOutcomes.Where.of(turn.context().snapshot().home().access()),
                                             result.shortfall())));
-                    Minecraft.getInstance().execute(() -> PacketDistributor.sendToServer(
-                            new SkillRequestPayload(npcId, requestId, skill.name(), detail)));
+                    Minecraft.getInstance().execute(() -> send(npcId, requestId, skill, detail, false));
                     return answer;
                 });
+    }
+
+    /**
+     * Asks the server for a skill her own reply started (ADR 031), as a request the player made would be;
+     * nobody waits for the answer, and how it ends is told to her next turn (SkillAftermath).
+     */
+    private void startOnHerOwn(UUID npcId, SkillId skill) {
+        long requestId = nextRequestId.getAndIncrement();
+        // Tracked even when it is quick: her line said she would, so a failure is news (SkillAftermath.trackOwn).
+        SkillAftermath.trackOwn(npcId, requestId, skill);
+        send(npcId, requestId, skill, "", true);
+    }
+
+    /** Every skill request goes out here: the player's words, a typed command, or her own reply (herOwn). */
+    private static void send(UUID npcId, long requestId, SkillId skill, String detail, boolean herOwn) {
+        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name(), detail, herOwn));
     }
 
     private static boolean unknown(HomeContents home) {
@@ -782,7 +808,8 @@ public final class ConversationOrchestrator {
     }
 
     private void recordExchange(String npc, String message, String dialogue, DecisionResult decision,
-                                Optional<SkillChoice.Chosen> chosen, ModelReplyParser.Reply reply, boolean tell) {
+                                Optional<SkillChoice.Chosen> chosen, ModelReplyParser.Reply reply,
+                                Optional<SkillId> started, boolean tell) {
         if (recording == null || !recording.active()) {
             return;
         }
@@ -790,7 +817,7 @@ public final class ConversationOrchestrator {
         String decided = skill != SkillId.NONE ? skill.name() : decision.beyond() ? "BEYOND" : "NONE";
         try {
             recording.record(npc, message, dialogue, decided, decision.disputed(), chosen.map(SkillChoice.Chosen::label),
-                    reply.gesture().map(MomentGesture::tag), reply.tags());
+                    reply.gesture().map(ReplyGesture::tag), reply.tags(), started.map(SkillId::name));
         } catch (IOException exception) {
             if (tell) {
                 showLocal(Component.literal("[Plastic Memories] This exchange could not be recorded."));
@@ -1181,7 +1208,7 @@ public final class ConversationOrchestrator {
         if (typed) {
             DirectRequests.remember(requestId);
         }
-        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name(), detail));
+        send(npcId, requestId, skill, detail, false);
     }
 
     private static String namespaceOf(Entity entity) {

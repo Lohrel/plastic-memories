@@ -50,7 +50,8 @@ public final class PlasticMemoriesNetwork {
     // 21: KITCHEN_, STORAGE_ and BEDROOM_NOT_MARKED: her home lacks the area where a thing is kept.
     // 22: home outlines for a player holding the Home Deed, drawn by the client.
     // 23: why a fetch brings fewer than asked (Shortfall) in the skill result.
-    private static final String PROTOCOL_VERSION = "24";
+    // 25: herOwn on a skill request (ADR 031): what her own reply started never takes over a task.
+    private static final String PROTOCOL_VERSION = "25";
 
     private PlasticMemoriesNetwork() {
     }

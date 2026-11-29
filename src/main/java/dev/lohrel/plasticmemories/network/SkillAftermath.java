@@ -58,6 +58,17 @@ public final class SkillAftermath {
     }
 
     /**
+     * A skill her own reply started (ADR 031), tracked even when it is a quick one: her line already said
+     * she would, so if it fails she has to hear of it, or she believes she did it.
+     */
+    public static synchronized void trackOwn(UUID npc, long requestId, SkillId skill) {
+        TRACKED.put(requestId, new Asked(npc, skill, Optional.empty()));
+        while (TRACKED.size() > MAX_TRACKED) {
+            TRACKED.remove(TRACKED.keySet().iterator().next());
+        }
+    }
+
+    /**
      * A request's first answer. Started or done, it took over from the ones before it for this NPC:
      * whatever it replaced (the cooking a "stop" ends) is not news. Refused, it took over nothing,
      * and the task before it carries on, still worth hearing about.

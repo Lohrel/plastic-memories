@@ -13,9 +13,14 @@ import net.minecraft.resources.ResourceLocation;
  * @param detail the skill's one bounded argument by name, such as which {@code Place} to show the
  *               player to, or which item and how many to bring ({@code ItemOrder}), or empty. The server
  *               parses it strictly and rejects anything unknown.
+ * @param herOwn the NPC's own reply started it (ADR 031), not the player's words: it never takes over a task
  */
-public record SkillRequestPayload(UUID npcId, long requestId, String skillId, String detail)
+public record SkillRequestPayload(UUID npcId, long requestId, String skillId, String detail, boolean herOwn)
         implements CustomPacketPayload {
+    public SkillRequestPayload(UUID npcId, long requestId, String skillId, String detail) {
+        this(npcId, requestId, skillId, detail, false);
+    }
+
     /** Room for an item order (ADR 025): an id of up to 96 characters and a count. */
     public static final int MAX_DETAIL_LENGTH = 128;
 
@@ -27,9 +32,10 @@ public record SkillRequestPayload(UUID npcId, long requestId, String skillId, St
                 buffer.writeLong(payload.requestId());
                 buffer.writeUtf(payload.skillId(), 16);
                 buffer.writeUtf(payload.detail(), MAX_DETAIL_LENGTH);
+                buffer.writeBoolean(payload.herOwn());
             },
-            buffer -> new SkillRequestPayload(
-                    buffer.readUUID(), buffer.readLong(), buffer.readUtf(16), buffer.readUtf(MAX_DETAIL_LENGTH)));
+            buffer -> new SkillRequestPayload(buffer.readUUID(), buffer.readLong(), buffer.readUtf(16),
+                    buffer.readUtf(MAX_DETAIL_LENGTH), buffer.readBoolean()));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

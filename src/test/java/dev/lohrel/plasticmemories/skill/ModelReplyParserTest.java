@@ -3,7 +3,7 @@ package dev.lohrel.plasticmemories.skill;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.lohrel.plasticmemories.npc.MomentGesture;
+import dev.lohrel.plasticmemories.npc.ReplyGesture;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -28,13 +28,13 @@ final class ModelReplyParserTest {
     void aGestureTagIsTakenOutOfHerWords() {
         ModelReplyParser.Reply end = ModelReplyParser.parse("Fine. Just one. {nod}");
         assertEquals("Fine. Just one.", end.dialogue());
-        assertEquals(Optional.of(MomentGesture.NOD), end.gesture());
+        assertEquals(Optional.of(ReplyGesture.NOD), end.gesture());
 
         ModelReplyParser.Reply start = ModelReplyParser.parse("{sigh} Fine, fine.");
         assertEquals("Fine, fine.", start.dialogue());
-        assertEquals(Optional.of(MomentGesture.SIGH), start.gesture());
+        assertEquals(Optional.of(ReplyGesture.SIGH), start.gesture());
 
-        assertEquals(Optional.of(MomentGesture.SHAKE_HEAD), ModelReplyParser.parse("No. {Shake Head}").gesture());
+        assertEquals(Optional.of(ReplyGesture.SHAKE_HEAD), ModelReplyParser.parse("No. {Shake Head}").gesture());
         assertEquals("No.", ModelReplyParser.dialogue("No. {shake-head}"));
         assertEquals("Fine.", ModelReplyParser.dialogue("\"Fine.\" {nod}"), "quotes hidden by the tag still go");
         assertEquals("Fine.", ModelReplyParser.dialogue("Fine.\n{nod}"), "a tag on a line of its own");
@@ -44,23 +44,26 @@ final class ModelReplyParserTest {
     /** Review, 2026-11-29: tags at both ends, or several, all come off; her gesture is the first on the list. */
     @Test
     void severalTagsAllComeOffAndTheFirstOnTheListIsHerGesture() {
-        ModelReplyParser.Reply both = ModelReplyParser.parse("{nod} Okay, I'll come. {wave}");
+        ModelReplyParser.Reply both = ModelReplyParser.parse("{nod} Okay, I'll come. {shrug}");
         assertEquals("Okay, I'll come.", both.dialogue());
-        assertEquals(Optional.of(MomentGesture.NOD), both.gesture());
-        assertEquals(java.util.List.of("nod", "wave"), both.tags());
+        assertEquals(Optional.of(ReplyGesture.NOD), both.gesture());
+        assertEquals(java.util.List.of("nod", "shrug"), both.tags());
+        // Review, 2026-11-29: an action she names is meant, so it wins over a plain gesture.
+        assertEquals(Optional.of(ReplyGesture.HUG), ModelReplyParser.parse("{nod} Okay, come here. {hug}").gesture());
 
         ModelReplyParser.Reply offList = ModelReplyParser.parse("{grin} Okay. {smile} {shrug}");
         assertEquals("Okay.", offList.dialogue());
-        assertEquals(Optional.of(MomentGesture.SHRUG), offList.gesture());
+        assertEquals(Optional.of(ReplyGesture.SHRUG), offList.gesture());
     }
 
-    /** A tag off the list, or one that would start a task, is not said and is no gesture. */
+    /** A tag off the list is not said and is no gesture; an action on the list is read like any gesture. */
     @Test
     void aTagOffTheListIsDroppedWithoutAGesture() {
-        ModelReplyParser.Reply hug = ModelReplyParser.parse("Come here, then. {hug}");
-        assertEquals("Come here, then.", hug.dialogue());
-        assertEquals(Optional.empty(), hug.gesture());
-        assertEquals(java.util.List.of("hug"), hug.tags(), "what she wrote is kept for the recording");
+        ModelReplyParser.Reply grin = ModelReplyParser.parse("Come here, then. {grin}");
+        assertEquals("Come here, then.", grin.dialogue());
+        assertEquals(Optional.empty(), grin.gesture());
+        assertEquals(java.util.List.of("grin"), grin.tags(), "what she wrote is kept for the recording");
+        assertEquals(Optional.of(ReplyGesture.HUG), ModelReplyParser.parse("Come here, then. {hug}").gesture());
         assertEquals(Optional.empty(), ModelReplyParser.parse("Sure.").gesture());
         assertEquals("I said {nod} once.", ModelReplyParser.dialogue("I said {nod} once."), "only at an end");
     }
@@ -69,7 +72,7 @@ final class ModelReplyParserTest {
     void aGestureAloneIsAWordlessReply() {
         ModelReplyParser.Reply reply = ModelReplyParser.parse("{shrug}");
         assertEquals("...", reply.dialogue());
-        assertEquals(Optional.of(MomentGesture.SHRUG), reply.gesture());
+        assertEquals(Optional.of(ReplyGesture.SHRUG), reply.gesture());
     }
 
     @Test

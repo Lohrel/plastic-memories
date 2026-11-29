@@ -1,11 +1,13 @@
 # ADR 031: She speaks, the game shows
 
 - Status: Accepted (2026-11-29): the owner's call ("the NPC's reply as if narrating what they are doing, and
-  we need to work on this to fix the hallucinations"), gestures as one tag (option A), no safety net
+  we need to work on this to fix the hallucinations"), gestures as one tag (option A), no safety net, and
+  actions among the tags ("the NPC should have the autonomy to start actions")
 - Date: 2026-11-29
 - Builds on: [ADR 011](011-conversation-pipeline.md), [ADR 014](014-outcome-first-cascade.md),
   [ADR 024](024-gestures-from-her-reply.md), [ADR 029](029-markers-of-the-moment.md)
-- Amends: ADR 024 §2, §5 and step 3 (her gesture is her tag, not read back by a model)
+- Amends: ADR 024 §2, §4, §5 and step 3 (her gesture is her tag, not read back by a model; an action tag
+  starts its skill), ADR 011 (her reply may start a skill, through a tag, within her willingness)
 
 ## Context
 
@@ -33,19 +35,42 @@ The rules say to write only the words she says, in one short turn: the game show
 actions, movements, looks or surroundings, and no asterisks. Told as what to write, not only what not to.
 The decision directions no longer mention asterisks.
 
-### 2. Her gesture is one tag at the end of her words
+### 2. Her gesture, or something she does, is one tag at the end of her words
 
-If a gesture goes with her words she ends with exactly one tag from a fixed list, such as `{nod}`; none
-otherwise. The list is ADR 024's four moment families (27 gestures: greeting and respect; yes, no, unsure;
-joy and play; sad, tired, cross), `MomentGesture`. Affection (hug, kiss, hold hands, pat) and activities
-(dance, sing) are not offered: they start tasks, and only the player's line, read by the decision models,
-starts a task (ADR 011).
+If a gesture or something she does goes with her words she ends with exactly one tag from a fixed list, such
+as `{nod}` or `{hug}`; none otherwise. The list is all thirty-three of ADR 024's gestures in six families,
+`ReplyGesture`, affection (hug, kiss, hold hands, pat the player's head) and activities (dance, sing)
+included: the owner wants her free to start actions herself (2026-11-29). The rules say a tag is meant: she
+really does it, now.
 
-The client takes the tag out of her words. A tag on the list is her gesture; a tag off it, or none, is no
-gesture. A tag alone is a wordless reply ("..."). The gesture is named under developer mode and written to
-the player's recording (`gesture`, and every tag as written in `tags`; both optional), as most have no
-animation yet. Tags at either end, several in a row or with stray end punctuation, all come off; her gesture
-is the first one on the list.
+The client takes the tags out of her words; several in a row, at either end or with stray end punctuation,
+all come off. Her gesture is the first action among them, else the first gesture: an action she names is
+meant.
+
+**She is offered only what she could do now** (`ReplyAction.offered`): every gesture that is no skill, and
+the actions she could start this turn. Offered a kiss she cannot give, her words would promise one the game
+never shows. A tag off the list, or none, is no gesture; a tag
+alone is a wordless reply ("...").
+
+**A tag that is a skill starts it** (`ReplyAction`): wave, hug, kiss and dance today; hold hands, sing and bow
+once they are built; patting a head has no skill. Three conditions, all on the client:
+
+- the skill is built;
+- she is free: not busy with a task, and nothing at all was asked of the server this turn (an answer that
+  came too late may still have started the task, and a hug just given would be given twice);
+- she would agree to it if asked, for the same reasons (`Willingness`, ADR 022): no kiss below the
+  relationship a kiss needs, no heavy work worn out.
+
+The client then sends the same skill request a player's line would, marked as hers (`herOwn`, protocol 25),
+and the server checks it the same way (relationship gates, distance, cooldowns), with one difference: what a
+player asks next takes over her task for them, what she starts herself never does. The server refuses it as
+busy whenever she has a task, whatever the client believed. How it ends is told to her next turn, a quick one
+too (`SkillAftermath.trackOwn`): her line said she would, so if it fails she must not believe she did. This is the one way her
+reply starts something; it stays within registered skills with no arguments, as the project's rules allow.
+
+Every other gesture has no animation yet: it is named under developer mode. Her gesture is written to the
+player's recording (`gesture`), with every tag as written (`tags`) and the skill it started (`started`), all
+optional.
 
 ### 3. What goes in is cleaned, what is stored is not
 
@@ -84,6 +109,9 @@ chest*"); after: "Fine, fine. I found coal in the kitchen chest, so I suppose I 
 The cooking scene did not reproduce the "no coal" contradiction before either (its direction names the coal
 found), so §4 is not shown by it; play will tell.
 
+Run again once action tags were offered (same scenes, 40 replies): narration 0/40, tags 31/40, none of them
+an action; in the refused-kiss scene she tagged `{shake-head}` or `{cross-arms}`, never `{kiss}`.
+
 ## Consequences
 
 - Her replies are shorter and plainer; the card's voice is kept through its description, personality and
@@ -96,11 +124,14 @@ found), so §4 is not shown by it; play will tell.
 - The direction is sent twice, in the system prompt and in the closing note: up to about 1 KB more per
   request, which matters most on small local context windows.
 - Her stored replies keep no tag, so the history shows the model no tag in use; watched in play.
-- `MomentGesture` sits beside `NpcGesture` (the task animations) until ADR 024 step 2 joins them: until then
-  `{wave}` names a wave without playing the animation that exists.
+- She can now hug or kiss the player unasked, when the relationship allows it and she is free: wanted, and
+  bounded by the same rules as a request. A provider that tags a hug on every line would make her hug
+  often; watched in play.
+- `ReplyGesture` sits beside `NpcGesture` (the task animations) until ADR 024 step 2 joins them.
 
 ## Steps
 
-1. Built: speech-only rules, the gesture tag (`MomentGesture`, `ModelReplyParser.parse`), cleaned card and
-   history, the decision read last, `gesture` in recordings, the replay measurement.
+1. Built: speech-only rules, the tag (`ReplyGesture`, `ModelReplyParser.parse`), action tags starting their
+   skills (`ReplyAction`), cleaned card and history, the decision read last, `gesture` and `tags` in
+   recordings, the replay measurement (made before action tags were offered).
 2. ADR 024 step 2: the server's gesture request and its checks, so a tag plays its animation for everyone.

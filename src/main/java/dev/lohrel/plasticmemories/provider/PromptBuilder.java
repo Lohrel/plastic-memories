@@ -6,8 +6,8 @@ import dev.lohrel.plasticmemories.lorebook.ImportedPromptContext;
 import dev.lohrel.plasticmemories.lorebook.LorebookPlacement;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
 import dev.lohrel.plasticmemories.memory.TurnTime;
-import dev.lohrel.plasticmemories.npc.MomentGesture;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
+import dev.lohrel.plasticmemories.npc.ReplyGesture;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -109,6 +109,28 @@ public final class PromptBuilder {
             boolean spoken,
             String facts,
             Optional<Moment> moment) {
+        return build(settings, npcName, memory, playerMessage, direction, profile, importedContext, persona, spoken,
+                facts, moment, ReplyGesture.withoutActions());
+    }
+
+    /**
+     * @param offered the tags she may end with (ADR 031): every gesture, and the actions she could start now
+     *                (ReplyAction.offered), so her words never promise one the game will not show
+     */
+    public ProviderRequest build(
+            ProviderSettings settings,
+            String npcName,
+            ConversationMemory memory,
+            String playerMessage,
+            String direction,
+            NpcProfile profile,
+            ImportedPromptContext importedContext,
+            PromptPersona persona,
+            boolean spoken,
+            String facts,
+            Optional<Moment> moment,
+            List<ReplyGesture> offered) {
+        Objects.requireNonNull(offered, "offered");
         Objects.requireNonNull(moment, "moment");
         Objects.requireNonNull(persona, "persona");
         Objects.requireNonNull(facts, "facts");
@@ -136,7 +158,7 @@ public final class PromptBuilder {
         if (!known.isBlank()) {
             system.append("\nWhat you know, as fact: ").append(known).append("\n");
         }
-        appendResponseRules(system, npcName, direction);
+        appendResponseRules(system, npcName, direction, offered);
 
         // Imported text is written for SillyTavern, full of {{user}}/{{char}}; our own text has no macros.
         UnaryOperator<String> macros = text -> PromptMacros.apply(text, persona.name(), npcName);
@@ -259,7 +281,8 @@ public final class PromptBuilder {
      * What the NPC has decided, then how to answer. The decision engine chose; the model only puts
      * it into words (ADR 011), which is what lets small models keep the character straight.
      */
-    private static void appendResponseRules(StringBuilder system, String npcName, String direction) {
+    private static void appendResponseRules(StringBuilder system, String npcName, String direction,
+                                            List<ReplyGesture> offered) {
         if (isBounded(direction, MAX_DIRECTION_LENGTH)) {
             system.append("\nWhat you have decided, which has already happened and cannot be "
                     + "argued with: ").append(direction).append("\n");
@@ -267,8 +290,9 @@ public final class PromptBuilder {
         // ADR 031: she speaks and the game shows; narrated actions were where she invented what had not happened.
         system.append("Write only the words ").append(npcName).append(" says out loud, as one short turn of ")
                 .append("speech. The game shows what you do, so never describe your actions, movements, looks or ")
-                .append("surroundings, and use no asterisks. If a gesture goes with your words, end with exactly ")
-                .append("one of these tags, and none otherwise: ").append(MomentGesture.promptList()).append(". ")
+                .append("surroundings, and use no asterisks. If a gesture or something you do goes with your words, ")
+                .append("end with exactly one of these tags, and none otherwise: ").append(ReplyGesture.promptList(offered))
+                .append(". A tag is meant: you really do it, now, so a hug or a dance is one only if you mean to. ")
                 .append("No labels, no quotation marks around the whole line. Never describe handing ")
                 .append("something over, or a task already done, unless you were told above that you have done it. ")
                 .append("Never say what a chest, a room or your pack holds beyond what you know as fact and what ")

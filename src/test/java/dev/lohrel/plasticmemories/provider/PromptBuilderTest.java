@@ -68,13 +68,28 @@ final class PromptBuilderTest {
         assertTrue(system.contains("The game shows what you do"), system);
         assertFalse(system.contains("between asterisks"), "narration is no longer invited: " + system);
         assertTrue(system.contains("{nod}") && system.contains("{shake-head}"), system);
-        assertFalse(system.contains("{hug}"), "a reply never starts a task (ADR 011)");
+        assertTrue(system.contains("you really do it"), system);
+        // Without a list of what she can start now, no action is offered at all.
+        assertFalse(system.contains("{hug}") || system.contains("{dance}"), system);
         assertTrue(system.contains("Never describe handing something over, or a task already done"), system);
         // Play, 2026-11-26: after a search for iron came up empty she invented what the chests held.
         assertTrue(system.contains("Never say what a chest, a room or your pack holds beyond what you know as fact"),
                 system);
         assertFalse(system.contains("no stage directions"), system);
         assertTrue(system.contains("never write the player's lines"), system);
+    }
+
+    /** The owner, 2026-11-29: she may start actions herself; the tags offered are the ones she could start now. */
+    @Test
+    void theTagsOfferedAreTheOnesGiven() {
+        java.util.List<dev.lohrel.plasticmemories.npc.ReplyGesture> offered = java.util.List.of(dev.lohrel.plasticmemories.npc.ReplyGesture.NOD, dev.lohrel.plasticmemories.npc.ReplyGesture.HUG);
+        String system = builder.build(settings, "John", ConversationMemory.empty(), "Hi",
+                "The player is making conversation, not asking you to do anything.", NpcProfile.empty(),
+                ImportedPromptContext.empty(), PromptPersona.DEFAULT, true, "", java.util.Optional.empty(), offered)
+                .messages().get(0).content();
+
+        assertTrue(system.contains("{nod} {hug}."), system);
+        assertFalse(system.contains("{kiss}") || system.contains("{shrug}"), system);
     }
 
     /** ADR 025: what her home holds is told as fact, apart from the decision's direction. */

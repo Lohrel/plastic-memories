@@ -74,8 +74,7 @@ public final class SkillServerPayloadHandler {
                 ServerSkillTasks.isBusy(payload.npcId())
                         || npc.map(handle -> !handle.availableForSkill()).orElse(false),
                 entity == null ? Double.POSITIVE_INFINITY : player.distanceToSqr(entity),
-                // Busy for this player is not busy: what they ask next takes over (TaskHandover).
-                skill.allowedWhileBusy() || ServerSkillTasks.runsFor(payload.npcId(), player.getUUID()),
+                takesOverWhenBusy(skill, payload.herOwn(), ServerSkillTasks.runsFor(payload.npcId(), player.getUUID())),
                 skill == SkillId.STOP,
                 SkillReach.of(skill));
         SkillRequestDecision decision = REQUEST_GATE.evaluate(
@@ -90,6 +89,14 @@ public final class SkillServerPayloadHandler {
         }
 
         ServerSkillTasks.start(player, npc.orElseThrow(), skill, payload.requestId(), payload.detail());
+    }
+
+    /**
+     * Busy for this player is not busy: what they ask next takes over (TaskHandover). What her own reply
+     * started never does (ADR 031): the client's view of whether she is free can be seconds old.
+     */
+    static boolean takesOverWhenBusy(SkillId skill, boolean herOwn, boolean runsForThisPlayer) {
+        return !herOwn && (skill.allowedWhileBusy() || runsForThisPlayer);
     }
 
     static void forgetPlayer(UUID playerId) {

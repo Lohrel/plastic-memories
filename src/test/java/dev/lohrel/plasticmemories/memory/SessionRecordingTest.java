@@ -86,21 +86,23 @@ final class SessionRecordingTest {
         Path file = recording.start(now);
 
         recording.record("Kagura", "hi!", "Hello!", "NONE", false, java.util.Optional.empty(),
-                java.util.Optional.of("wave"), List.of("wave"));
+                java.util.Optional.of("wave"), List.of("wave"), java.util.Optional.of("WAVE"));
         recording.record("Kagura", "hug?", "Come here.", "NONE", false, java.util.Optional.empty(),
-                java.util.Optional.empty(), List.of("hug"));
+                java.util.Optional.empty(), List.of("grin"), java.util.Optional.empty());
         recording.record("Kagura", "ok", "Fine.", "NONE", false, java.util.Optional.empty(),
-                java.util.Optional.empty(), List.of());
+                java.util.Optional.empty(), List.of(), java.util.Optional.empty());
 
         List<String> lines = Files.readAllLines(file);
         JsonObject waved = JsonParser.parseString(lines.get(0)).getAsJsonObject();
         JsonObject offList = JsonParser.parseString(lines.get(1)).getAsJsonObject();
         JsonObject plain = JsonParser.parseString(lines.get(2)).getAsJsonObject();
         assertEquals("wave", waved.get("gesture").getAsString());
+        // Review, 2026-11-29: what her tag started is noted, so the data tells a gesture from an action.
+        assertEquals("WAVE", waved.get("started").getAsString());
         // A tag off the list is no gesture, but what the model wrote is kept for v15.
         assertFalse(offList.has("gesture"));
-        assertEquals("hug", offList.getAsJsonArray("tags").get(0).getAsString());
-        assertFalse(plain.has("gesture") || plain.has("tags"));
+        assertEquals("grin", offList.getAsJsonArray("tags").get(0).getAsString());
+        assertFalse(plain.has("gesture") || plain.has("tags") || plain.has("started"));
     }
 
     @Test
