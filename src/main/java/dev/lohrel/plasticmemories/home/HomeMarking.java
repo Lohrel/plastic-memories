@@ -93,17 +93,25 @@ public final class HomeMarking {
         return operator || home.owner().equals(player);
     }
 
+    /** A click whose own block is the only one that matters, as for the corner it marks. */
+    static Result click(State state, BlockPos pos, String dimension, UUID player, boolean operator,
+                        Optional<Home> bound, List<Home> homes, UUID newId) {
+        return click(state, pos, pos, dimension, player, operator, bound, homes, newId);
+    }
+
     /**
+     * @param from the block on the side clicked from; corners stay where clicked, but a fresh deed on the
+     *             floor below its home still finds it
      * @param bound the home the deed is for, as saved now, if it has one
      * @param homes every home in the world, to keep them apart and count the player's
      * @param newId the id a home made by this click gets
      */
-    public static Result click(State state, BlockPos pos, String dimension, UUID player, boolean operator,
-                               Optional<Home> bound, List<Home> homes, UUID newId) {
+    public static Result click(State state, BlockPos pos, BlockPos from, String dimension, UUID player,
+                               boolean operator, Optional<Home> bound, List<Home> homes, UUID newId) {
         if (bound.isEmpty() && state.corner().isEmpty() && state.target() == Target.HOME) {
             // A fresh or lost deed clicked inside a home of one's own marks that home again.
             Optional<Home> inside = homes.stream()
-                    .filter(home -> home.dimension().equals(dimension) && home.contains(pos))
+                    .filter(home -> home.dimension().equals(dimension) && (home.contains(pos) || home.contains(from)))
                     .filter(home -> canManage(home, player, operator))
                     .findFirst();
             if (inside.isPresent()) {
@@ -184,12 +192,21 @@ public final class HomeMarking {
         return new Result(next, Optional.empty(), "Marking " + next.target().label() + ".");
     }
 
+    /** A sneak-click whose own block is the one meant. */
+    static Result clearAt(State state, BlockPos pos, String dimension, UUID player, boolean operator, Home home,
+                          long now) {
+        return clearAt(state, pos, pos, dimension, player, operator, home, now);
+    }
+
     /**
-     * A sneak-click inside the home: clears the area the block lies in, marked wrong to be marked
-     * again. Outside every area, the first asks and the second deletes the home.
+     * A sneak-click at the home: clears the area the click points into, marked wrong to be marked again.
+     * From inside the home but in no area, the first asks and the second deletes the home.
+     *
+     * @param from the block on the side clicked from: an area is the air of a room, and the click lands on
+     *             its floor, wall or ceiling just outside it (play, 2026-11-28)
      */
-    public static Result clearAt(State state, BlockPos pos, String dimension, UUID player, boolean operator, Home home,
-                                 long now) {
+    public static Result clearAt(State state, BlockPos pos, BlockPos from, String dimension, UUID player,
+                                 boolean operator, Home home, long now) {
         State unchanged = state.withoutCorner();
         if (!canManage(home, player, operator)) {
             return new Result(unchanged, Optional.empty(), "Only the home's owner can change it.");
@@ -197,20 +214,26 @@ public final class HomeMarking {
         if (!home.dimension().equals(dimension)) {
             return new Result(unchanged, Optional.empty(), "This home is in another dimension.");
         }
-        Optional<HomeArea> area = home.areaAt(pos);
+        Optional<HomeArea> area = home.areaAt(from).or(() -> home.areaAt(pos));
         if (area.isPresent()) {
             return new Result(unchanged, Optional.of(home.withoutArea(area.get())),
                     capitalized("the " + area.get().name().toLowerCase(Locale.ROOT)) + " cleared.");
         }
-        if (!home.contains(pos)) {
+        if (!home.contains(pos) && !home.contains(from)) {
             return new Result(unchanged, Optional.empty(), "That block is not in this home.");
+        }
+        if (!home.contains(from)) {
+            // The outer wall from the garden: a near miss from outside never starts a delete.
+            return new Result(unchanged, Optional.empty(),
+                    "Sneak and right-click from inside the home to clear an area, or to delete the home.");
         }
         if (state.confirmUntil() > 0 && now <= state.confirmUntil()) {
             return new Result(State.EMPTY, Optional.empty(), Optional.of(home.id()),
                     "Home deleted. Whoever lived there has no home now.");
         }
         return new Result(new State(state.homeId(), state.target(), Optional.empty(), Optional.empty(), now + CONFIRM_TICKS),
-                Optional.empty(), "Sneak and right-click again within ten seconds to delete this home.");
+                Optional.empty(), "That is in no area. Sneak and right-click again within ten seconds to delete the "
+                        + "whole home.");
     }
 
     private static String capitalized(String text) {

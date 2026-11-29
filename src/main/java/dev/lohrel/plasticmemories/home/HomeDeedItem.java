@@ -33,8 +33,8 @@ import net.minecraft.world.level.Level;
  * <ul>
  *   <li>Right-click a block: a corner of what is being marked (the home, or one of its areas).</li>
  *   <li>Sneak and right-click the air: mark the next thing (home, kitchen, storage, bedroom, bathroom).</li>
- *   <li>Sneak and right-click a block in an area: clear that area; outside every area, twice within ten
- *   seconds: delete the home. Anything else in between cancels the delete.</li>
+ *   <li>Sneak and right-click inside an area, or its floor, wall or ceiling from inside: clear that area;
+ *   outside every area, twice within ten seconds: delete the home. Anything else in between cancels it.</li>
  *   <li>A fresh deed clicked inside a home of one's own marks that home.</li>
  *   <li>Right-click an NPC: she lives here; sneak to let her go. Right-click a player: a member or not.</li>
  * </ul>
@@ -57,9 +57,10 @@ public final class HomeDeedItem extends Item {
         Optional<Home> bound = state.homeId().flatMap(homes::home);
         BlockPos pos = context.getClickedPos();
         HomeMarking.Result result = player.isShiftKeyDown() && bound.isPresent()
-                ? HomeMarking.clearAt(state, pos, dimension(level), player.getUUID(), operator(player), bound.get(),
-                        level.getGameTime())
-                : HomeMarking.click(state, pos, dimension(level), player.getUUID(), operator(player), bound, homes.all(),
+                ? HomeMarking.clearAt(state, pos, pos.relative(context.getClickedFace()), dimension(level),
+                        player.getUUID(), operator(player), bound.get(), level.getGameTime())
+                : HomeMarking.click(state, pos, pos.relative(context.getClickedFace()), dimension(level),
+                        player.getUUID(), operator(player), bound, homes.all(),
                         UUID.randomUUID());
         apply(result, stack, homes, player);
         return InteractionResult.CONSUME;

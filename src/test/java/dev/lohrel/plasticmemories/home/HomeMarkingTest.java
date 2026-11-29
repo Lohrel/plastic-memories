@@ -136,6 +136,100 @@ final class HomeMarkingTest {
         assertEquals(HomeMarking.Target.STORAGE, result.state().target(), "what the deed marks stays as it was");
     }
 
+    /**
+     * Play, 2026-11-28: an area is the air in a room, and a click lands on a floor, wall or ceiling just
+     * outside it. The block on the side clicked from, inside the room, says which area was meant.
+     */
+    @Test
+    void anAreaIsClearedFromItsFloorWallsAndCeiling() {
+        // As in play: the home starts above the floor, and the kitchen is the air of one room.
+        Home home = Home.create(newId, owner, OVERWORLD, HomeBox.of(new BlockPos(0, 61, 0), new BlockPos(12, 70, 12)))
+                .withArea(HomeArea.KITCHEN, HomeBox.of(new BlockPos(1, 61, 1), new BlockPos(4, 62, 4)));
+        HomeMarking.State bound = new HomeMarking.State(Optional.of(home.id()), HomeMarking.Target.HOME,
+                Optional.empty(), Optional.empty());
+        BlockPos[][] clicks = {
+                {new BlockPos(2, 60, 2), new BlockPos(2, 61, 2)},  // the floor, below the home itself
+                {new BlockPos(0, 61, 2), new BlockPos(1, 61, 2)},  // a wall, from inside the kitchen
+                {new BlockPos(2, 63, 2), new BlockPos(2, 62, 2)},  // the ceiling above it
+        };
+        for (BlockPos[] click : clicks) {
+            HomeMarking.Result result = HomeMarking.clearAt(bound, click[0], click[1], OVERWORLD, owner, false, home, 0L);
+
+            assertEquals(List.of(), result.changed().orElseThrow().boxes(HomeArea.KITCHEN), "clicked " + click[0]);
+            assertEquals(0L, result.state().confirmUntil(), "a near miss must not ask to delete the home");
+        }
+    }
+
+    @Test
+    void aWallOfARoomWithNoAreaStillAsksBeforeDeletingTheHome() {
+        Home home = Home.create(newId, owner, OVERWORLD, HomeBox.of(new BlockPos(0, 61, 0), new BlockPos(12, 70, 12)))
+                .withArea(HomeArea.KITCHEN, HomeBox.of(new BlockPos(1, 61, 1), new BlockPos(4, 62, 4)));
+        HomeMarking.State bound = new HomeMarking.State(Optional.of(home.id()), HomeMarking.Target.HOME,
+                Optional.empty(), Optional.empty());
+
+        HomeMarking.Result result = HomeMarking.clearAt(bound, new BlockPos(12, 61, 8), new BlockPos(11, 61, 8),
+                OVERWORLD, owner, false, home, 1000L);
+
+        assertEquals(Optional.empty(), result.changed());
+        assertEquals(1000L + HomeMarking.CONFIRM_TICKS, result.state().confirmUntil());
+    }
+
+    /** A fresh deed clicked on its home's floor, with the home starting above the floor, finds that home. */
+    @Test
+    void aFreshDeedOnTheFloorBelowItsHomeMarksThatHome() {
+        Home home = Home.create(newId, owner, OVERWORLD, HomeBox.of(new BlockPos(0, 61, 0), new BlockPos(12, 70, 12)));
+
+        HomeMarking.Result result = HomeMarking.click(HomeMarking.State.EMPTY, new BlockPos(5, 60, 5),
+                new BlockPos(5, 61, 5), OVERWORLD, owner, false, Optional.empty(), List.of(home), UUID.randomUUID());
+
+        assertEquals(Optional.of(home.id()), result.state().homeId());
+    }
+
+    /** Clicked from the garden, the outer wall is no reason to start deleting the home. */
+    @Test
+    void aClickFromOutsideTheHomeNeverAsksToDeleteIt() {
+        Home home = Home.create(newId, owner, OVERWORLD, HomeBox.of(new BlockPos(0, 61, 0), new BlockPos(12, 70, 12)));
+        HomeMarking.State bound = new HomeMarking.State(Optional.of(home.id()), HomeMarking.Target.HOME,
+                Optional.empty(), Optional.empty());
+
+        HomeMarking.Result result = HomeMarking.clearAt(bound, new BlockPos(0, 65, 5), new BlockPos(-1, 65, 5),
+                OVERWORLD, owner, false, home, 1000L);
+
+        assertEquals(0L, result.state().confirmUntil());
+        assertTrue(result.message().contains("inside"), result.message());
+    }
+
+    /** A hallway floor clicked from inside: in the home, in no area. It asks, and says why. */
+    @Test
+    void aClickInNoAreaSaysSoWhenItAsksToDeleteTheHome() {
+        Home home = Home.create(newId, owner, OVERWORLD, HomeBox.of(new BlockPos(0, 61, 0), new BlockPos(12, 70, 12)))
+                .withArea(HomeArea.KITCHEN, HomeBox.of(new BlockPos(1, 61, 1), new BlockPos(4, 62, 4)));
+        HomeMarking.State bound = new HomeMarking.State(Optional.of(home.id()), HomeMarking.Target.HOME,
+                Optional.empty(), Optional.empty());
+
+        HomeMarking.Result result = HomeMarking.clearAt(bound, new BlockPos(9, 60, 9), new BlockPos(9, 61, 9),
+                OVERWORLD, owner, false, home, 1000L);
+
+        assertEquals(1000L + HomeMarking.CONFIRM_TICKS, result.state().confirmUntil());
+        assertTrue(result.message().contains("in no area"), result.message());
+    }
+
+    /** The clicked block in one area, the side clicked from in another: the side clicked from is meant. */
+    @Test
+    void theAreaClickedFromWinsOverTheBlockClicked() {
+        Home home = Home.create(newId, owner, OVERWORLD, HomeBox.of(new BlockPos(0, 61, 0), new BlockPos(12, 70, 12)))
+                .withArea(HomeArea.KITCHEN, HomeBox.of(new BlockPos(1, 61, 1), new BlockPos(4, 62, 4)))
+                .withArea(HomeArea.STORAGE, HomeBox.of(new BlockPos(5, 61, 1), new BlockPos(8, 62, 4)));
+        HomeMarking.State bound = new HomeMarking.State(Optional.of(home.id()), HomeMarking.Target.HOME,
+                Optional.empty(), Optional.empty());
+
+        Home after = HomeMarking.clearAt(bound, new BlockPos(4, 61, 2), new BlockPos(5, 61, 2), OVERWORLD, owner,
+                false, home, 0L).changed().orElseThrow();
+
+        assertEquals(List.of(), after.boxes(HomeArea.STORAGE));
+        assertEquals(1, after.boxes(HomeArea.KITCHEN).size());
+    }
+
     @Test
     void aHomeMayNotOverlapAnother() {
         Home neighbours = Home.create(UUID.randomUUID(), UUID.randomUUID(), OVERWORLD,

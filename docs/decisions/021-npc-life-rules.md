@@ -96,7 +96,9 @@ thread. Private dialogue stays on the client. Pathfinding never digs or builds t
    for the off hand and asked once per player and block every five seconds; untested with claim mods,
    to be seen in play. Homes never
    overlap, at most 8 per player (operators excepted); a fresh deed clicked inside one's own home
-   marks it again, and two sneak-clicks inside it, outside any area, delete it. Game tests: no home,
+   marks it again, and two sneak-clicks inside it, outside any area, delete it. *2026-11-28: a click counts
+   the block on the side it came from too, so a floor, wall or ceiling clicked from inside an area clears
+   that area, and a click from outside the home never starts a delete.* Game tests: no home,
    bread outside the kitchen, a stranger asking, a furnace with no home.*
 5. Shelter and defence; the urn and revival come with it, before any fighting ships.
 
