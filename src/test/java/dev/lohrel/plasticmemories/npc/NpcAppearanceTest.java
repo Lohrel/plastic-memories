@@ -12,6 +12,22 @@ import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
 final class NpcAppearanceTest {
+    /** A slider moved and put back lands near, not on, the value it had: that is no change. */
+    @Test
+    void aLookIsTheSameWhenItsSlidersAreWithinHalfAPercent() {
+        NpcAppearance look = NpcAppearance.DEFAULT;
+        NpcAppearance nudgedBack = new NpcAppearance(look.height() + 0.001f, look.build() - 0.001f, look.skin(),
+                look.eyes(), look.hair(), look.clothes(), look.slimArms(), look.chest(), look.chestSize() + 0.001f,
+                look.sex(), look.bathwear());
+        NpcAppearance taller = new NpcAppearance(look.height() + 0.05f, look.build(), look.skin(), look.eyes(),
+                look.hair(), look.clothes(), look.slimArms(), look.chest(), look.chestSize(), look.sex(), look.bathwear());
+
+        assertTrue(look.sameAs(nudgedBack));
+        assertFalse(look.sameAs(taller));
+        assertFalse(look.sameAs(look.withSkin("dark")));
+        assertFalse(look.sameAs(look.withBathwear("robe")));
+    }
+
     @Test
     void anUndressedNpcUsesTheGamesDefaultSkin() {
         assertFalse(NpcAppearance.DEFAULT.dressed());

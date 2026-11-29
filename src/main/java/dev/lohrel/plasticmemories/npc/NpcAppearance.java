@@ -98,6 +98,18 @@ public record NpcAppearance(
                 chestSize, chosen, bathwear);
     }
 
+    /** The same look to the eye: a slider moved and put back lands within half a percent, not on the same float. */
+    public boolean sameAs(NpcAppearance other) {
+        return close(height, other.height) && close(build, other.build) && close(chestSize, other.chestSize)
+                && skin.equals(other.skin) && eyes.equals(other.eyes) && hair.equals(other.hair)
+                && clothes.equals(other.clothes) && slimArms == other.slimArms && chest == other.chest
+                && sex == other.sex && bathwear.equals(other.bathwear);
+    }
+
+    private static boolean close(float a, float b) {
+        return Math.abs(a - b) < 0.005f;
+    }
+
     /** What she wears in the bath; empty for the towel. */
     public NpcAppearance withBathwear(String part) {
         return new NpcAppearance(height, build, skin, eyes, hair, clothes, slimArms, chest, chestSize, sex, part);

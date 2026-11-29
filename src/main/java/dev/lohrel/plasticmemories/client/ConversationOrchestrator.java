@@ -963,14 +963,16 @@ public final class ConversationOrchestrator {
      * Sends the look; the future says, for the editor's status line, how it went. Drawn parts the look
      * uses go first, one at a time, so the server has them all when the look arrives (ADR 018).
      */
-    private CompletableFuture<String> saveAppearance(UUID npcId, NpcAppearance look, String name) {
+    private CompletableFuture<NpcAppearanceScreen.SaveOutcome> saveAppearance(UUID npcId, NpcAppearance look,
+                                                                              String name) {
         CompletableFuture<String> uploads = CompletableFuture.completedFuture(null);
         for (String part : AppearanceParts.drawn(look)) {
             uploads = uploads.thenCompose(failed -> failed != null
                     ? CompletableFuture.completedFuture(failed) : uploadPart(npcId, part));
         }
         return uploads.thenCompose(failed -> failed != null
-                ? CompletableFuture.completedFuture(failed) : sendLook(npcId, look, name));
+                ? CompletableFuture.completedFuture(new NpcAppearanceScreen.SaveOutcome(false, failed))
+                : sendLook(npcId, look, name));
     }
 
     /** Null when the server has the part; otherwise what went wrong. A part not on this computer is left to the server. */
@@ -991,17 +993,18 @@ public final class ConversationOrchestrator {
         return outcome;
     }
 
-    private CompletableFuture<String> sendLook(UUID npcId, NpcAppearance look, String name) {
+    private CompletableFuture<NpcAppearanceScreen.SaveOutcome> sendLook(UUID npcId, NpcAppearance look, String name) {
         long requestId = nextRequestId.getAndIncrement();
-        CompletableFuture<String> outcome = new CompletableFuture<>();
+        CompletableFuture<NpcAppearanceScreen.SaveOutcome> outcome = new CompletableFuture<>();
         PendingNpcRequests.APPEARANCES.expect(npcId, requestId).orTimeout(3, TimeUnit.SECONDS)
                 .whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> {
                     boolean saved = error == null && answer.result() == NpcProfileResultCode.SUCCESS;
                     if (saved) {
                         renameTarget(npcId, name);
                     }
-                    outcome.complete(error != null ? "Not saved: no answer from the server."
-                            : saved ? "Saved" : "Not saved: " + appearanceResultMessage(answer.result()));
+                    outcome.complete(new NpcAppearanceScreen.SaveOutcome(saved, error != null
+                            ? "Not saved: no answer from the server."
+                            : saved ? "Saved" : "Not saved: " + appearanceResultMessage(answer.result())));
                 }));
         PacketDistributor.sendToServer(new NpcAppearanceUpdatePayload(npcId, requestId, look, name));
         return outcome;

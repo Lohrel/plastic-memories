@@ -40,12 +40,16 @@ public final class NpcAppearanceScreen extends Screen {
     private final Screen parent;
     private final PlasticNpc npc;
     private final boolean canEdit;
-    private final BiFunction<NpcAppearance, String, CompletableFuture<String>> save;
+    private final BiFunction<NpcAppearance, String, CompletableFuture<SaveOutcome>> save;
     private final AppearancePresets presets;
     private NpcAppearance look;
+    /** The look as the NPC has it: what Close would leave her in. */
+    private NpcAppearance savedLook;
     /** Her name as typed; sent with the look only if it was changed (she may have been renamed meanwhile). */
     private String name;
-    private final String originalName;
+    private String savedName;
+    /** Close was pressed once with changes not saved: pressing again throws them away. */
+    private boolean confirmClose;
     /** The player's own parts by layer: read when the screen opens, and again after a drawing is saved. */
     private final Map<String, List<LocalParts.LocalPart>> ownParts = new HashMap<>();
     private boolean ownPartsStale = true;
@@ -59,14 +63,15 @@ public final class NpcAppearanceScreen extends Screen {
 
     public NpcAppearanceScreen(Screen parent, PlasticNpc npc, NpcAppearance look, boolean canEdit,
                                AppearancePresets presets,
-                               BiFunction<NpcAppearance, String, CompletableFuture<String>> save) {
+                               BiFunction<NpcAppearance, String, CompletableFuture<SaveOutcome>> save) {
         // Her name has its own box, and may change while the screen is open.
         super(Component.literal("Appearance"));
         this.parent = parent;
         this.npc = npc;
         this.look = look;
+        this.savedLook = look;
         this.name = npc.getName().getString();
-        this.originalName = name;
+        this.savedName = name;
         this.canEdit = canEdit;
         this.save = save;
         this.presets = presets;
@@ -77,6 +82,8 @@ public final class NpcAppearanceScreen extends Screen {
 
     @Override
     protected void init() {
+        // A rebuild (back from another screen, or the sex setting the chest) may have replaced the warning.
+        confirmClose = false;
         // The turn and tilt bars under the NPC, on the left (see render for the NPC's box).
         preview.addSliders(this::addRenderableWidget, 16, height - 50, Math.max(width / 2 - 30, 140) - 16, 20);
         // Here rather than in the constructor: coming back from the part editor or the presets list
@@ -97,6 +104,7 @@ public final class NpcAppearanceScreen extends Screen {
         nameBox.setValue(name);
         nameBox.setResponder(typed -> {
             name = typed;
+            confirmClose = false;
             status = Component.literal("Not saved yet");
         });
         nameBox.setTooltip(Tooltip.create(Component.literal("Her name")));
@@ -135,7 +143,7 @@ public final class NpcAppearanceScreen extends Screen {
         y += ROW + 4;
         int quarter = (w - 6) / 4;
         addRenderableWidget(Button.builder(Component.literal("Presets"), button -> minecraft.setScreen(
-                        new NpcPresetsScreen(this, presets, look, chosen -> {
+                        new NpcPresetsScreen(this, presets, look, canEdit, chosen -> {
                             if (canEdit) {
                                 change(chosen);
                             }
@@ -163,18 +171,32 @@ public final class NpcAppearanceScreen extends Screen {
 
     private void save() {
         saving = true;
+        confirmClose = false;
         saveButton.active = false;
         status = Component.literal("Saving…");
         // Answered on the game thread (ConversationOrchestrator). The field, not a local: the screen
         // may have been rebuilt meanwhile, with a new button.
-        boolean renaming = !name.equals(originalName);
+        boolean renaming = !name.equals(savedName);
         // The server keeps her name when the new one cannot be one; say so rather than just "Saved".
         String keptName = renaming && NpcNames.clean(name).isEmpty()
                 ? " Her name was kept: a name is 1 to " + NpcNames.MAX_LENGTH + " plain characters." : "";
-        save.apply(look, renaming ? name : "").whenComplete((outcome, failure) -> {
+        NpcAppearance sent = look;
+        String sentName = name;
+        save.apply(sent, renaming ? sentName : "").whenComplete((outcome, failure) -> {
             saving = false;
+            confirmClose = false;
             saveButton.active = canEdit;
-            status = Component.literal(failure == null ? outcome + keptName : "Not saved: something went wrong, try again.");
+            if (failure == null && outcome.saved()) {
+                savedLook = sent;
+                savedName = renaming ? NpcNames.clean(sentName).orElse(savedName) : savedName;
+                if (name.equals(sentName) && !name.equals(savedName)) {
+                    // The name she has now (tidied, or the old one kept): shown, so it is not taken for a change.
+                    name = savedName;
+                    refreshControls = true;
+                }
+            }
+            status = Component.literal(failure != null ? "Not saved: something went wrong, try again."
+                    : outcome.saved() ? outcome.message() + keptName : outcome.message());
         });
     }
 
@@ -284,7 +306,13 @@ public final class NpcAppearanceScreen extends Screen {
     private void change(NpcAppearance next) {
         look = next;
         npc.preview(look);
+        confirmClose = false;
         status = Component.literal("Not saved yet");
+    }
+
+    /** Whether Close would lose something: a look or a name she does not have yet. */
+    private boolean unsaved() {
+        return canEdit && (!look.sameAs(savedLook) || !name.equals(savedName));
     }
 
     @Override
@@ -318,8 +346,14 @@ public final class NpcAppearanceScreen extends Screen {
         return false;
     }
 
+    /** Escape comes here too: changes are only thrown away when asked twice. */
     @Override
     public void onClose() {
+        if (unsaved() && !confirmClose) {
+            confirmClose = true;
+            status = Component.literal("Not saved. Press Save to dress her, or Close again to throw the changes away.");
+            return;
+        }
         minecraft.setScreen(parent);
     }
 
@@ -328,6 +362,10 @@ public final class NpcAppearanceScreen extends Screen {
     public void removed() {
         npc.preview(null);
         super.removed();
+    }
+
+    /** How a save went: whether the NPC now has the look, and what to tell the player. */
+    public record SaveOutcome(boolean saved, String message) {
     }
 
     private enum Field { HEIGHT, BUILD, CHEST_SIZE, SKIN, EYES, HAIR, CLOTHES, BATHWEAR }

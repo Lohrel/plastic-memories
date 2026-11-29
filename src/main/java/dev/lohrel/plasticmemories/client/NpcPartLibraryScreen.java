@@ -88,19 +88,19 @@ public final class NpcPartLibraryScreen extends Screen {
         int y = TOP;
         for (int i = page * rows; i < Math.min(parts.size(), (page + 1) * rows); i++) {
             LocalParts.LocalPart part = parts.get(i);
-            Button row = Button.builder(Component.literal(part.name()), pressed -> {
+            boolean chosen = selected != null && selected.name().equals(part.name());
+            addRenderableWidget(Button.builder(Component.literal(chosen ? "» " + part.name() + " «" : part.name()), pressed -> {
+                if (chosen) {
+                    // Already chosen: keep whatever was typed for it.
+                    return;
+                }
                 selected = part;
                 nameDraft = part.name();
                 confirmDelete = "";
                 status = Component.empty();
                 rebuildWidgets();
-            }).bounds(x, y, w, 20).build();
-            row.active = selected == null || !selected.name().equals(part.name());
-            addRenderableWidget(row);
+            }).bounds(x, y, w, 20).build());
             y += 22;
-        }
-        if (parts.isEmpty()) {
-            status = Component.literal("No parts of your own yet: draw one with New.");
         }
         Button previous = addRenderableWidget(Button.builder(Component.literal("<"), pressed -> {
             page--;
@@ -144,6 +144,10 @@ public final class NpcPartLibraryScreen extends Screen {
 
     private void rename() {
         String to = nameBox.getValue().strip();
+        if (to.equals(selected.name())) {
+            status = Component.literal("Type the new name for \"" + selected.name() + "\" below, then press Rename.");
+            return;
+        }
         try {
             LocalParts.rename(layer, selected.name(), to);
             status = Component.literal("Renamed \"" + selected.name() + "\" to \"" + to + "\".");
@@ -196,6 +200,10 @@ public final class NpcPartLibraryScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        if (parts.isEmpty()) {
+            graphics.drawCenteredString(font, "No parts of your own yet: draw one with New.", width / 4, TOP + 6,
+                    0xA0A0A0);
+        }
         if (selected != null && preview != null) {
             int x = width / 2 + 8;
             int size = Math.max(32, Math.min(MAX_PREVIEW, height - 76 - 16 - TOP));

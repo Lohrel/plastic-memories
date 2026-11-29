@@ -11,12 +11,14 @@ import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * The player's saved looks (ADR 018): save the look being edited under a name, or pick one to put back
- * in the appearance editor. Applying fills the editor only; the NPC changes on the editor's Save.
+ * The player's saved looks (ADR 018): save the look being edited under a name, pick one to put back
+ * in the appearance editor, rename or delete one. Applying fills the editor only; the NPC changes on
+ * the editor's Save.
  */
 public final class NpcPresetsScreen extends Screen {
     private static final int ROWS = 8;
@@ -24,44 +26,60 @@ public final class NpcPresetsScreen extends Screen {
     private final Screen parent;
     private final AppearancePresets presets;
     private final NpcAppearance current;
+    /** Whether the look being edited may be changed: if not, a preset can be kept but not put on. */
+    private final boolean canEdit;
     private final Consumer<NpcAppearance> apply;
     private List<AppearancePreset> saved = List.of();
     private int page;
     private AppearancePreset selected;
     private EditBox nameBox;
+    /** What the name box holds across rebuilds: the chosen preset's name, then whatever was typed. */
+    private String nameDraft = "";
     private String confirmDelete = "";
+    /** A name Save was pressed for once although a preset has it: pressing again replaces that preset. */
+    private String confirmReplace = "";
     private Component status = Component.empty();
 
-    public NpcPresetsScreen(Screen parent, AppearancePresets presets, NpcAppearance current,
+    public NpcPresetsScreen(Screen parent, AppearancePresets presets, NpcAppearance current, boolean canEdit,
                             Consumer<NpcAppearance> apply) {
         super(Component.literal("Saved looks"));
         this.parent = parent;
         this.presets = presets;
         this.current = current;
+        this.canEdit = canEdit;
         this.apply = apply;
     }
 
     @Override
     protected void init() {
         saved = presets.list();
+        if (selected != null) {
+            // Found again by name: renaming or deleting changed the list.
+            String name = selected.name();
+            selected = saved.stream().filter(preset -> preset.name().equals(name)).findFirst().orElse(null);
+        }
         page = Math.min(page, Math.max(0, (saved.size() - 1) / ROWS));
         int w = Math.min(260, width - 32);
         int x = (width - w) / 2;
         int y = 30;
         for (int i = page * ROWS; i < Math.min(saved.size(), (page + 1) * ROWS); i++) {
             AppearancePreset preset = saved.get(i);
-            String label = preset.name() + (missingPart(preset.look()) ? "  (a drawn part is not here)" : "");
-            Button row = Button.builder(Component.literal(label), pressed -> {
+            boolean chosen = selected != null && selected.name().equals(preset.name());
+            String label = (chosen ? "» " : "") + preset.name()
+                    + (missingPart(preset.look()) ? "  (a drawn part is not here)" : "") + (chosen ? " «" : "");
+            addRenderableWidget(Button.builder(Component.literal(label), pressed -> {
+                if (chosen) {
+                    // Already chosen: keep whatever was typed for it.
+                    return;
+                }
                 selected = preset;
+                nameDraft = preset.name();
                 confirmDelete = "";
+                confirmReplace = "";
+                status = Component.empty();
                 rebuildWidgets();
-            }).bounds(x, y, w, 20).build();
-            row.active = selected == null || !selected.name().equals(preset.name());
-            addRenderableWidget(row);
+            }).bounds(x, y, w, 20).build());
             y += 22;
-        }
-        if (saved.isEmpty()) {
-            status = Component.literal("No saved looks yet: name this one below and save it.");
         }
         int bottom = height - 76;
         Button previous = Button.builder(Component.literal("<"), pressed -> {
@@ -76,22 +94,41 @@ public final class NpcPresetsScreen extends Screen {
         }).bounds(x + w - 20, bottom, 20, 20).build();
         next.active = (page + 1) * ROWS < saved.size();
         addRenderableWidget(next);
+        int third = (w - 48 - 4) / 3;
         Button use = Button.builder(Component.literal("Use"), pressed -> {
             apply.accept(selected.look());
             minecraft.setScreen(parent);
-        }).bounds(x + 24, bottom, (w - 48) / 2 - 2, 20).build();
-        use.active = selected != null;
+        }).bounds(x + 24, bottom, third, 20).build();
+        use.active = selected != null && canEdit;
+        if (!canEdit) {
+            use.setTooltip(Tooltip.create(Component.literal(
+                    "Only operators, the host, or whoever placed this NPC can change how it looks.")));
+        }
         addRenderableWidget(use);
+        Button rename = Button.builder(Component.literal("Rename"), pressed -> rename())
+                .bounds(x + 24 + third + 2, bottom, third, 20)
+                .tooltip(Tooltip.create(Component.literal("Gives the chosen look the name typed below.")))
+                .build();
+        rename.active = selected != null;
+        addRenderableWidget(rename);
         Button delete = Button.builder(Component.literal("Delete"), pressed -> delete())
-                .bounds(x + 24 + (w - 48) / 2 + 2, bottom, (w - 48) / 2 - 2, 20).build();
+                .bounds(x + 24 + 2 * (third + 2), bottom, w - 48 - 2 * (third + 2), 20).build();
         delete.active = selected != null;
         addRenderableWidget(delete);
 
         nameBox = addRenderableWidget(new EditBox(font, x, bottom + 24, w - 104, 20, Component.literal("Name")));
         nameBox.setMaxLength(AppearancePresets.MAX_NAME);
         nameBox.setHint(Component.literal("Name for this look").withStyle(style -> style.withColor(0x808080)));
+        nameBox.setValue(nameDraft);
+        nameBox.setResponder(typed -> {
+            nameDraft = typed;
+            confirmReplace = "";
+        });
         addRenderableWidget(Button.builder(Component.literal("Save this look"), pressed -> save())
-                .bounds(x + w - 100, bottom + 24, 100, 20).build());
+                .bounds(x + w - 100, bottom + 24, 100, 20)
+                .tooltip(Tooltip.create(Component.literal("Keeps the look you are editing under the name typed "
+                        + "beside it, on this computer.")))
+                .build());
         addRenderableWidget(Button.builder(Component.literal("Back"), pressed -> onClose())
                 .bounds(x, bottom + 48, w, 20).build());
     }
@@ -102,13 +139,42 @@ public final class NpcPresetsScreen extends Screen {
     }
 
     private void save() {
+        String name = nameBox.getValue().strip();
+        if (presets.exists(name) && !name.equalsIgnoreCase(confirmReplace)) {
+            confirmReplace = name;
+            status = Component.literal("\"" + name + "\" is saved already. Save again to replace it with the look "
+                    + "you are editing.");
+            return;
+        }
         try {
-            presets.save(nameBox.getValue(), current);
-            status = Component.literal("Saved \"" + nameBox.getValue().strip() + "\".");
-            nameBox.setValue("");
+            presets.save(name, current);
+            status = Component.literal("Saved \"" + name + "\".");
+            confirmReplace = "";
+            selected = presets.list().stream().filter(preset -> preset.name().equalsIgnoreCase(name)).findFirst()
+                    .orElse(null);
+            nameDraft = selected != null ? selected.name() : "";
             rebuildWidgets();
         } catch (IOException | IllegalArgumentException failure) {
             status = Component.literal("Could not save: " + failure.getMessage());
+        }
+    }
+
+    private void rename() {
+        String to = nameBox.getValue().strip();
+        if (to.equals(selected.name())) {
+            status = Component.literal("Type the new name for \"" + selected.name() + "\" below, then press Rename.");
+            return;
+        }
+        try {
+            presets.rename(selected.name(), to);
+            status = Component.literal("Renamed \"" + selected.name() + "\" to \"" + to + "\".");
+            selected = new AppearancePreset(to, selected.look());
+            nameDraft = to;
+            confirmDelete = "";
+            confirmReplace = "";
+            rebuildWidgets();
+        } catch (IOException | IllegalArgumentException failure) {
+            status = Component.literal("Could not rename: " + failure.getMessage());
         }
     }
 
@@ -122,6 +188,7 @@ public final class NpcPresetsScreen extends Screen {
             presets.delete(selected.name());
             status = Component.literal("Deleted \"" + selected.name() + "\".");
             selected = null;
+            nameDraft = "";
             confirmDelete = "";
             rebuildWidgets();
         } catch (IOException failure) {
@@ -133,6 +200,10 @@ public final class NpcPresetsScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        if (saved.isEmpty()) {
+            graphics.drawCenteredString(font, "No saved looks yet: name this one below and save it.", width / 2, 36,
+                    0xA0A0A0);
+        }
         graphics.drawCenteredString(font, status, width / 2, height - 90, 0xA0A0A0);
     }
 

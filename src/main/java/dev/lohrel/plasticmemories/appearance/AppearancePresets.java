@@ -61,6 +61,34 @@ public final class AppearancePresets {
         save(new State(presets, state.extras()));
     }
 
+    /** Whether a preset has this name, whatever its capitals: saving under it would replace that one. */
+    public synchronized boolean exists(String name) {
+        return indexOf(load().presets(), name == null ? "" : name.strip()) >= 0;
+    }
+
+    /** Gives a preset a new name, in its place in the list; never over another preset. */
+    public synchronized void rename(String from, String to) throws IOException {
+        String trimmed = to == null ? "" : to.strip();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_NAME) {
+            throw new IllegalArgumentException("A preset name is 1 to " + MAX_NAME + " characters.");
+        }
+        State state = load();
+        List<Stored> presets = new ArrayList<>(state.presets());
+        int at = indexOf(presets, from == null ? "" : from.strip());
+        if (at < 0) {
+            throw new IllegalArgumentException("\"" + from + "\" is not there any more.");
+        }
+        int clash = indexOf(presets, trimmed);
+        if (clash >= 0 && clash != at) {
+            throw new IllegalArgumentException("\"" + trimmed + "\" exists already.");
+        }
+        Stored old = presets.get(at);
+        JsonObject raw = old.raw().deepCopy();
+        raw.addProperty("name", trimmed);
+        presets.set(at, new Stored(raw, new AppearancePreset(trimmed, old.preset().look())));
+        save(new State(presets, state.extras()));
+    }
+
     public synchronized void delete(String name) throws IOException {
         State state = load();
         List<Stored> presets = new ArrayList<>(state.presets());

@@ -53,6 +53,54 @@ final class AppearancePresetsTest {
     }
 
     @Test
+    void aPresetCanBeRenamedKeepingItsLookAndPlace() throws Exception {
+        presets().save("Mia", NpcAppearance.DEFAULT.withSkin("dark"));
+        presets().save("Rin", NpcAppearance.DEFAULT);
+
+        presets().rename("mia", "Mia in winter");
+
+        assertEquals(List.of("Mia in winter", "Rin"), presets().list().stream().map(AppearancePreset::name).toList());
+        assertEquals("dark", presets().list().get(0).look().skin());
+    }
+
+    @Test
+    void renamingNeverReplacesAnotherPreset() throws Exception {
+        presets().save("Mia", NpcAppearance.DEFAULT);
+        presets().save("Rin", NpcAppearance.DEFAULT);
+
+        assertThrows(IllegalArgumentException.class, () -> presets().rename("Mia", "rin"));
+        assertThrows(IllegalArgumentException.class, () -> presets().rename("Nobody", "Someone"));
+        assertThrows(IllegalArgumentException.class, () -> presets().rename("Mia", "  "));
+        assertEquals(List.of("Mia", "Rin"), presets().list().stream().map(AppearancePreset::name).toList());
+    }
+
+    @Test
+    void renamingCanChangeOnlyTheCapitals() throws Exception {
+        presets().save("mia", NpcAppearance.DEFAULT);
+
+        presets().rename("mia", "Mia");
+
+        assertEquals(List.of("Mia"), presets().list().stream().map(AppearancePreset::name).toList());
+        assertTrue(presets().exists("MIA"));
+    }
+
+    @Test
+    void renamingKeepsFieldsFromANewerBuild() throws Exception {
+        Files.writeString(folder.resolve("presets.json"), """
+                {"version": 1, "presets": [
+                  {"name": "Old", "sparkle": 3, "look": {"height": 1.0, "skin": "light", "glasses": "round"}}
+                ]}""");
+
+        presets().rename("Old", "Older");
+
+        var json = JsonParser.parseString(Files.readString(folder.resolve("presets.json"))).getAsJsonObject();
+        var old = json.getAsJsonArray("presets").get(0).getAsJsonObject();
+        assertEquals("Older", old.get("name").getAsString());
+        assertEquals(3, old.get("sparkle").getAsInt());
+        assertEquals("round", old.getAsJsonObject("look").get("glasses").getAsString());
+    }
+
+    @Test
     void drawnPartsAreKeptByName() throws Exception {
         String drawn = PartPixels.idOf(new byte[PartPixels.BYTES]);
         presets().save("Drawn", NpcAppearance.DEFAULT.withSkin(drawn));
