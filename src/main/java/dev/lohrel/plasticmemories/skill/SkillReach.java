@@ -1,9 +1,8 @@
 package dev.lohrel.plasticmemories.skill;
 
 /**
- * How far from an NPC a player may be when asking for a skill, in blocks. Within earshot for most;
- * farther for being called along, since "follow me" is shouted to someone left behind, and for ending
- * or pausing it again: whatever can be started from afar can be stopped from as far.
+ * How far from an NPC a player may be when asking for a skill, in blocks. Chat reaches only as far as
+ * {@code USUAL} (Earshot); the longer reach is left for typed commands such as {@code /plasticmemories stop}.
  */
 public final class SkillReach {
     public static final double USUAL = 32.0;

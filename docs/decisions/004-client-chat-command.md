@@ -16,6 +16,13 @@ The selection command, private messages, provider requests, and NPC replies must
 
 Resolve only nearby, client-known, supported NPCs. Match names predictably. Missing and ambiguous names do not start a conversation. The server independently resolves and validates the NPC only when the client later requests a shared-world skill.
 
+## Earshot (2026-11-28)
+
+A private line is only heard within 32 blocks of the NPC, the distance a conversation can be started
+from and most skills asked. Farther away, or with her not loaded on the client at all, the line is
+held back with "You're too far from <name> to hear you." and no provider call; the conversation
+stays open. Typed commands (`/plasticmemories stop`, `do`) keep the server's own reach.
+
 ## Consequences
 
 - No custom conversation GUI is required.

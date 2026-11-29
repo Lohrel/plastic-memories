@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.card.CardBindingStore;
 import dev.lohrel.plasticmemories.card.CharacterCardFolder;
 import dev.lohrel.plasticmemories.card.CharacterCards;
 import dev.lohrel.plasticmemories.conversation.ConversationState;
+import dev.lohrel.plasticmemories.conversation.Earshot;
 import dev.lohrel.plasticmemories.conversation.ConversationTarget;
 import dev.lohrel.plasticmemories.conversation.NpcCandidate;
 import dev.lohrel.plasticmemories.conversation.NpcTargetResolver;
@@ -82,6 +83,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.OptionalDouble;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -99,7 +101,7 @@ import org.slf4j.Logger;
  */
 public final class ConversationOrchestrator {
     private static final Logger LOGGER = LogUtils.getLogger();
-    static final double TARGET_RANGE = 32.0;
+    static final double TARGET_RANGE = Earshot.RANGE;
 
     private final ConversationState conversation = new ConversationState();
     /** Decides what the NPC does; the language model only writes the line (ADR 010). */
@@ -209,6 +211,11 @@ public final class ConversationOrchestrator {
         }
         var convTarget = target.orElseThrow();
         showLocal(Component.literal("[You -> " + convTarget.name() + "] ").append(message));
+        // Out of earshot the line goes no further, not even to the provider; the conversation stays open.
+        if (!Earshot.hears(distanceSquaredTo(convTarget.npcId()))) {
+            showLocal(Component.literal("[Plastic Memories] " + Earshot.tooFar(convTarget.name())));
+            return;
+        }
         if (requestPending) {
             showLocal(Component.literal("[Plastic Memories] Wait for the current reply before sending another message."));
             return;
@@ -677,6 +684,7 @@ public final class ConversationOrchestrator {
         showLocal(Component.literal("[Plastic Memories] Commands:"));
         showLocal(Component.literal("/plasticmemories \"<NPC name>\" - start a private conversation"));
         showLocal(Component.literal("/plasticmemories leave - return to server chat"));
+        showLocal(Component.literal("(beyond " + (int) Earshot.RANGE + " blocks she can't hear you; walk back and talk)"));
         showLocal(Component.literal("/plasticmemories cook - directly request the selected NPC's COOK skill"));
         showLocal(Component.literal("/plasticmemories food - ask the selected NPC to fetch you food"));
         showLocal(Component.literal("/plasticmemories stop - stop what the selected NPC is doing for you"));
@@ -1215,6 +1223,16 @@ public final class ConversationOrchestrator {
     private ProviderSettingsStore providerSettingsStore() {
         Path path = configDirectory().resolve("provider.json");
         return new ProviderSettingsStore(path);
+    }
+
+    /** From the player to her body as this client sees it; empty when she isn't loaded here. */
+    private static OptionalDouble distanceSquaredTo(UUID npcId) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.player == null) {
+            return OptionalDouble.empty();
+        }
+        Entity npc = findEntity(minecraft, npcId);
+        return npc == null ? OptionalDouble.empty() : OptionalDouble.of(minecraft.player.distanceToSqr(npc));
     }
 
     /** config/plastic_memories/, where everything this client stores lives. */

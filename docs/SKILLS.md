@@ -80,9 +80,9 @@ Two extra gates apply here:
 
 ## Reach
 
-A skill is asked of an NPC from within 32 blocks. `FOLLOW` reaches 64, since "follow me" is called to
-someone left behind, and so do `STOP` and `WAIT`, so whatever is started from afar can be ended from as
-far (`SkillReach`). How far a task then takes her is the task's own: `CHOP` goes up to 128 blocks for a
+A skill is asked of an NPC from within 32 blocks, the distance she hears a private line from (beyond
+it the line is held back: "You're too far from <name> to hear you"). The server lets `FOLLOW`, `STOP` and
+`WAIT` reach 64, which now only typed commands (`/plasticmemories stop`, `do follow`) use (`SkillReach`). How far a task then takes her is the task's own: `CHOP` goes up to 128 blocks for a
 tree, planning its paths that far only while it runs (`FarWalking`).
 
 ## Not skills

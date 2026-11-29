@@ -128,7 +128,7 @@ their own provider.
 
 | Command | |
 | --- | --- |
-| `/plasticmemories "Name"` | start a private conversation with a nearby NPC |
+| `/plasticmemories "Name"` | start a private conversation with a nearby NPC (beyond 32 blocks she can't hear you; the conversation stays open) |
 | `/plasticmemories leave` | go back to normal chat |
 | `/plasticmemories provider` | set up your AI provider |
 | `/plasticmemories voice` | speak to her: push to talk or voice detection |

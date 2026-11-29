@@ -77,7 +77,8 @@ thread. Private dialogue stays on the client. Pathfinding never digs or builds t
    and stays, as in the game.* *She looks for a tree up to 128 blocks around her
    (the one the player looks at first; block by block within 16 blocks, beyond that trees standing in
    the open, chunk by chunk and only in chunks already running), with a longer path reach for that
-   task alone. FOLLOW, WAIT and STOP can be asked from 64 blocks, other skills from 32. EAT: she eats
+   task alone. FOLLOW, WAIT and STOP can be asked from 64 blocks by typed command, other skills from 32;
+   chat reaches 32 (ADR 004, earshot, 2026-11-28). EAT: she eats
    what the player holds out, else her own food, never from a chest.*
 2. Task phases on the server, and her speaking up when a running task fails.
 3. The player-like inventory and its screen; then real tools and durability.
