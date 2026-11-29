@@ -10,7 +10,7 @@ import net.minecraft.world.level.material.FluidState;
 
 /**
  * Finds water to bathe in: one block deep, with a floor to sit on and open air above. A fountain, a
- * garden pond, the shallow edge of a river. Deep water is swimming, not bathing, and a villager in
+ * garden pond, the shallow edge of a river. Deep water is swimming, not bathing, and an NPC in
  * it would only bob.
  */
 final class NearbyBathLocator {

@@ -3,34 +3,18 @@ package dev.lohrel.plasticmemories.server;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.EntityTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
-import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.ai.memory.MemoryStatus;
-import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Walking, for skills that need the NPC to go somewhere.
- *
- * <p>A villager decides where to walk from its brain, and the behaviour that owns that decision
- * stops the navigation whenever its own walk target ends, which it does constantly while the
- * villager goes about its day. A path set straight on the navigation is therefore thrown away a
- * tick or two later, and the NPC stands still next to the chest it was told to open. Setting the
- * brain's walk target instead is what sticks, and it comes with the village's own pathfinding,
- * doors and all.
- *
- * <p>Tasks tick after the brain does, so a target set here wins over whatever the villager decided
- * for itself this tick.
- *
- * <p>Our own NPC (ADR 015) has no brain to argue with: it walks by its navigation directly, and the
- * questions below ("is it threatened", "can it not get there") are answered from the world instead
- * of from memories it does not have.
+ * Walking, for skills that need the NPC to go somewhere. Our NPC (ADR 015) has no villager brain:
+ * it walks by its navigation directly, and "is it threatened" or "can it not get there" are answered
+ * from the world.
  */
 final class NpcNavigator {
     /**
@@ -46,11 +30,9 @@ final class NpcNavigator {
     private final Mob mob;
     private float speed;
     private final MovementProgress progress = new MovementProgress(NO_PROGRESS_TICKS);
-    /** When the current target was set; older complaints belong to a target already given up on. */
-    private long targetSetAt = Long.MIN_VALUE;
-    /** For an NPC without a brain: whether the last path asked for could not be found. */
+    /** Whether the last path asked for could not be found. */
     private boolean pathFailed;
-    /** For an NPC without a brain: where the current path leads, and when it was planned. */
+    /** Where the current path leads, and when it was planned. */
     private BlockPos pathTarget;
     private long pathPlannedAt = Long.MIN_VALUE;
     /** Half a second between plans: a full pathfind every tick after a walking player is wasteful. */
@@ -75,26 +57,15 @@ final class NpcNavigator {
     }
 
     private void walk(PositionTracker target, long gameTime) {
-        Brain<?> brain = mob.getBrain();
-        if (targetSetAt == Long.MIN_VALUE) {
-            targetSetAt = gameTime;
-        }
-        if (brain.checkMemory(MemoryModuleType.WALK_TARGET, MemoryStatus.REGISTERED)) {
-            brain.setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(target, speed, CLOSE_ENOUGH));
-            if (brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)) {
-                brain.setMemory(MemoryModuleType.LOOK_TARGET, target);
-            }
-        } else {
-            planPath(target.currentPosition(), gameTime);
-        }
+        planPath(target.currentPosition(), gameTime);
         Vec3 position = mob.position();
         progress.record(position.x, position.y, position.z, gameTime);
     }
 
     /**
-     * For an NPC without a brain, which walks by its navigation directly. The pathfinder refuses to
-     * plan while the NPC is mid-jump or stepping down, and would drop the path it has too, so planning
-     * waits until it lands (ReachableTargets.plansFromHere); that refusal is not "cannot get there".
+     * The pathfinder refuses to plan while the NPC is mid-jump or stepping down, and would drop the path
+     * it has too, so planning waits until it lands (ReachableTargets.plansFromHere); that refusal is not
+     * "cannot get there".
      */
     private void planPath(Vec3 position, long gameTime) {
         if (!ReachableTargets.plansFromHere(mob)) {
@@ -118,11 +89,7 @@ final class NpcNavigator {
         }
     }
 
-    /**
-     * Keeps the NPC where it is, watching something. A villager with nothing telling it where to be
-     * wanders off within a second or two, which reads as fidgeting when it is supposed to be
-     * standing over a furnace waiting for dinner.
-     */
+    /** Keeps the NPC where it is, watching something: standing over a furnace, waiting for dinner. */
     void waitAt(BlockPos focus, long gameTime) {
         hold(new BlockPosTracker(focus), gameTime);
     }
@@ -133,25 +100,15 @@ final class NpcNavigator {
     }
 
     private void hold(PositionTracker focus, long gameTime) {
-        Brain<?> brain = mob.getBrain();
         // Standing still is not being stuck: the clock for the next walk starts from here.
         resetProgress(gameTime);
         if (threatened()) {
-            // Something is on them. Whatever they were asked to stand and do can wait: keeping the
-            // walk target erased here would hold them still while it closed the distance.
+            // Something is on them. Whatever they were asked to stand and do can wait: holding them
+            // still here would keep them there while it closed the distance.
             return;
         }
-        if (brain.checkMemory(MemoryModuleType.WALK_TARGET, MemoryStatus.REGISTERED)) {
-            // Erased every tick: whatever the villager decided for itself is undone before it gets
-            // anywhere, and the walking behaviour stops the moment its target is gone.
-            brain.eraseMemory(MemoryModuleType.WALK_TARGET);
-        }
-        if (brain.checkMemory(MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)) {
-            brain.setMemory(MemoryModuleType.LOOK_TARGET, focus);
-        } else {
-            Vec3 looking = focus.currentPosition();
-            mob.getLookControl().setLookAt(looking.x, looking.y, looking.z);
-        }
+        Vec3 looking = focus.currentPosition();
+        mob.getLookControl().setLookAt(looking.x, looking.y, looking.z);
         mob.getNavigation().stop();
     }
 
@@ -168,19 +125,11 @@ final class NpcNavigator {
     }
 
     /**
-     * Whether something hostile is close enough to run from. The villager's own senses already
-     * track the nearest one; this only asks how near it is, because a skeleton across the village
-     * is not a reason to walk away from a furnace.
+     * Whether something hostile is close enough to run from: a monster that has its eye on this NPC,
+     * or whoever hurt it last. A skeleton across the village is not a reason to leave a furnace.
      */
     boolean threatened() {
-        Brain<?> brain = mob.getBrain();
-        if (brain.checkMemory(MemoryModuleType.NEAREST_HOSTILE, MemoryStatus.REGISTERED)
-                && brain.checkMemory(MemoryModuleType.HURT_BY, MemoryStatus.REGISTERED)) {
-            return within(brain.getMemory(MemoryModuleType.NEAREST_HOSTILE).orElse(null))
-                    || within(brain.getMemory(MemoryModuleType.HURT_BY).map(damage -> damage.getEntity()).orElse(null));
-        }
-        // No senses of its own to ask: look for a monster that has its eye on this NPC, or whoever
-        // hurt it last. A player's shove is play, not danger.
+        // A player's shove is play, not danger.
         if (!(mob.getLastHurtByMob() instanceof Player) && within(mob.getLastHurtByMob())) {
             return true;
         }
@@ -188,24 +137,18 @@ final class NpcNavigator {
                 monster -> monster.isAlive() && monster.getTarget() == mob).isEmpty();
     }
 
-    private boolean within(net.minecraft.world.entity.Entity threat) {
+    private boolean within(Entity threat) {
         return threat != null
                 && threat.isAlive()
                 && threat.distanceToSqr(mob) <= DANGER_RANGE * DANGER_RANGE;
     }
 
     /**
-     * Whether the NPC cannot get there at all. The walking behaviour works this out while computing
-     * its path, which is sooner and more certain than watching the NPC fail to arrive.
+     * Whether the NPC cannot get there at all: no path could be planned, which is sooner and more
+     * certain than watching it fail to arrive.
      */
     boolean cannotReach() {
-        Brain<?> brain = mob.getBrain();
-        if (!brain.checkMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryStatus.REGISTERED)) {
-            return pathFailed;
-        }
-        return brain.getMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE)
-                .map(since -> since >= targetSetAt)
-                .orElse(false);
+        return pathFailed;
     }
 
     /** Whether the path she is walking stops short of its goal: the pathfinder's best try, not a way there. */
@@ -227,26 +170,13 @@ final class NpcNavigator {
     }
 
     void stop() {
-        Brain<?> brain = mob.getBrain();
-        if (brain.checkMemory(MemoryModuleType.WALK_TARGET, MemoryStatus.REGISTERED)) {
-            brain.eraseMemory(MemoryModuleType.WALK_TARGET);
-        }
-        forgetComplaint(brain);
         mob.getNavigation().stop();
     }
 
     /** Starts the clock again, for when a task moves on to a new target. */
     void resetProgress(long gameTime) {
         progress.reset(gameTime);
-        targetSetAt = gameTime;
         pathFailed = false;
         pathTarget = null;
-        forgetComplaint(mob.getBrain());
-    }
-
-    private void forgetComplaint(Brain<?> brain) {
-        if (brain.checkMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryStatus.REGISTERED)) {
-            brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
-        }
     }
 }

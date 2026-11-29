@@ -15,10 +15,9 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 
 /**
  * Something invisible for an NPC to sit on. Sitting is riding: the game already poses a passenger
- * sitting, so the NPC sits on an armour stand nobody can see rather than this mod inventing a pose
- * for someone else's model.
+ * sitting, so the NPC sits on an armour stand nobody can see and the game does the rest.
  *
- * <p>A rider is also carried, not walking, so the villager's own urges to wander or to swim to the
+ * <p>A rider is also carried, not walking, so the NPC's own urges to wander or to swim to the
  * surface have nothing to act on while seated.
  *
  * <p>A seat must never outlive its task. A chunk that unloads saves the NPC still seated before any

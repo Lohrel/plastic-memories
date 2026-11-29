@@ -27,9 +27,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * <p>Nothing here changes the world or the relationship: these are the moments between the work,
  * and the dialogue around them is what gives them weight.
  *
- * <p>Movement is the villager's arms and the game's own particles. A pose held for the length of a
- * gesture would mean reaching into someone else's model at render time, which is not this mod's
- * code to touch (see {@link NpcGestures}).
+ * <p>Movement is the NPC's own animations where a skill has one (a hug, a kiss), otherwise the arm
+ * swings the game shows by itself (see {@link NpcGestures}) and its own particles.
  */
 final class SocialTask implements NpcTask {
     private static final double MOVEMENT_SPEED = 0.6;

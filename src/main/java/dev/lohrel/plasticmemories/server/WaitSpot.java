@@ -53,7 +53,7 @@ final class WaitSpot {
 
     /**
      * Whether the NPC's own pathfinding would happily stand here: not in fluid, fire, a cobweb or a
-     * berry bush, and not beside one. It is the same judgement the villager makes for every step of
+     * berry bush, and not beside one. It is the same judgement the NPC makes for every step of
      * a walk, so a spot it accepts is one it would have walked to anyway.
      */
     static boolean safeToStand(Mob npc, BlockPos feet) {

@@ -14,8 +14,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * The NPC goes to a spot and stays there until the player says otherwise.
  *
- * <p>Staying is the task, so it holds the NPC's slot the whole time; without it the villager's own
- * day would have them wander off within seconds. Anything else the same player asks for ends it,
+ * <p>Staying is the task, so it holds the NPC's slot the whole time; without it the NPC's own idle
+ * habits would have them wander off within seconds. Anything else the same player asks for ends it,
  * the way asking someone to come along ends their waiting.
  */
 final class WaitTask implements NpcTask {
