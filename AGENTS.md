@@ -49,6 +49,34 @@ Write comments for a human maintainer reading the code for the first time.
 Good: `// Re-path every 10 ticks (0.5 s); computing a new path every tick is wasteful.`
 Bad: `/** Stores an inactive import report. Storing does not make content provider-visible. */`
 
+## Branches, commits and merging
+
+This repository is public. The model training lives in the private `plastic-memories-models` repository.
+
+- `main` is what gets played. Every build installed for play comes from `main`, or from a branch that is merged right after the owner has played it.
+- One branch per change, started from `main`, named `<area>/<short-name>`: `skill/`, `npc/`, `voice/`, `model/`, `ui/`, `infra/`, `docs/`. For example `skill/cook-unreachable`, `voice/moonshine-base`, `docs/adr-031`. A branch is a change, never a category: there is no long-lived "voice branch".
+- Keep branches short. Stack at most one deep: if a change needs another unmerged change, propose merging that one first instead of building on top of it.
+- Push branches to `origin` as you work, so nothing exists only on one computer.
+- Merging into `main`, pushing `main`, and creating, moving or deleting tags need the owner's permission, every time. Ask, naming the builds and what they bring.
+- Merge without squashing (fast-forward or a merge commit), so build numbers keep rising and every step keeps its own commit. Never rewrite the history of `main`.
+- After a merge, delete the branch locally and on `origin`, and remove its worktree.
+- Commit as `Lohrel <Lohrel@users.noreply.github.com>` (set in this repository's config). The subject says in plain words what the mod or the NPC now does, with the ADR and step when there is one: `She fetches the item and count asked for (ADR 025, step 2)`.
+
+## Builds and installs
+
+- A build is named `b<N>`, where N is the commit count of HEAD (`-dev` when built with uncommitted changes). Talk about builds by that name and their plain contents, not by commit hashes or branch names.
+- Install with `tools/install-test.sh "what it brings"`. It refuses while Minecraft runs and refuses `-dev` builds, backs up the jar it replaces, and logs the install in `~/pm-backups/INSTALLED.md`.
+- Install only into the "PlasticMemories test" instance, unless the owner names another one.
+- A build that was installed for play gets an annotated tag `b<N>` once it is on `main` (with permission, like any tag).
+
+## Where things go
+
+- Decisions: `docs/decisions/NNN-short-title.md`. An ADR may be merged while Proposed; its Status line says where it stands.
+- Product, architecture and manual test plans: `docs/`.
+- Model data, training, benchmarks and research reports (including speech and voice model comparisons) go to `plastic-memories-models`, not here.
+- Never commit generated or large files: model checkpoints, voice model files, native libraries, jar backups, benchmark raw data.
+- Game logs, chat recordings and private memories in the Minecraft instances are training data. Never delete, rotate, filter, redact or move them.
+
 ## Verification before completion
 
 - Run the repository check command.
