@@ -1,8 +1,9 @@
 # ADR 032: A wardrobe for every NPC
 
-- Status: Proposed (2026-11-29). The owner chose the slots (three accessories, always on top), the four
-  occasions, "ask, update all by default" for edited items, and that saved outfits and looks stay on the
-  player's computer; the part limits are still open.
+- Status: Accepted (2026-11-29). The owner chose the slots (three accessories, always on top), the four
+  occasions, "ask, update all by default" for edited items, that saved outfits and looks stay on the
+  player's computer, the part limits, and that an imported skin's body is drawn first and is the base
+  every slot is worn over.
 - Date: 2026-11-29
 - Builds on: [ADR 017](017-npc-appearance.md) (layers, everyone sees the same NPC, who may dress),
   [ADR 018](018-drawn-parts-and-presets.md) (drawn parts named by their pixels, the world's part store),
@@ -128,10 +129,22 @@ ADR 018's editor stays.
 
 ### 10. Importing a skin
 
-As ADR 020, then the clothes are split by area: the torso, arms and their layers to **Top**, the legs to
-**Bottom**, the lowest four rows of the legs to **Shoes**. Hair stays hair. The import screen's tools
-gain these three owners. Saving puts the body parts and the items in the wardrobe, and the whole as a
-saved look; Save on the main screen dresses the NPC.
+A downloaded skin nearly always comes fully dressed: under its clothes there is no body. So an import
+goes in this order:
+
+1. **Sort**, as ADR 020, with the clothes split by area: the torso, arms and their layers to **Top**, the
+   legs to **Bottom**, the lowest four rows of the legs to **Shoes**. Hair stays hair. The import screen's
+   tools gain these three owners.
+2. **The body.** The skin layer is what is left: holes where the clothes were, filled with the skin tone
+   and the built-in underclothes, so it already keeps ADR 017's rule. The player then finishes it in the
+   drawing editor, with the sorted clothes shown faded over it, into the bare body with underclothes
+   that this NPC will have.
+3. **The items.** Hair, top, bottom, shoes (and anything moved to a hat or an accessory) become wardrobe
+   items. Each is only its own pixels, worn over whatever body the NPC has: never over the original
+   picture, which is not kept. The same top fits another NPC's body as it fits this one.
+
+Saving puts the body parts and the items in the wardrobe, and the whole as a saved look; Save on the
+main screen dresses the NPC.
 
 ### 11. Saved data
 
