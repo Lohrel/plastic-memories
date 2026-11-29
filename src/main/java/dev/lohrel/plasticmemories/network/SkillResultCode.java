@@ -41,5 +41,7 @@ public enum SkillResultCode {
     /** She has a home, but its storage is not marked: where everything but food and clothes is kept. */
     STORAGE_NOT_MARKED,
     /** She has a home, but its bedroom is not marked: where armour and clothes are kept. */
-    BEDROOM_NOT_MARKED
+    BEDROOM_NOT_MARKED,
+    /** She came back with it but could not get near the player, waited, and still has it. */
+    ASKER_OUT_OF_REACH
 }

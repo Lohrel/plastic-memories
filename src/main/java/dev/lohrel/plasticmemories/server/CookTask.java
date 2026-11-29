@@ -43,7 +43,6 @@ final class CookTask implements NpcTask {
     /** Enough for the furnace to cook what it was given, with room for it to light first. */
     private static final int SMELTING_PATIENCE_TICKS = 20 * 45;
     private static final double MOVEMENT_SPEED = 0.65;
-    private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
     private static final int FURNACE_INGREDIENT_SLOT = 0;
     private static final int FURNACE_FUEL_SLOT = 1;
     private static final int FURNACE_RESULT_SLOT = 2;
@@ -54,6 +53,7 @@ final class CookTask implements NpcTask {
     private final long requestId;
     private final long deadline;
     private final NpcNavigator navigator;
+    private final WalkToAsker toAsker;
     private final List<BlockPos> containerTargets;
     private final List<BlockPos> furnaceTargets;
     /** Null when the NPC already carried everything it needed. */
@@ -67,6 +67,7 @@ final class CookTask implements NpcTask {
     private Item cookedMeal;
     private int cookedCount;
     private Phase phase;
+    private SkillResultCode result;
     private boolean finished;
 
     private enum Phase {
@@ -85,6 +86,7 @@ final class CookTask implements NpcTask {
         this.requestId = requestId;
         this.deadline = originLevel.getGameTime() + MAX_DURATION_TICKS;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
+        this.toAsker = new WalkToAsker(npc.entity(), player, navigator);
         this.containerTargets = containerTargets;
         this.furnaceTargets = furnaceTargets;
         this.gathering = gathering;
@@ -182,7 +184,8 @@ final class CookTask implements NpcTask {
         }
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
-            finish(SkillResultCode.NO_PATH);
+            // Out of time while waiting with the meal is still "couldn't reach you", and she still has it.
+            finish(phase == Phase.DELIVERING ? SkillResultCode.ASKER_OUT_OF_REACH : SkillResultCode.NO_PATH);
             return true;
         }
         switch (phase) {
@@ -387,13 +390,11 @@ final class CookTask implements NpcTask {
         if (cookedMeal != null) {
             npc.hold(stack -> stack.is(cookedMeal));
         }
-        if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
-            deliver();
-            return;
-        }
-        navigator.walkTo(player, gameTime);
-        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
-            finish(SkillResultCode.NO_PATH);
+        switch (toAsker.tick(gameTime)) {
+            case ARRIVED -> deliver();
+            case GAVE_UP -> finish(SkillResultCode.ASKER_OUT_OF_REACH);
+            default -> {
+            }
         }
     }
 
@@ -507,7 +508,13 @@ final class CookTask implements NpcTask {
         }
     }
 
+    /** How it ended, for the game tests; null while it runs or when it stopped without a word. */
+    SkillResultCode result() {
+        return result;
+    }
+
     private void finish(SkillResultCode result) {
+        this.result = result;
         closeContainer();
         navigator.stop();
         finished = true;

@@ -46,7 +46,6 @@ final class ChopTask implements NpcTask {
     /** She may go as far as she looks for a tree, from a player within earshot. */
     private static final double TASK_RANGE = NearbyTreeLocator.RANGE + SkillReach.USUAL;
     private static final double MOVEMENT_SPEED = 0.65;
-    private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
     /** Within an arm's swing of the trunk and seeing it: nobody chops a tree through a wall. */
     private static final ReachableTargets.Arrival CUTTING = ReachableTargets.Arrival.inSight(3);
     /** How long she looks for what fell, once the tree is down, before bringing what she has. */
@@ -71,6 +70,7 @@ final class ChopTask implements NpcTask {
     private final long requestId;
     private final long deadline;
     private final NpcNavigator navigator;
+    private final WalkToAsker toAsker;
     private final TreeShape.Tree tree;
     private final DropPickup pickup;
     /** What she picked up of what fell, and holds for the player (ADR 027 §2), stack by stack. */
@@ -105,6 +105,7 @@ final class ChopTask implements NpcTask {
         this.requestId = requestId;
         this.deadline = originLevel.getGameTime() + MAX_DURATION_TICKS;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
+        this.toAsker = new WalkToAsker(npc.entity(), player, navigator);
         this.tree = tree;
         this.pickup = new DropPickup(player.getUUID());
     }
@@ -186,8 +187,10 @@ final class ChopTask implements NpcTask {
         }
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
-            // Never got to the tree: no way there. Otherwise she was stopped, holding the wood or not.
-            finish(!started && cut.isEmpty() ? SkillResultCode.NO_PATH : SkillResultCode.INTERRUPTED);
+            // Never got to the tree: no way there. On the way back: she couldn't reach them, and keeps the
+            // wood. Otherwise she was stopped, holding the wood or not.
+            finish(phase == Phase.DELIVERING ? SkillResultCode.ASKER_OUT_OF_REACH
+                    : !started && cut.isEmpty() ? SkillResultCode.NO_PATH : SkillResultCode.INTERRUPTED);
             return true;
         }
         // What falls within her reach she picks up as she goes, as a player does.
@@ -419,13 +422,11 @@ final class ChopTask implements NpcTask {
     private void tickDelivery(long gameTime) {
         HeldFor.Allowance theirs = theirs();
         npc.hold(stack -> wasCut(stack) && theirs.left(stack) > 0);
-        if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
-            deliver();
-            return;
-        }
-        navigator.walkTo(player, gameTime);
-        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
-            finish(SkillResultCode.NO_PATH);
+        switch (toAsker.tick(gameTime)) {
+            case ARRIVED -> deliver();
+            case GAVE_UP -> finish(SkillResultCode.ASKER_OUT_OF_REACH);
+            default -> {
+            }
         }
     }
 

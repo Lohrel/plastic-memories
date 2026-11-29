@@ -131,6 +131,8 @@ public final class SkillOutcomes {
                     ? "you have nothing to eat, and the player is not holding out any food"
                     : "you looked " + looked(where, HomeArea.KITCHEN) + " and found no food there, and you carry none";
             case NO_PATH -> "you cannot find a way to get there";
+            case ASKER_OUT_OF_REACH -> "you could not get close enough to the player to hand it over, and you still "
+                    + "have it";
             case NPC_BUSY -> "you are already in the middle of something";
             case RATE_LIMITED -> "you are being asked for too much at once";
             case OUT_OF_RANGE -> "the player is too far away from you";

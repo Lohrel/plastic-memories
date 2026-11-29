@@ -208,6 +208,19 @@ final class NpcNavigator {
                 .orElse(false);
     }
 
+    /** Whether the path she is walking stops short of its goal: the pathfinder's best try, not a way there. */
+    boolean partialPath() {
+        Path path = mob.getNavigation().getPath();
+        return path != null && !path.canReach();
+    }
+
+    /** Plans afresh, without walking it, whether a whole way to {@code target} exists from here now. */
+    boolean canReachNow(Entity target) {
+        // Next to them, as she walks (moveTo plans to within a block), not onto their very block.
+        Path path = mob.getNavigation().createPath(target, CLOSE_ENOUGH);
+        return path != null && path.canReach();
+    }
+
     /** Whether the NPC has stopped making headway: caught on a fence, or boxed in behind a wall. */
     boolean stuck(long gameTime) {
         return progress.stuck(gameTime);

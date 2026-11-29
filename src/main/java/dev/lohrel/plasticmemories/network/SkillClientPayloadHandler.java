@@ -10,6 +10,9 @@ public final class SkillClientPayloadHandler {
     private static final Set<SkillResultCode> SETUP = Set.of(SkillResultCode.NO_CONTAINER, SkillResultCode.NO_FURNACE,
             SkillResultCode.KITCHEN_NOT_MARKED, SkillResultCode.STORAGE_NOT_MARKED, SkillResultCode.BEDROOM_NOT_MARKED);
 
+    /** She holds what she made for them and waits: only the player can close the gap, so they are told. */
+    private static final Set<SkillResultCode> PLAYER_MUST_ACT = Set.of(SkillResultCode.ASKER_OUT_OF_REACH);
+
     private SkillClientPayloadHandler() {
     }
 
@@ -39,6 +42,7 @@ public final class SkillClientPayloadHandler {
     static Optional<String> messageFor(SkillResultPayload payload) {
         boolean command = DirectRequests.answers(payload.requestId(), payload.result());
         return command || DeveloperMode.enabled() || SETUP.contains(payload.result())
+                || PLAYER_MUST_ACT.contains(payload.result())
                 ? Optional.of(SkillResultMessages.message(payload.skill(), payload.result()))
                 : Optional.empty();
     }

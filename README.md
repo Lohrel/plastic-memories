@@ -241,7 +241,7 @@ checks its SHA-256.
 
 Game-facing changes are checked by hand in a disposable Prism Launcher instance, following
 [the manual test](docs/ALPHA-4-MANUAL-TEST.md). Every player in a multiplayer game must run the
-exact same jar: skills and results travel by protocol version (currently 9).
+exact same jar: skills and results travel by protocol version (currently 24).
 
 ## Canonical documents
 

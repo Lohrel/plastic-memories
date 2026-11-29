@@ -36,6 +36,14 @@ final class SkillOutcomesTest {
     }
 
     @Test
+    void sheKnowsSheStillHasWhatSheCouldNotHandOver() {
+        String reason = SkillOutcomes.answer(SkillId.COOK, SkillResultCode.ASKER_OUT_OF_REACH).reason();
+
+        assertTrue(reason.contains("could not get close enough"), reason);
+        assertTrue(reason.contains("still have"), reason);
+    }
+
+    @Test
     void nothingToWorkOnIsSaidPerSkill() {
         assertTrue(SkillOutcomes.answer(SkillId.BATH, SkillResultCode.NO_TARGET).reason().contains("water"));
         assertTrue(SkillOutcomes.answer(SkillId.PET_ANIMAL, SkillResultCode.NO_TARGET).reason().contains("animal"));

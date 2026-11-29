@@ -54,7 +54,6 @@ final class FishTask implements NpcTask {
     /** She fishes from the shore: within a few blocks of the water is arriving (SHORE_REACH_SQUARED on the way). */
     private static final ReachableTargets.Arrival ON_THE_SHORE = ReachableTargets.Arrival.within(3);
     private static final double SHORE_REACH_SQUARED = 3.5 * 3.5;
-    private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
     private static final double STEP_ONTO_SQUARED = 2.0 * 2.0;
     private static final int SEARCH_RANGE = 12;
     private static final int SEARCH_HEIGHT = 4;
@@ -71,6 +70,7 @@ final class FishTask implements NpcTask {
     private final long requestId;
     private final long deadline;
     private final NpcNavigator navigator;
+    private final WalkToAsker toAsker;
     private final BlockPos water;
     private final DropPickup pickup;
     /** The kinds she picked up of her catch, and how many: what she brings. */
@@ -93,6 +93,7 @@ final class FishTask implements NpcTask {
         this.requestId = requestId;
         this.deadline = originLevel.getGameTime() + MAX_DURATION_TICKS;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
+        this.toAsker = new WalkToAsker(npc.entity(), player, navigator);
         this.water = water;
         this.pickup = new DropPickup(player.getUUID());
     }
@@ -127,7 +128,8 @@ final class FishTask implements NpcTask {
         }
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
-            finish(caughtCount == 0 ? SkillResultCode.NO_PATH : SkillResultCode.INTERRUPTED);
+            finish(phase == Phase.DELIVERING ? SkillResultCode.ASKER_OUT_OF_REACH
+                    : caughtCount == 0 ? SkillResultCode.NO_PATH : SkillResultCode.INTERRUPTED);
             return true;
         }
         // What flew to her she picks up as it lands, as a player does.
@@ -311,13 +313,11 @@ final class FishTask implements NpcTask {
 
     private void tickDelivery(long gameTime) {
         npc.hold(stack -> caught.contains(stack.getItem()));
-        if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
-            deliver();
-            return;
-        }
-        navigator.walkTo(player, gameTime);
-        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
-            finish(SkillResultCode.NO_PATH);
+        switch (toAsker.tick(gameTime)) {
+            case ARRIVED -> deliver();
+            case GAVE_UP -> finish(SkillResultCode.ASKER_OUT_OF_REACH);
+            default -> {
+            }
         }
     }
 

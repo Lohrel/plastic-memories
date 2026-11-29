@@ -34,7 +34,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class GiveFoodTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 120; // Hard 2-minute cap for the whole task.
     private static final int TARGET_INTERACTION_TICKS = 60;
-    private static final double DELIVERY_DISTANCE_SQUARED = 2.5 * 2.5;
     private static final double MOVEMENT_SPEED = 0.65;
     private static final int MEAL_TICKS = 20 * 8;
 
@@ -54,6 +53,7 @@ final class GiveFoodTask implements NpcTask {
     /** Null when she brings only what she carries, so there is no container search. */
     private final ContainerSearchProgress containerProgress;
     private final NpcNavigator navigator;
+    private final WalkToAsker toAsker;
     private final Purpose purpose;
     private final SkillId skill;
     private final BringOrder order;
@@ -90,6 +90,7 @@ final class GiveFoodTask implements NpcTask {
         this.deadline = deadline;
         this.containerTargets = containerTargets;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
+        this.toAsker = new WalkToAsker(npc.entity(), player, navigator);
         this.containerProgress = containerProgress;
         this.purpose = purpose;
         this.skill = skill;
@@ -231,8 +232,10 @@ final class GiveFoodTask implements NpcTask {
         }
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
-            // Running out of time almost always means the NPC couldn't get somewhere.
-            finish(SkillResultCode.NO_PATH);
+            boolean bringing = !meal.eating() && (containerProgress == null
+                    || containerProgress.phase() == ContainerSearchProgress.Phase.CARRYING);
+            // On the way back it means she couldn't reach the player, and still has it; else she couldn't get somewhere.
+            finish(bringing ? SkillResultCode.ASKER_OUT_OF_REACH : SkillResultCode.NO_PATH);
             return true;
         }
         if (meal.eating()) {
@@ -364,17 +367,17 @@ final class GiveFoodTask implements NpcTask {
     private void tickDelivery(long gameTime) {
         HeldFor.Allowance allowance = allowance();
         npc.hold(stack -> order.wanted().test(stack) && allowance.left(stack) > 0);
-        if (npc.entity().distanceToSqr(player) <= DELIVERY_DISTANCE_SQUARED) {
-            if (purpose == Purpose.SHARE) {
-                sitDownToEat(gameTime);
-            } else {
-                deliver();
+        switch (toAsker.tick(gameTime)) {
+            case ARRIVED -> {
+                if (purpose == Purpose.SHARE) {
+                    sitDownToEat(gameTime);
+                } else {
+                    deliver();
+                }
             }
-            return;
-        }
-        navigator.walkTo(player, gameTime);
-        if (navigator.cannotReach() || navigator.stuck(gameTime)) {
-            finish(SkillResultCode.NO_PATH);
+            case GAVE_UP -> finish(SkillResultCode.ASKER_OUT_OF_REACH);
+            default -> {
+            }
         }
     }
 

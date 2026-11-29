@@ -54,6 +54,18 @@ final class SkillClientPayloadHandlerTest {
                 SkillResultCode.NO_PATH)).isEmpty());
     }
 
+    /** She stood holding it and nothing said why (play, 2026-11-28): the player needs to know to come closer. */
+    @Test
+    void anAskerSheCouldNotReachIsToldAtOnce() {
+        DeveloperMode.set(false);
+
+        String message = SkillClientPayloadHandler.messageFor(new SkillResultPayload(UUID.randomUUID(), 99L, SkillId.COOK,
+                SkillResultCode.ASKER_OUT_OF_REACH)).orElseThrow();
+
+        assertTrue(message.contains("reach you"), message);
+        assertTrue(message.contains("still has"), message);
+    }
+
     @Test
     void developersCanStillReadWhatHappened() {
         DeveloperMode.set(true);
