@@ -61,7 +61,7 @@ final class PromptBuilderImportedLoreTest {
                 ConversationMemory.empty(),
                 "Hello",
                 "You have agreed to cook a meal, and you are setting off to do it now.",
-                NpcProfile.empty(),
+                NpcProfile.create("A guardian of the grove.", "", "", ""),
                 new ImportedPromptContext(Optional.of(card), List.of(
                         new ImportedPromptContext.PlacedLoreEntry(lore, LorebookPlacement.AFTER_CHARACTER))));
 
@@ -95,6 +95,20 @@ final class PromptBuilderImportedLoreTest {
         assertTrue(system.contains("Welcome, traveller."), system);
         assertFalse(system.contains("bows deeply") || system.contains("smiles faintly"), system);
         assertFalse(system.contains("roleplay") || system.contains("NARRATIVE"), "labelled as facts: " + system);
+    }
+
+    /** The owner, 2026-11-29: a field the card leaves empty is not sent as an empty label. */
+    @Test
+    void aCardsEmptyFieldsAreLeftOut() {
+        ImportedCharacterCard card = new ImportedCharacterCard(
+                "Warden", "A guardian.", "", "  ", "", List.of(), "", "fixture", "", List.of(), "", "", "", "",
+                Optional.empty());
+
+        String system = build(new ImportedPromptContext(Optional.of(card), List.of())).messages().getFirst().content();
+
+        assertTrue(system.contains("Name: Warden\nDescription: A guardian.\n[END IMPORTED CARD]"), system);
+        assertFalse(system.contains("Personality:") || system.contains("Scenario:")
+                || system.contains("Example dialogue:"), system);
     }
 
     @Test
@@ -157,7 +171,7 @@ final class PromptBuilderImportedLoreTest {
                 ConversationMemory.empty(),
                 "Hello",
                 "You have agreed to cook a meal, and you are setting off to do it now.",
-                NpcProfile.empty(),
+                NpcProfile.create("A guardian of the grove.", "", "", ""),
                 context);
     }
 

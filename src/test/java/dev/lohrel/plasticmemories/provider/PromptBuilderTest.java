@@ -92,6 +92,23 @@ final class PromptBuilderTest {
         assertFalse(system.contains("{kiss}") || system.contains("{shrug}"), system);
     }
 
+    /** The owner, 2026-11-29: empty profile fields are not sent as empty labels; an empty profile not at all. */
+    @Test
+    void emptyProfileFieldsAreLeftOut() {
+        String partial = builder.build(settings, "John", ConversationMemory.empty(), "Hi",
+                "The player is making conversation, not asking you to do anything.",
+                NpcProfile.create("Village healer", "", "  ", ""), ImportedPromptContext.empty())
+                .messages().get(0).content();
+        assertTrue(partial.contains("Description: Village healer\nEnd character profile."), partial);
+        assertFalse(partial.contains("Personality:") || partial.contains("Appearance:")
+                || partial.contains("Backstory:"), partial);
+
+        String none = builder.build(settings, "John", ConversationMemory.empty(), "Hi",
+                "The player is making conversation, not asking you to do anything.", NpcProfile.empty(),
+                ImportedPromptContext.empty()).messages().get(0).content();
+        assertFalse(none.contains("Character profile") || none.contains("Description:"), none);
+    }
+
     /** ADR 025: what her home holds is told as fact, apart from the decision's direction. */
     @Test
     void whatSheKnowsOfHerHomeIsToldAsFact() {

@@ -80,6 +80,8 @@ optional.
   The memory, logs and recordings keep them exactly as written (training data, v15).
 - The player's lines go back as they wrote them: their narration is theirs ("Love you! *kiss*").
 - The card and profile are labelled as facts, not "roleplay" or "narrative".
+- A profile or card field that is empty is left out, label and all; a profile with no field filled is not
+  sent at all (the owner, 2026-11-29).
 
 ### 4. What she has decided is read last
 
