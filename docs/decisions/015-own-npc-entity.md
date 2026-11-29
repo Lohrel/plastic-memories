@@ -63,7 +63,8 @@ more of those skills are built. The entity follows, in this first slice:
 2. Spawn egg and command, a name, a home position, a per-player relationship.
 3. The existing skills running on it.
 4. The first real animations: sit, wave, hug.
-5. MCA removed from the build and the pack.
+5. MCA removed from the build and the pack. Done 2026-11-29: the adapter, the build download and the
+   `mods.toml` dependency are gone, and MCA's villagers are no longer someone to talk to.
 
 ## Consequences
 

@@ -52,7 +52,7 @@ Small interactions that make an NPC feel present. Most are an animation, a sound
 
 Two extra gates apply here:
 
-- **Relationship gates.** Affection needs affection: `KISS` requires a high relationship (and, with MCA, marriage), `HUG` a positive one. The compliance decision handles the "not from you" case naturally, but the server enforces the floor as well.
+- **Relationship gates.** Affection needs affection: `KISS` requires a high relationship, `HUG` a positive one. The compliance decision handles the "not from you" case naturally, but the server enforces the floor as well.
 - **A server switch.** Server owners can turn the social group off entirely, the same way some servers disable PvP.
 
 | Skill | Criteria text | Trigger words | Effort | Gate | Status |

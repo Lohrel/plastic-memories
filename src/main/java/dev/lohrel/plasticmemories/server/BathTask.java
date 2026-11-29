@@ -20,7 +20,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * The NPC finds shallow water nearby, steps in, and sits in it for a minute, washing.
  *
- * <p>Sitting is what makes it a bath rather than a swim: seated, the villager is carried rather
+ * <p>Sitting is what makes it a bath rather than a swim: seated, the NPC is carried rather
  * than standing, so its own urge to keep its head above water has nothing to act on and it does
  * not bob up and down the whole time (see {@link NpcSeat}).
  */

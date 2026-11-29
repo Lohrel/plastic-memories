@@ -250,7 +250,7 @@ final class SocialTask implements NpcTask {
         }
     }
 
-    /** For NPCs that have animations (ours); MCA's villagers ignore it and keep their arm swings. */
+    /** The animation a social skill plays, for NPCs that have animations. */
     private static Optional<NpcGesture> animationFor(SkillId skill) {
         return switch (skill) {
             case HUG -> Optional.of(NpcGesture.HUG);

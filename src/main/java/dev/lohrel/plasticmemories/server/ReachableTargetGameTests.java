@@ -217,7 +217,7 @@ public final class ReachableTargetGameTests {
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
         npc.inventory().setItem(0, new ItemStack(Items.IRON_AXE));
         // A fake player of its own (tests run side by side); it never joins, so other mods' join
-        // handlers (MCA's, in development) stay out of it.
+        // handlers stay out of it.
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "chop-test"));
         placePlayer.accept(player);
         helper.runAfterDelay(LANDING_TICKS, () -> {

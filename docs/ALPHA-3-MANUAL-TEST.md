@@ -1,5 +1,7 @@
 # Alpha 3 manual test
 
+> Historical: written for the MCA Reborn era (ADR 001). MCA was removed on 2026-11-29 (ADR 015); its villagers can no longer be talked to.
+
 Use the isolated PrismLauncher instance **Plastic Memories Test**.
 
 ## Provider

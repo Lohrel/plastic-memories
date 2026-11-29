@@ -57,13 +57,9 @@ Private text does not cross the client/server boundary. Shared-world actions nec
 - Loaded-chunk container discovery, bounded visited-target state, timed interaction, pathing, inventory, and permission validation
 - Structured skill results without private dialogue
 
-### MCA adapter
+### NPC entity
 
-The only module allowed to import MCA implementation classes. It maps an MCA villager to project-owned interfaces and converts MCA state into an allowlisted public snapshot. Prefer public MCA APIs; use minimal Mixins only where no suitable hook exists.
-
-### Future native adapter
-
-A later native NPC entity implements the same project-owned interfaces. Client conversation, memory, skill routing, protocol, and deterministic task contracts remain unchanged.
+The mod's own NPC (`PlasticNpc`, ADR 015), drawn with GeckoLib, which travels inside the mod's jar. Server code reaches it only through the project-owned `NpcHandle` interface (`PlasticNpcHandle`), so tasks, decisions, the protocol and the client conversation do not depend on the entity class. MCA Reborn was the first NPC provider (ADR 001) and was removed once our own entity covered what the mod uses.
 
 ## Core interfaces
 
@@ -93,4 +89,4 @@ The server binds a request to the sending player and resolves the NPC by server-
 
 ## Compatibility policy
 
-Initial compatibility is exactly Minecraft 1.21.1, NeoForge 21.1.234, and MCA 7.7.36-beta.3. Additional versions and loaders are separate ports after the vertical slice is stable.
+Compatibility is Minecraft 1.21.1 and NeoForge 21.1; GeckoLib is bundled. Additional versions and loaders are separate ports after the vertical slice is stable.

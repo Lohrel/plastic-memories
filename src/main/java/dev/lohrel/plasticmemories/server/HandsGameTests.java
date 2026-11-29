@@ -240,7 +240,7 @@ public final class HandsGameTests {
         helper.succeed();
     }
 
-    /** A tool used where it lies (MCA's villagers) wears and breaks just the same. */
+    /** A tool used where it lies in her pack, not in her hand, wears and breaks just the same. */
     @GameTest(template = "empty")
     public static void wearLandsOnAToolWhereItLies(GameTestHelper helper) {
         floor(helper);

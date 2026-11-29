@@ -47,7 +47,7 @@ final class NpcTools {
 
     /**
      * Wears the tool she works with as a player's wears (Unbreaking applies); worn out, it breaks. In her
-     * hand the game shows the break; one used where it lies in an inventory (MCA's villagers) is heard.
+     * hand the game shows the break; one used where it lies in an inventory is heard.
      */
     static void wear(NpcHandle npc, ItemStack tool, int amount) {
         Mob body = npc.entity();

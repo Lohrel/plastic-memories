@@ -1,5 +1,7 @@
 # Alpha 1 manual test
 
+> Historical: written for the MCA Reborn era (ADR 001). MCA was removed on 2026-11-29 (ADR 015); its villagers can no longer be talked to.
+
 Use the PrismLauncher instance **Plastic Memories Test**. It is an isolated minimal instance containing only MCA Reborn and `plastic_memories-0.1.0-alpha.1.jar`; do not use the primary modpack world for this test.
 
 ## Test

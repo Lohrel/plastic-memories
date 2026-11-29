@@ -52,6 +52,10 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 - Importing a skin (ADR 020, Import in the appearance editor): drop a PNG on the screen or pick one from `config/plastic_memories/appearance/import/`; old 64x32 and slim skins are read too. A first guess sorts every pixel into skin, eyes, hair or clothes (the skin layer's gaps filled with the skin tone); a brush, a one-click wand, a selection and a tone picker fix it, with the NPC wearing the result. Saved as four parts and a preset.
 - Saved looks (presets) in `config/plastic_memories/appearance/presets.json`, from the appearance editor's Presets button.
 
+### Removed
+
+- MCA Reborn is no longer needed, nor supported (ADR 015, step 5): the mod runs on its own NPCs only. Worlds that still have MCA installed load as before, but its villagers are no longer someone to talk to or ask things of. Conversations remembered with them stay on each player's computer, untouched.
+
 ### Changed
 
 - `/plasticmemories wait` is now `/plasticmemories stop`; WAIT means going to wait where the player looks.
@@ -63,7 +67,6 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 - Chub is no longer a separate runtime compatibility profile. Chub-hosted card and lorebook files are handled through supported SillyTavern-compatible shapes.
 - Ordinary lorebook activation remains client-global; character-card bindings remain scoped to a local world/player/NPC tuple.
 - Client conversation orchestration now owns provider, memory, profile, skill, and lorebook request flow in one client-side coordinator.
-- Gradle now resolves the pinned MCA Reborn dependency into ignored build output with checksum verification instead of requiring a local `run/mods` JAR.
 
 - The mod now defaults to the provider's own temperature instead of forcing 0.
 - Lorebook entries with unsupported placements or regex keys are skipped one by one instead of blocking the whole lorebook.

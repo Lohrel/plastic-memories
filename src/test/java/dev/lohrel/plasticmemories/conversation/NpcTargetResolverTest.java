@@ -12,8 +12,8 @@ final class NpcTargetResolverTest {
     @Test
     void rejectsDuplicateNearbyNamesAsAmbiguous() {
         var candidates = List.of(
-                new NpcCandidate(UUID.randomUUID(), "John", "mca", 9.0),
-                new NpcCandidate(UUID.randomUUID(), "John", "mca", 16.0));
+                new NpcCandidate(UUID.randomUUID(), "John", "plastic_memories", 9.0),
+                new NpcCandidate(UUID.randomUUID(), "John", "plastic_memories", 16.0));
 
         NpcTargetResolution resolution = NpcTargetResolver.resolve("John", candidates, 32.0);
 
@@ -30,9 +30,9 @@ final class NpcTargetResolverTest {
     }
 
     @Test
-    void resolvesOneNearbyMcaNpcByExactNameIgnoringCase() {
+    void resolvesOneNearbyNpcByExactNameIgnoringCase() {
         UUID johnId = UUID.randomUUID();
-        var candidates = List.of(new NpcCandidate(johnId, "John", "mca", 25.0));
+        var candidates = List.of(new NpcCandidate(johnId, "John", "plastic_memories", 25.0));
 
         NpcTargetResolution resolution = NpcTargetResolver.resolve("john", candidates, 32.0);
 
@@ -41,13 +41,14 @@ final class NpcTargetResolverTest {
         assertEquals(johnId, resolution.target().orElseThrow().npcId());
     }
 
-    /** Our own NPC (ADR 015) is someone to talk to; a cow named John is not. */
+    /** Our own NPC (ADR 015) is someone to talk to; a cow or an MCA villager named John is not. */
     @Test
     void talksToOurNpcsButNotToAnyNamedEntity() {
         UUID ours = UUID.randomUUID();
         var candidates = List.of(
                 new NpcCandidate(ours, "John", "plastic_memories", 9.0),
-                new NpcCandidate(UUID.randomUUID(), "John", "minecraft", 4.0));
+                new NpcCandidate(UUID.randomUUID(), "John", "minecraft", 4.0),
+                new NpcCandidate(UUID.randomUUID(), "John", "mca", 1.0));
 
         var resolution = NpcTargetResolver.resolve("john", candidates, 32.0);
 
@@ -58,7 +59,7 @@ final class NpcTargetResolverTest {
     @Test
     void onlyOurNpcAmongOurEntitiesIsSomeoneToTalkTo() {
         assertTrue(NpcTargetResolver.talkable("plastic_memories:npc"));
-        assertTrue(NpcTargetResolver.talkable("mca:male_villager"));
+        assertFalse(NpcTargetResolver.talkable("mca:male_villager"));
         assertFalse(NpcTargetResolver.talkable("plastic_memories:seat"));
         assertFalse(NpcTargetResolver.talkable("minecraft:villager"));
     }

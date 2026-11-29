@@ -5,15 +5,14 @@ import java.util.Set;
 
 /** Finds the one nearby NPC whose name matches (case-insensitive). Two matches is an error, not a guess. */
 public final class NpcTargetResolver {
-    /** Whose entities can be talked to: our own NPC (ADR 015), and MCA's villagers while they last. */
-    public static final Set<String> NPC_NAMESPACES = Set.of("plastic_memories", "mca");
+    /** Whose entities can be talked to: only our own NPC (ADR 015). */
+    public static final Set<String> NPC_NAMESPACES = Set.of("plastic_memories");
     /** Of our own entities, only the NPC is someone; anything else we add later is not. */
     public static final String OUR_NPC = "plastic_memories:npc";
 
     /** Whether an entity type, by its registry id, is someone to talk to. */
     public static boolean talkable(String entityTypeId) {
-        String namespace = entityTypeId.substring(0, Math.max(0, entityTypeId.indexOf(':')));
-        return "mca".equals(namespace) || OUR_NPC.equals(entityTypeId);
+        return OUR_NPC.equals(entityTypeId);
     }
 
     private NpcTargetResolver() {

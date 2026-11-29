@@ -12,7 +12,7 @@ Before changing code, read `README.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md
 - Let the LLM select only registered high-level skills with bounded arguments. Never let it issue coordinates, commands, inventory mutations, or world operations.
 - Validate skill authorization, NPC identity, distance, ownership, affinity, arguments, cooldowns, inventory, container access, and world permissions on the server.
 - Perform all shared-world mutations through deterministic server code on the server thread.
-- Keep MCA behind project-owned interfaces. Do not copy MCA source code or assets.
+- Do not copy other mods' source code or assets.
 - Preserve a single distributable JAR while isolating client-only classes from dedicated-server class loading.
 
 ## Development discipline
@@ -83,6 +83,6 @@ This repository is public. The model training lives in the private `plastic-memo
 - Run focused tests for the changed behavior.
 - Build the distributable JAR.
 - For game-facing changes, launch the appropriate Minecraft environment and exercise the representative behavior.
-- Review the diff for secrets, private-content logging, unsafe packet handling, unrestricted world mutation, and accidental MCA coupling.
+- Review the diff for secrets, private-content logging, unsafe packet handling, and unrestricted world mutation.
 - Obtain an independent code review before committing any multi-file behavior change.
 - Report only verification actually executed.

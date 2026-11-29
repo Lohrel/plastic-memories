@@ -21,7 +21,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * say something about it.
  *
  * <p>Driven by the moment a mob picks its target rather than by looking around every tick: that is
- * the one instant where the game itself knows a villager is being hunted, and by what.
+ * the one instant where the game itself knows an NPC is being hunted, and by what.
  */
 @EventBusSubscriber(modid = PlasticMemories.MOD_ID)
 public final class NpcDangerWatcher {

@@ -9,7 +9,6 @@ provider receives to write the replies. The host's world only ever sees which sk
 1. **Minecraft 1.21.1 with NeoForge 21.1**, and these mods, identical versions for everyone:
    - `plastic_memories-b<N>.jar`, the same build for everyone (protocol 24: an older copy cannot join);
      remove any older `plastic_memories-*.jar` first, since two copies of the mod will not load
-   - `mca-neoforge-7.7.36-beta.3+1.21.1.jar`
    - Essential, if that is how the world is shared
 2. **Nothing else to install for the decision model**: the bundled jar carries it, for Windows and
    Linux, and unpacks it into `config/plastic_memories/decision-model/` the first time you join a
@@ -20,7 +19,7 @@ provider receives to write the replies. The host's world only ever sees which sk
 
 ## Talking to an NPC
 
-- `/plasticmemories "Name"` starts a private conversation with a nearby villager; ordinary chat then
+- `/plasticmemories "Name"` starts a private conversation with a nearby NPC; ordinary chat then
   goes to them. `/plasticmemories leave` returns to server chat.
 - Ask for things the way you would in a story. What the NPC decides to do starts straight away,
   before the reply arrives.

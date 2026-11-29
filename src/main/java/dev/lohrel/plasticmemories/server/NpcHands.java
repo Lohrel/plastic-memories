@@ -154,7 +154,7 @@ final class NpcHands {
 
     /**
      * Experience the world gave out for her work (a catch, a furnace's), hers as a player's orbs would have
-     * been; an NPC that does not earn it (MCA's villagers) leaves them for players.
+     * been; an NPC that does not earn it leaves them for players.
      */
     static void earn(NpcHandle npc, List<ExperienceOrb> orbs) {
         if (!npc.earnsExperience()) {

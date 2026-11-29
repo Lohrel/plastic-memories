@@ -1,6 +1,5 @@
 package dev.lohrel.plasticmemories.server;
 
-import dev.lohrel.plasticmemories.adapter.mca.McaNpcResolver;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillReach;
@@ -23,12 +22,9 @@ final class ServerNpcs {
         return resolve(entity).isPresent();
     }
 
-    /** Our own NPC first (ADR 015); MCA's villagers while they are still supported. */
+    /** Only our own NPC is someone (ADR 015). */
     private static Optional<NpcHandle> resolve(Entity entity) {
-        if (entity instanceof PlasticNpc npc) {
-            return Optional.of(new PlasticNpcHandle(npc));
-        }
-        return McaNpcResolver.resolve(entity);
+        return entity instanceof PlasticNpc npc ? Optional.of(new PlasticNpcHandle(npc)) : Optional.empty();
     }
 
     /** A supported NPC that is alive and adult; empty otherwise. Distance is not checked. */

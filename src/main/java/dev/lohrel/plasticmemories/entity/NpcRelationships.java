@@ -8,8 +8,8 @@ import net.minecraft.nbt.Tag;
 
 /**
  * How an NPC feels about each player, from -100 to 100, saved with the NPC. It fills the
- * relationship in NpcState that MCA's hearts used to (ADR 015); a fuller relationship engine is a
- * later decision, and would change these numbers, not where they live.
+ * relationship in NpcState (ADR 015); a fuller relationship engine is a later decision, and would
+ * change these numbers, not where they live.
  */
 public final class NpcRelationships {
     private static final int MIN = -100;

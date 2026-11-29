@@ -9,7 +9,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 
-/** What the mod needs from an NPC, independent of which mod provides it: MCA's villagers, or our own NPC. */
+/** What the mod's tasks and decisions need from an NPC, kept apart from the entity class itself. */
 public interface NpcHandle {
     UUID id();
 
@@ -17,7 +17,7 @@ public interface NpcHandle {
 
     Container inventory();
 
-    /** What she holds for whom (ADR 027 §2), kept on the entity whichever mod's NPC she is. */
+    /** What she holds for whom (ADR 027 §2), kept on the entity. */
     default HeldFor heldFor() {
         return entity().getData(NpcAttachments.HELD_FOR);
     }
@@ -25,7 +25,7 @@ public interface NpcHandle {
     /** Whether this player is liked enough to ask for a skill. */
     boolean canAssignSkill(ServerPlayer player);
 
-    /** False while the NPC is busy with its own work (for MCA: an assigned job). */
+    /** False while the NPC is busy with its own work. */
     boolean availableForSkill();
 
     /** How this NPC is doing, from this player's point of view, in our own terms. */
@@ -36,7 +36,7 @@ public interface NpcHandle {
         return Optional.empty();
     }
 
-    /** Plays an animation, for NPCs that have them; MCA's villagers do not, and ignore it. */
+    /** Plays an animation, for NPCs that have them; others ignore it. */
     default void gesture(NpcGesture gesture) {
     }
 
@@ -51,7 +51,7 @@ public interface NpcHandle {
     /**
      * Takes in hand the first thing the NPC carries that a task needs (ADR 027 §1): the axe it chops
      * with, the food it brings. Only what it has: there are no copies for show. An NPC without a
-     * player's hands (MCA's villagers) works with it where it is, in its inventory, without showing it.
+     * player's hands works with it where it is, in its inventory, without showing it.
      *
      * @return the stack itself, so wear and use land on it; empty when the NPC has none of it
      */
@@ -68,7 +68,7 @@ public interface NpcHandle {
 
     /**
      * Eats one of something, already out of whoever's hands it was in, as a player eats: into the food bar,
-     * with what the food does. False for an NPC without a food bar (MCA's villagers): it is just gone.
+     * with what the food does. False for an NPC without a food bar: it is just gone.
      */
     default boolean eatNow(ItemStack one) {
         return false;

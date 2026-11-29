@@ -7,8 +7,7 @@ import net.minecraft.world.entity.Mob;
  * The arm movements an NPC can make without anyone writing an animation. A swing is the one pose
  * the game replicates by itself, so everyone nearby sees it and no packet of ours is involved.
  *
- * <p>Poses that the game does not animate, such as holding both arms out, would mean reaching into
- * the villager's model at render time. That is a different mod's code, so it is not done here.
+ * <p>Poses the game does not animate, such as a hug, are our own animations ({@code NpcHandle.gesture}).
  */
 final class NpcGestures {
     /** A second between reaches: often enough to look busy, rare enough not to look frantic. */

@@ -195,11 +195,11 @@ public final class ConversationOrchestrator {
                 yield 1;
             }
             case NOT_FOUND -> {
-                showLocal(Component.literal("[Plastic Memories] No nearby MCA NPC named \"" + requestedName + "\"."));
+                showLocal(Component.literal("[Plastic Memories] No nearby NPC named \"" + requestedName + "\"."));
                 yield 0;
             }
             case AMBIGUOUS -> {
-                showLocal(Component.literal("[Plastic Memories] More than one nearby MCA NPC is named \""
+                showLocal(Component.literal("[Plastic Memories] More than one nearby NPC is named \""
                         + requestedName + "\"."));
                 yield 0;
             }
@@ -925,7 +925,7 @@ public final class ConversationOrchestrator {
         return 1;
     }
 
-    /** Opens the appearance editor (ADR 017) for the NPC in conversation, if it is one of ours. */
+    /** Opens the appearance editor (ADR 017) for the NPC in conversation, when it is loaded nearby. */
     public int openAppearance() {
         var target = conversation.target();
         Minecraft minecraft = Minecraft.getInstance();
@@ -935,7 +935,7 @@ public final class ConversationOrchestrator {
         }
         var selected = target.orElseThrow();
         if (!(findEntity(minecraft, selected.npcId()) instanceof PlasticNpc)) {
-            showLocal(Component.literal("[Plastic Memories] Only our own NPCs can be dressed; MCA villagers look as MCA made them."));
+            showLocal(Component.literal("[Plastic Memories] That NPC isn't nearby; stand closer to change how they look."));
             return 0;
         }
         long requestId = nextRequestId.getAndIncrement();

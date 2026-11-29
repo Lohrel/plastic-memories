@@ -1,13 +1,13 @@
 # Plastic Memories
 
-**Minecraft villagers you can actually talk to, who remember you, and who do what they agree to.**
+**Minecraft NPCs you can actually talk to, who remember you, and who do what they agree to.**
 
-Plastic Memories brings SillyTavern-style roleplay to Minecraft NPCs. Talk to a villager in your own
+Plastic Memories brings SillyTavern-style roleplay to Minecraft NPCs. Talk to an NPC in your own
 words and they answer in character through the AI provider you choose. When you ask for something,
 they don't just say yes: they cook a real meal at a real furnace, walk you to the blacksmith, sit
 with you to watch the sunset, or turn you down if they don't know you well enough.
 
-Built for NeoForge 1.21.1, on top of MCA Reborn's villagers.
+Built for NeoForge 1.21.1, with NPCs of its own (no other mod needed).
 
 ## What NPCs can do
 
@@ -103,8 +103,8 @@ flowchart LR
 - **Off the game thread**, on its own workers, and loaded in the background when you join a world.
 - **Server-authoritative skills.** Clients are treated as hostile: a packet carries an NPC, a skill
   name and at most one bounded argument. Every target (where to wait, what to look at, which animal
-  to pet) is worked out on the server from the player's own position and facing. Tasks drive the
-  villager's own brain rather than fighting it, and yield to danger.
+  to pet) is worked out on the server from the player's own position and facing. Tasks yield to
+  danger.
 - **Private by construction.** Dialogue, memories, cards and API keys live only on each client, per
   world, player and NPC. The server stores only public NPC profiles.
 
@@ -114,13 +114,14 @@ matching, and machine translation of every seed into the eight supported languag
 
 ## Install
 
-1. Minecraft 1.21.1, NeoForge 21.1, and MCA Reborn 7.7.36.
+1. Minecraft 1.21.1 and NeoForge 21.1. No other mods are needed.
 2. `plastic_memories-b<N>.jar` in `mods/`, **and remove any older `plastic_memories-*.jar` first**: each
    build has its own file name, and two copies of the mod will not load. It carries the decision model
    for Windows and Linux and unpacks it on first use. (The small jar without the model works too, with a
    rules engine that understands a short list of English phrases.)
 3. In game, `/plasticmemories provider` and an API key for any OpenAI-compatible service.
-4. Stand near a villager and `/plasticmemories "Their Name"`.
+4. Place an NPC with the Plastic Memories NPC spawn egg (or `/plasticnpc spawn "Name"`), stand near
+   her and `/plasticmemories "Her Name"`.
 
 Playing with friends: see [docs/PLAYTEST.md](docs/PLAYTEST.md). Every player needs the same jar and
 their own provider.
@@ -231,8 +232,7 @@ Imported content remains client-only and is included in private provider prompts
 
 ## Building
 
-Java 21. The first build downloads the pinned MCA Reborn dependency into `build/dependencies/` and
-checks its SHA-256.
+Java 21.
 
 ```bash
 ./gradlew test

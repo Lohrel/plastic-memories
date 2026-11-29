@@ -20,15 +20,14 @@ The server owns physical and multiplayer-relevant facts, including NPC identity,
 
 NPC character profiles are shared server state. Every nearby player may view them, while only server operators or the singleplayer/LAN host may edit them. The dedicated configuration screen exposes Description, Personality, Appearance, and Backstory. Private conversation continues to use Minecraft's normal chat interface.
 
-## Initial dependency
+## NPCs
 
-The first implementation uses MCA Reborn villagers to validate conversation, privacy, memory, and skill systems. MCA remains behind an adapter so a later native NPC implementation can replace it without rewriting the core systems.
+The mod has its own NPC entity (ADR 015) and needs no other mod. The first implementation used MCA Reborn villagers to validate conversation, privacy, memory, and skill systems (ADR 001); MCA is no longer a dependency.
 
 ## Out of initial scope
 
-- A native NPC entity implementation
 - Multiple Minecraft versions or mod loaders
 - Autonomous life simulation
-- Replacing MCA relationships or families
+- Families and village life of the kind MCA had
 - Arbitrary LLM-generated commands or coordinates
 - Paid or account-entitlement-gated gameplay features

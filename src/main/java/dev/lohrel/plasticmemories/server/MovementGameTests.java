@@ -78,7 +78,7 @@ public final class MovementGameTests {
         floor(helper);
         room(helper, Blocks.STONE);
         door(helper, Blocks.OAK_DOOR);
-        // A player in the world, who never joined the server: no join handler (MCA's) runs for it.
+        // A player in the world, who never joined the server: no join handler runs for it.
         net.minecraft.world.entity.player.Player behind = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         Vec3 inside = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.north()));
         behind.moveTo(inside.x, inside.y, inside.z);
