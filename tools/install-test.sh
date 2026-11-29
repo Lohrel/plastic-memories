@@ -5,7 +5,8 @@
 #   tools/install-test.sh "what this build brings, in plain words"
 #
 # INSTANCE overrides the target (default "PlasticMemories test"); ALLOW_DEV=1 allows a -dev build
-# (one built with uncommitted changes). Voice files are copied from <store>/voice-models/voice when present.
+# (one built with uncommitted changes). Voice files are copied from <store>/voice-models/voice only into an
+# instance that has none yet, so a model swapped in by hand is never overwritten.
 # <store> is ~/Projects/plastic-memories/store unless PM_STORE says otherwise.
 set -euo pipefail
 
@@ -62,9 +63,12 @@ for old in "$instance"/mods/plastic_memories*.jar; do
     echo "Backed up $(basename "$old") -> $dest"
 done
 cp "$jar" "$instance/mods/"
-if [ -d "$voice" ]; then
-    mkdir -p "$instance/config/plastic_memories/voice"
-    cp -r "$voice/." "$instance/config/plastic_memories/voice/"
+# Voice files are copied once, into an instance that has none: a model swapped in by hand stays.
+instance_voice="$instance/config/plastic_memories/voice"
+if [ -d "$voice" ] && [ ! -d "$instance_voice/speech-to-text" ]; then
+    mkdir -p "$instance_voice"
+    cp -rn "$voice/." "$instance_voice/"
+    echo "Voice files copied into the instance (it had none)."
 fi
 
 if [ ! -f "$log" ]; then
