@@ -1,7 +1,8 @@
 # ADR 032: A wardrobe for every NPC
 
-- Status: Proposed (2026-11-29). The owner chose the slots (with accessories), the four occasions, and
-  "ask, update all by default" for edited items; the rest is open for review.
+- Status: Proposed (2026-11-29). The owner chose the slots (three accessories, always on top), the four
+  occasions, "ask, update all by default" for edited items, and that saved outfits and looks stay on the
+  player's computer; the part limits are still open.
 - Date: 2026-11-29
 - Builds on: [ADR 017](017-npc-appearance.md) (layers, everyone sees the same NPC, who may dress),
   [ADR 018](018-drawn-parts-and-presets.md) (drawn parts named by their pixels, the world's part store),
@@ -42,10 +43,11 @@ An NPC's look is split in two:
 | Bottom | the legs and the trouser layer, down to the shoes | |
 | Shoes | the lowest four rows of the legs and their soles | |
 | Full outfit | the torso, arms and legs | a dress or overalls: worn instead of top and bottom |
-| Accessory 1-3 | anywhere | glasses, a necklace, gloves, a belt |
+| Accessory 1-3 | anywhere | bracelets, hairpins, glasses, a sword on the back: always on top |
 
-Stacked bottom first: skin, eyes, bottom, shoes, top (or the full outfit), accessories, hair, hat.
-The armour layer (ADR 027) stays on top of everything.
+Stacked bottom first: skin, eyes, bottom, shoes, top (or the full outfit), hair, hat, then the three
+accessories. Accessories always win: over the clothes, the hair, the fringe and the hat, so a hairpin
+sits on the hair and glasses in front of a fringe. Only the armour layer (ADR 027) is drawn over them.
 
 A slot can be **empty**, and in every outfit but Everyday a slot can be **"as everyday"**. An outfit
 nobody set falls back: Sleepwear to Everyday, Bathwear to the towel (today's behaviour), Swimwear to the
@@ -63,7 +65,17 @@ Each client picks the outfit from what it already sees of the NPC, so everyone s
   still only a name in the catalogue, and switches on this once it is built.
 - **Everyday** otherwise. The appearance screen can show any outfit on her while it is open.
 
-### 4. The wardrobe: named items, shared by every NPC
+### 4. What lives where
+
+- **On the player's computer, only**: the wardrobe (every item and body part they drew, imported or
+  took), saved outfits and saved looks. The server never receives any of it.
+- **On the server, with the NPC**: what she wears, and nothing else: her body and the slots of her four
+  occasions, each part named by its pixels, with those parts' pixels in the world's part store (ADR 018).
+  Her four occasions are kept because each client switches her outfit by itself (section 3), and the
+  player who dressed her may not be online when she takes a bath.
+- Saving an NPC sends exactly that: a part she does not wear is never uploaded.
+
+### 5. The wardrobe: named items, shared by every NPC
 
 The player's own items live on their computer, a library per slot, plus the body parts (skin, eyes).
 Each item has a **name**, a **slot**, and its **picture**, shown as a thumbnail of an NPC wearing it.
@@ -76,7 +88,7 @@ Each item has a **name**, a **slot**, and its **picture**, shown as a thumbnail 
 - **Take into my wardrobe**: on any NPC the player can see, an item it wears can be copied into the
   player's own wardrobe (named "From Mia: top" until renamed). This is how friends share clothes.
 
-### 5. Editing an item updates it everywhere, after asking
+### 6. Editing an item updates it everywhere, after asking
 
 Redrawing "Blue hoodie" saves the new picture under the same item. Then:
 
@@ -87,14 +99,15 @@ Redrawing "Blue hoodie" saves the new picture under the same item. Then:
 - An NPC that was not nearby keeps the old version until its wardrobe is next opened, which says so and
   offers the same update. The index remembers which old pictures each item replaced, for this.
 
-### 6. Saved outfits and saved looks
+### 7. Saved outfits and saved looks
 
 - A **saved outfit** is one occasion's slots under a name ("Mia's pyjamas"). It can be put into any
   occasion of any NPC: the pyjamas as Felix's Sleepwear.
 - A **saved look** is a body and all four outfits ("Mia"): a whole character, to clone.
-- Both can be renamed, replaced only after asking, and deleted after asking.
+- Both can be renamed, replaced only after asking, and deleted after asking. Both stay on the player's
+  computer (section 4): putting one on an NPC and pressing Save sends only what she then wears.
 
-### 7. One screen, one Save
+### 8. One screen, one Save
 
 The wardrobe screen: the NPC on the left, wearing the tab that is open; tabs **Body, Everyday,
 Sleepwear, Bathwear, Swimwear** across the top; under them, one row per slot, each a strip of
@@ -106,21 +119,21 @@ There is one Save, and it dresses the NPC. Drawing an item, importing a skin or 
 things on this computer and says so ("in your wardrobe: press Save to dress her"). Close asks before
 throwing changes away.
 
-### 8. Drawing for a slot
+### 9. Drawing for a slot
 
 The drawing editor greys out what lies outside the slot's area (a top draws on the torso and arms) and
 paints only inside it, so a top and a bottom from different drawings always fit together. A switch,
 "paint anywhere", lifts that for the rare item that needs it, such as a long coat. Everything else in
 ADR 018's editor stays.
 
-### 9. Importing a skin
+### 10. Importing a skin
 
 As ADR 020, then the clothes are split by area: the torso, arms and their layers to **Top**, the legs to
 **Bottom**, the lowest four rows of the legs to **Shoes**. Hair stays hair. The import screen's tools
 gain these three owners. Saving puts the body parts and the items in the wardrobe, and the whole as a
 saved look; Save on the main screen dresses the NPC.
 
-### 10. Saved data
+### 11. Saved data
 
 - **The NPC's look, version 2**: the body, and per occasion a map from slot to part. Loading version 1:
   clothes become Everyday's Full outfit, hair Everyday's Hair, bath wear Bathwear's Full outfit (empty
@@ -147,9 +160,6 @@ saved look; Save on the main screen dresses the NPC.
 
 ## Open questions
 
-- Three accessory slots, or two? Each adds a row to every outfit tab.
-- Accessories under the hair (glasses behind a fringe) or over it (a hair clip)? Proposed: under; an
-  accessory that must sit over the hair is drawn on the hair item instead.
 - Are the new part limits right for a server with many players?
 
 ## Consequences
