@@ -244,7 +244,7 @@ tools/install-test.sh "what it brings"                 # into the Prism test ins
 Builds are named `b<N>`, N being the number of commits that lead to them, so a later build has a bigger
 number; `-dev` means uncommitted changes were built in. The name is in the jar's file name, the Mods
 list's version, `/plasticmemories status` and the game log. `tools/install-test.sh` backs up the jar it
-replaces as `~/pm-backups/<build>.jar` and adds a line to `~/pm-backups/INSTALLED.md`.
+replaces as `~/Projects/plastic-memories/store/builds/<build>.jar` and adds a line to `INSTALLED.md` there.
 
 Game-facing changes are checked by hand in a disposable Prism Launcher instance, following
 [the manual test](docs/ALPHA-4-MANUAL-TEST.md). Every player in a multiplayer game must run the

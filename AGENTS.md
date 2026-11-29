@@ -65,7 +65,7 @@ This repository is public. The model training lives in the private `plastic-memo
 ## Builds and installs
 
 - A build is named `b<N>`, where N is the commit count of HEAD (`-dev` when built with uncommitted changes). Talk about builds by that name and their plain contents, not by commit hashes or branch names.
-- Install with `tools/install-test.sh "what it brings"`. It refuses while Minecraft runs and refuses `-dev` builds, backs up the jar it replaces, and logs the install in `~/pm-backups/INSTALLED.md`.
+- Install with `tools/install-test.sh "what it brings"`. It refuses while Minecraft runs and refuses `-dev` builds, backs up the jar it replaces, and logs the install in `~/Projects/plastic-memories/store/builds/INSTALLED.md`.
 - Install only into the "PlasticMemories test" instance, unless the owner names another one.
 - A build that was installed for play gets an annotated tag `b<N>` once it is on `main` (with permission, like any tag).
 

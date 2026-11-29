@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Installs the play jar the last bundledJar build made (build/libs/plastic_memories-b<N>.jar) into a Prism
-# instance, backs up what was there as ~/pm-backups/<its build>.jar, and logs it in ~/pm-backups/INSTALLED.md.
+# instance, backs up what was there as <store>/builds/<its build>.jar, and logs it in <store>/builds/INSTALLED.md.
 #
 #   tools/install-test.sh "what this build brings, in plain words"
 #
 # INSTANCE overrides the target (default "PlasticMemories test"); ALLOW_DEV=1 allows a -dev build
-# (one built with uncommitted changes). Voice files are copied from ~/pm-voice-files/voice when present.
+# (one built with uncommitted changes). Voice files are copied from <store>/voice-models/voice when present.
+# <store> is ~/Projects/plastic-memories/store unless PM_STORE says otherwise.
 set -euo pipefail
 
 summary="${1:?usage: tools/install-test.sh \"what this build brings\"}"
@@ -14,7 +15,9 @@ summary="${summary//|/\\|}"
 summary="${summary//$'\n'/ }"
 instance_name="${INSTANCE:-PlasticMemories test}"
 instance="$HOME/.local/share/PrismLauncher/instances/$instance_name/minecraft"
-backups="$HOME/pm-backups"
+store="${PM_STORE:-$HOME/Projects/plastic-memories/store}"
+backups="$store/builds"
+voice="$store/voice-models/voice"
 log="$backups/INSTALLED.md"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -59,9 +62,9 @@ for old in "$instance"/mods/plastic_memories*.jar; do
     echo "Backed up $(basename "$old") -> $dest"
 done
 cp "$jar" "$instance/mods/"
-if [ -d "$HOME/pm-voice-files/voice" ]; then
+if [ -d "$voice" ]; then
     mkdir -p "$instance/config/plastic_memories/voice"
-    cp -r "$HOME/pm-voice-files/voice/." "$instance/config/plastic_memories/voice/"
+    cp -r "$voice/." "$instance/config/plastic_memories/voice/"
 fi
 
 if [ ! -f "$log" ]; then
