@@ -43,6 +43,6 @@ final class ClientLorebookPromptPipelineTest {
 
         String system = request.messages().getFirst().content();
         assertTrue(system.contains("The forest is protected."));
-        assertTrue(system.indexOf("The forest is protected.") < system.indexOf("Reply with one short turn of dialogue"));
+        assertTrue(system.indexOf("The forest is protected.") < system.indexOf("Write only the words Warden says out loud"));
     }
 }

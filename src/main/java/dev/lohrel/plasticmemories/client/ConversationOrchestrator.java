@@ -55,6 +55,7 @@ import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.NpcDisposition;
+import dev.lohrel.plasticmemories.npc.MomentGesture;
 import dev.lohrel.plasticmemories.npc.NpcMood;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import dev.lohrel.plasticmemories.npc.NpcNames;
@@ -347,7 +348,8 @@ public final class ConversationOrchestrator {
                         }
                         return;
                     }
-                    String dialogue = ModelReplyParser.dialogue(turn.reply());
+                    ModelReplyParser.Reply parsed = ModelReplyParser.parse(turn.reply());
+                    String dialogue = parsed.dialogue();
                     if (targetStillActive) {
                         // The face she makes as she answers (ADR 019): only the expression is sent.
                         turn.decided().decision().tone().choice().expression().ifPresent(face ->
@@ -361,11 +363,16 @@ public final class ConversationOrchestrator {
                         }
                     }
                     recordExchange(convTarget.name(), message, dialogue, turn.decided().decision(),
-                            turn.decided().chosen(), targetStillActive);
+                            turn.decided().chosen(), parsed, targetStillActive);
                     if (!targetStillActive) {
                         return;
                     }
                     showLocal(Component.literal("[" + convTarget.name() + " -> You] ").append(dialogue));
+                    // ADR 031: her gesture is read from her tag; most have no animation yet, so it is only named.
+                    if (DeveloperMode.enabled()) {
+                        parsed.gesture().ifPresent(gesture -> tellPlayer("Gesture: " + gesture.tag()
+                                + " (not animated yet)."));
+                    }
                 }));
     }
 
@@ -775,14 +782,15 @@ public final class ConversationOrchestrator {
     }
 
     private void recordExchange(String npc, String message, String dialogue, DecisionResult decision,
-                                Optional<SkillChoice.Chosen> chosen, boolean tell) {
+                                Optional<SkillChoice.Chosen> chosen, ModelReplyParser.Reply reply, boolean tell) {
         if (recording == null || !recording.active()) {
             return;
         }
         SkillId skill = decision.intent().choice();
         String decided = skill != SkillId.NONE ? skill.name() : decision.beyond() ? "BEYOND" : "NONE";
         try {
-            recording.record(npc, message, dialogue, decided, decision.disputed(), chosen.map(SkillChoice.Chosen::label));
+            recording.record(npc, message, dialogue, decided, decision.disputed(), chosen.map(SkillChoice.Chosen::label),
+                    reply.gesture().map(MomentGesture::tag), reply.tags());
         } catch (IOException exception) {
             if (tell) {
                 showLocal(Component.literal("[Plastic Memories] This exchange could not be recorded."));

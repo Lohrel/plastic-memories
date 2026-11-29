@@ -1,5 +1,6 @@
 package dev.lohrel.plasticmemories.memory;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.lohrel.plasticmemories.storage.PrivateJsonFile;
 import java.io.IOException;
@@ -8,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -62,6 +64,15 @@ public final class SessionRecording {
      */
     public synchronized void record(String npc, String player, String reply, String decision, boolean disputed,
                                     Optional<String> llm) throws IOException {
+        record(npc, player, reply, decision, disputed, llm, Optional.empty(), List.of());
+    }
+
+    /**
+     * @param gesture the gesture her tag named, when it was on the list (ADR 031)
+     * @param tags    every tag she wrote, as written, on the list or not: what the model wrote is kept
+     */
+    public synchronized void record(String npc, String player, String reply, String decision, boolean disputed,
+                                    Optional<String> llm, Optional<String> gesture, List<String> tags) throws IOException {
         if (file.isEmpty()) {
             return;
         }
@@ -74,6 +85,12 @@ public final class SessionRecording {
         if (disputed) {
             line.addProperty("disputed", true);
             llm.ifPresent(chosen -> line.addProperty("llm", chosen));
+        }
+        gesture.ifPresent(tag -> line.addProperty("gesture", tag));
+        if (!tags.isEmpty()) {
+            JsonArray written = new JsonArray();
+            tags.forEach(written::add);
+            line.add("tags", written);
         }
         PrivateJsonFile.appendLine(file.get(), line.toString());
     }

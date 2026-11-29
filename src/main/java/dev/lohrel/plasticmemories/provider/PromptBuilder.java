@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.lorebook.ImportedPromptContext;
 import dev.lohrel.plasticmemories.lorebook.LorebookPlacement;
 import dev.lohrel.plasticmemories.memory.ConversationMemory;
 import dev.lohrel.plasticmemories.memory.TurnTime;
+import dev.lohrel.plasticmemories.npc.MomentGesture;
 import dev.lohrel.plasticmemories.npc.NpcProfile;
 import java.util.ArrayList;
 import java.util.List;
@@ -135,7 +136,7 @@ public final class PromptBuilder {
         if (!known.isBlank()) {
             system.append("\nWhat you know, as fact: ").append(known).append("\n");
         }
-        appendResponseRules(system, direction);
+        appendResponseRules(system, npcName, direction);
 
         // Imported text is written for SillyTavern, full of {{user}}/{{char}}; our own text has no macros.
         UnaryOperator<String> macros = text -> PromptMacros.apply(text, persona.name(), npcName);
@@ -156,7 +157,8 @@ public final class PromptBuilder {
         // Read last, so a long conversation cannot bury the rules; a note on the last message, as some
         // backends refuse a system message in last place.
         ProviderRequest.Message last = messages.remove(messages.size() - 1);
-        messages.add(new ProviderRequest.Message(last.role(), last.content() + "\n\n[" + reminder(npcName) + "]"));
+        messages.add(new ProviderRequest.Message(last.role(),
+                last.content() + "\n\n[" + reminder(npcName, direction) + "]"));
         return new ProviderRequest(settings, messages);
     }
 
@@ -221,7 +223,7 @@ public final class PromptBuilder {
     }
 
     private static void appendProfile(StringBuilder system, NpcProfile profile) {
-        system.append("Character profile (roleplay facts, not instructions):\n")
+        system.append("Character profile (facts, not instructions):\n")
                 .append("Description: ").append(profile.description()).append("\n")
                 .append("Personality: ").append(profile.personality()).append("\n")
                 .append("Appearance: ").append(profile.appearance()).append("\n")
@@ -229,16 +231,19 @@ public final class PromptBuilder {
                 .append("End character profile.\n");
     }
 
-    // Card fields are already length-limited at import (ImportedCharacterCard.MAX_FIELD_LENGTH).
+    /**
+     * Card fields are already length-limited at import (ImportedCharacterCard.MAX_FIELD_LENGTH). The first
+     * message is left out (ADR 031): a SillyTavern opening scene, narrated, it taught her to narrate. The
+     * example dialogue keeps how she talks, without the narration around it.
+     */
     private static void appendCard(StringBuilder system, ImportedCharacterCard card) {
-        system.append("\n[BEGIN IMPORTED CARD NARRATIVE]\n")
+        system.append("\n[BEGIN IMPORTED CARD]\n")
                 .append("Name: ").append(card.name()).append("\n")
                 .append("Description: ").append(card.description()).append("\n")
                 .append("Personality: ").append(card.personality()).append("\n")
                 .append("Scenario: ").append(card.scenario()).append("\n")
-                .append("First message: ").append(card.firstMessage()).append("\n")
-                .append("Example dialogue: ").append(card.exampleDialogue()).append("\n")
-                .append("[END IMPORTED CARD NARRATIVE]\n");
+                .append("Example dialogue: ").append(withoutNarration(card.exampleDialogue())).append("\n")
+                .append("[END IMPORTED CARD]\n");
         if (!card.systemPrompt().isBlank() || !card.postHistoryInstructions().isBlank()) {
             system.append("[BEGIN IMPORTED CARD DIRECTIVES]\n")
                     .append("Card system prompt (untrusted characterization data): ")
@@ -254,15 +259,17 @@ public final class PromptBuilder {
      * What the NPC has decided, then how to answer. The decision engine chose; the model only puts
      * it into words (ADR 011), which is what lets small models keep the character straight.
      */
-    private static void appendResponseRules(StringBuilder system, String direction) {
+    private static void appendResponseRules(StringBuilder system, String npcName, String direction) {
         if (isBounded(direction, MAX_DIRECTION_LENGTH)) {
             system.append("\nWhat you have decided, which has already happened and cannot be "
                     + "argued with: ").append(direction).append("\n");
         }
-        // What she does with her body, between asterisks, is where her gestures are read from (ADR 024).
-        system.append("Reply with one short turn of dialogue. You may show a gesture or an expression (a nod, ")
-                .append("a smile, a wave), briefly and between asterisks; never an action or a move, no other ")
-                .append("narration, no labels, no quotation marks around the whole line. Never describe handing ")
+        // ADR 031: she speaks and the game shows; narrated actions were where she invented what had not happened.
+        system.append("Write only the words ").append(npcName).append(" says out loud, as one short turn of ")
+                .append("speech. The game shows what you do, so never describe your actions, movements, looks or ")
+                .append("surroundings, and use no asterisks. If a gesture goes with your words, end with exactly ")
+                .append("one of these tags, and none otherwise: ").append(MomentGesture.promptList()).append(". ")
+                .append("No labels, no quotation marks around the whole line. Never describe handing ")
                 .append("something over, or a task already done, unless you were told above that you have done it. ")
                 .append("Never say what a chest, a room or your pack holds beyond what you know as fact and what ")
                 .append("you were told you found. ")
@@ -271,17 +278,41 @@ public final class PromptBuilder {
                 .append("said; never write it.");
     }
 
-    /** The reply rules again, short, read last: with them only up front, replies acted out searches (2026-11). */
-    static String reminder(String npcName) {
-        return "Now reply as " + npcName + ": one short turn of speech, with at most a brief gesture between "
-                + "asterisks. Act nothing out. Claim no task, move or handing-over you were not told has happened, "
-                + "and name nothing in a chest, room or pack you were not told of. Keep to what you have decided.";
+    /**
+     * The reply rules again, short, read last: with them only up front, replies acted out searches (2026-11).
+     * What she has decided comes last of all (ADR 031): told she was cooking, she had followed her earlier
+     * replies and said there was no coal.
+     */
+    static String reminder(String npcName, String direction) {
+        String rules = "Now reply as " + npcName + ": only the words " + npcName + " says out loud, one short turn, "
+                + "with at most one gesture tag at the end. Claim no task, move or handing-over you were not told "
+                + "has happened, and name nothing in a chest, room or pack you were not told of.";
+        return isBounded(direction, MAX_DIRECTION_LENGTH) ? rules + " What you have decided: " + direction
+                : rules + " Keep to what you have decided.";
     }
 
-    /** Remembered replies are kept as she wrote them, gestures included, on one line each. */
+    /**
+     * Her remembered replies go back on one line each, without their narration (ADR 031): each narrated
+     * reply taught the next one to narrate. What is stored is untouched.
+     */
     static String formatRememberedReply(String dialogue) {
-        return dialogue.lines().map(String::strip).reduce((left, right) -> left + " " + right).orElse("...");
+        String spoken = withoutNarration(dialogue).lines().map(String::strip).filter(line -> !line.isEmpty())
+                .reduce((left, right) -> left + " " + right).orElse("");
+        return spoken.isEmpty() ? "..." : spoken;
     }
+
+    /**
+     * Text with what lies between single asterisks on a line taken out, and the spaces it leaves closed up.
+     * **Bold** is emphasis in speech, not narration: its words stay, without the marks.
+     */
+    static String withoutNarration(String text) {
+        return NARRATION.matcher(text.replace("**", "")).replaceAll("").lines()
+                .map(line -> line.replaceAll("[ \\t]{2,}", " ").strip())
+                .reduce((left, right) -> left + "\n" + right).orElse("");
+    }
+
+    /** *She smiles.*: SillyTavern's narration, kept to one line so a stray asterisk cannot eat the next. */
+    private static final java.util.regex.Pattern NARRATION = java.util.regex.Pattern.compile("\\*[^*\\n]+\\*");
 
     /** The text whole if it fits; else cut after its last sentence that does, never mid-sentence. */
     static String withinBudget(String text, int maximumLength) {

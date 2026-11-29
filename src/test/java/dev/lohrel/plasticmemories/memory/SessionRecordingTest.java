@@ -79,6 +79,30 @@ final class SessionRecordingTest {
         assertFalse(agreed.has("disputed") || agreed.has("llm"));
     }
 
+    /** ADR 031: the gesture her reply ended with is noted beside it, for v15's data; optional like the rest. */
+    @Test
+    void herGestureIsNotedWhenSheMadeOne() throws Exception {
+        SessionRecording recording = new SessionRecording(directory);
+        Path file = recording.start(now);
+
+        recording.record("Kagura", "hi!", "Hello!", "NONE", false, java.util.Optional.empty(),
+                java.util.Optional.of("wave"), List.of("wave"));
+        recording.record("Kagura", "hug?", "Come here.", "NONE", false, java.util.Optional.empty(),
+                java.util.Optional.empty(), List.of("hug"));
+        recording.record("Kagura", "ok", "Fine.", "NONE", false, java.util.Optional.empty(),
+                java.util.Optional.empty(), List.of());
+
+        List<String> lines = Files.readAllLines(file);
+        JsonObject waved = JsonParser.parseString(lines.get(0)).getAsJsonObject();
+        JsonObject offList = JsonParser.parseString(lines.get(1)).getAsJsonObject();
+        JsonObject plain = JsonParser.parseString(lines.get(2)).getAsJsonObject();
+        assertEquals("wave", waved.get("gesture").getAsString());
+        // A tag off the list is no gesture, but what the model wrote is kept for v15.
+        assertFalse(offList.has("gesture"));
+        assertEquals("hug", offList.getAsJsonArray("tags").get(0).getAsString());
+        assertFalse(plain.has("gesture") || plain.has("tags"));
+    }
+
     @Test
     void anUnwritableFolderIsFoundWhenRecordingStarts() throws Exception {
         Path blocked = directory.resolve("taken");

@@ -205,9 +205,10 @@ final class DecisionDirectionTest {
                 state(-60, NpcMood.MISERABLE, 10, Optional.empty(), false), true);
 
         assertTrue(failed.contains("handing anything over"), failed);
-        assertTrue(failed.contains("a gesture between asterisks is fine"), failed);
         assertTrue(refused.contains("do not act it out"), refused);
-        assertTrue(refused.contains("at most a gesture"), "a shake of the head is still hers: " + refused);
+        // ADR 031: narration is no longer invited anywhere; a gesture is a tag, described in the reply rules.
+        assertFalse(failed.contains("asterisk") || refused.contains("asterisk"), failed + " / " + refused);
+        assertTrue(refused.contains("{shake-head}"), "a shake of the head is still hers: " + refused);
     }
 
     /**

@@ -1,7 +1,8 @@
 # ADR 024: Gestures come from her reply; two decision stages, not three
 
 - Status: Accepted (2026-09-25); built in steps, see the end. Section 1 amended by
-  [ADR 028](028-the-llm-chooses-when-the-models-disagree.md) (2026-11-26): the gate stays
+  [ADR 028](028-the-llm-chooses-when-the-models-disagree.md) (2026-11-26): the gate stays. Sections 2 and 5
+  and step 3 amended by [ADR 031](031-she-speaks-the-game-shows.md) (2026-11-29): her gesture is a tag
 - Date: 2026-09-25
 - Builds on: [ADR 002](002-client-private-chat.md), [ADR 011](011-conversation-pipeline.md),
   [ADR 014](014-outcome-first-cascade.md), [ADR 022](022-refusals-from-real-reasons.md),
@@ -37,6 +38,9 @@ opinion" are retired. The router's TALKING and BEYOND options keep the wording a
 > 173/179 with the gate and 170/179 with the best trigger two stages allow. The gate's wording is trained in v15 like the others.
 
 ### 2. The skills model also reads her reply for a gesture
+
+> **Amended by ADR 031 (2026-11-29).** Her reply is only her spoken words, and she ends it with one gesture
+> tag from the moment families (`{nod}`), which the client takes out. No model reads her reply back.
 
 ```
 player line -> router -> skills model -> server starts the skill -> reply written -> skills model -> gesture
@@ -97,6 +101,9 @@ the reply. The server treats it as a hostile client's request:
 
 ### 5. Her replies as training data, only when the player chooses
 
+> **Amended by ADR 031 (2026-11-29).** No gesture between asterisks: she writes only her words, and the
+> recording notes her tag's gesture as `gesture`.
+
 Her reply rule lets her show a gesture or an expression, briefly between asterisks, and never an
 action or a move: "*falls into step beside you*" after a refusal would be a promise she is not
 keeping (ADR 014). It names no gesture list: the prompt carries no skill vocabulary (ADR 011).
@@ -130,4 +137,5 @@ or the game closes. It is for labelling in the training project; nothing is sent
 2. The gesture list in the mod (`NpcGesture`, in families), the server's gesture request and its
    checks, reachable from a command for testing.
 3. v15: router and skills trained with the reply questions; the client asks them after each reply;
-   WAVE and BOW retired. (The gate stays, per ADR 028.)
+   WAVE and BOW retired. (The gate stays, per ADR 028.) Amended by ADR 031: no reply questions; her tag
+   is her gesture.

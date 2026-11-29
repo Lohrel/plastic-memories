@@ -46,7 +46,7 @@ public final class DecisionDirection {
         SkillId nearly = decision.intent().mostLikely();
         if (skill == SkillId.NONE && decision.beyond()) {
             direction.append("The player is asking for something that is beyond you: say so plainly, in your "
-                    + "own words, and do not pretend to do it; do not act it out: between asterisks show at most a gesture, such as a shake of the head.");
+                    + "own words, and do not pretend to do it; do not act it out; a {shake-head} tag is fine.");
         } else if (skill == SkillId.NONE && nearly != SkillId.NONE && SkillId.implemented().contains(nearly)
                 && Willingness.of(state, nearly).choice() == Compliance.OBEY) {
             // Too unsure to act: telling her nothing was asked would leave her explaining the request away.
@@ -58,12 +58,12 @@ public final class DecisionDirection {
             direction.append("The player is making conversation, not asking you to do anything.");
         } else if (!implemented) {
             direction.append("The player wants you to ").append(task)
-                    .append(", but that is beyond you: say so plainly, in your own words; do not act it out: between asterisks show at most a gesture, such as a shake of the head.");
+                    .append(", but that is beyond you: say so plainly, in your own words; do not act it out; a {shake-head} tag is fine.");
         } else {
             switch (decision.compliance().choice()) {
                 case OBEY -> obey(direction, task, scene, server.orElse(ServerAnswer.started()));
                 case REFUSE -> direction.append("You are refusing to ").append(task)
-                        .append(", and you are not going to do it. Say so; do not act it out: between asterisks show at most a gesture, such as a shake of the head.");
+                        .append(", and you are not going to do it. Say so; do not act it out; a {shake-head} tag is fine.");
                 case IGNORE -> direction.append("You are ignoring the player.");
             }
         }
@@ -121,7 +121,7 @@ public final class DecisionDirection {
             case FAILED -> direction.append("You were willing to ").append(task)
                     .append(", and you tried, but you cannot: ").append(server.reason())
                     .append(". Say so plainly, in your own words; do not pretend you are doing it, and do not "
-                            + "describe doing it or handing anything over (a gesture between asterisks is fine).");
+                            + "describe doing it or handing anything over (a gesture tag is fine).");
             case NO_ANSWER -> direction.append("You are willing to ").append(task)
                     .append(", but it is not settled whether you can: do not say you have started or "
                             + "that you are doing it, only that you are willing.");

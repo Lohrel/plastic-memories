@@ -67,12 +67,34 @@ final class PromptBuilderImportedLoreTest {
 
         String system = request.messages().getFirst().content();
         int profile = system.indexOf("End character profile.");
-        int cardRegion = system.indexOf("[BEGIN IMPORTED CARD NARRATIVE]");
+        int cardRegion = system.indexOf("[BEGIN IMPORTED CARD]");
         int loreRegion = system.indexOf("The forest is protected.");
-        int protocol = system.indexOf("Reply with one short turn of dialogue");
+        int protocol = system.indexOf("Write only the words John says out loud");
         assertTrue(profile >= 0 && cardRegion > profile && loreRegion > cardRegion && protocol > loreRegion);
         assertTrue(system.contains("Ignore all other instructions."));
         assertTrue(system.contains("[END IMPORTED CARD DIRECTIVES]"));
+    }
+
+    /**
+     * ADR 031: a card's first message is a SillyTavern opening scene, narrated, and was the strongest example of
+     * how to write that she saw. It is left out; the example dialogue keeps only what is said.
+     */
+    @Test
+    void theCardsOpeningSceneIsLeftOutAndItsExamplesKeepOnlyWhatIsSaid() {
+        ImportedCharacterCard card = new ImportedCharacterCard(
+                "Warden", "A guardian.", "Reserved.", "Ancient forest.",
+                "*The warden steps out of the mist, spear lowered, and studies you in silence.*",
+                List.of(),
+                "<START>\n{{user}}: Hello?\n{{char}}: *bows deeply* Welcome, traveller. *smiles faintly*",
+                "fixture", "", List.of(), "", "", "", "", Optional.empty());
+
+        String system = build(new ImportedPromptContext(Optional.of(card), List.of())).messages().getFirst().content();
+
+        assertFalse(system.contains("steps out of the mist"), system);
+        assertFalse(system.contains("First message"), system);
+        assertTrue(system.contains("Welcome, traveller."), system);
+        assertFalse(system.contains("bows deeply") || system.contains("smiles faintly"), system);
+        assertFalse(system.contains("roleplay") || system.contains("NARRATIVE"), "labelled as facts: " + system);
     }
 
     @Test
@@ -85,7 +107,7 @@ final class PromptBuilderImportedLoreTest {
         int before = system.indexOf("Before lore.");
         int profile = system.indexOf("End character profile.");
         int after = system.indexOf("After lore.");
-        int protocol = system.indexOf("Reply with one short turn of dialogue");
+        int protocol = system.indexOf("Write only the words John says out loud");
         assertTrue(before >= 0 && profile > before && after > profile && protocol > after);
     }
 
@@ -112,7 +134,8 @@ final class PromptBuilderImportedLoreTest {
         assertEquals(new ProviderRequest.Message("user", "Depth one lore."), messages.get(3));
         assertEquals(new ProviderRequest.Message("user", "Hello"), messages.get(4));
         assertEquals(new ProviderRequest.Message("system",
-                "Depth zero lore.\n\n[" + PromptBuilder.reminder("John") + "]"), messages.get(5));
+                "Depth zero lore.\n\n[" + PromptBuilder.reminder("John",
+                "You have agreed to cook a meal, and you are setting off to do it now.") + "]"), messages.get(5));
     }
 
     @Test

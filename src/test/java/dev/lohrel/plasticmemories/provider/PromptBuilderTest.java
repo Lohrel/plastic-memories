@@ -46,14 +46,14 @@ final class PromptBuilderTest {
         assertTrue(system.contains("Backstory: From the old mine"));
         assertTrue(system.contains("What you have decided"), system);
         assertTrue(system.contains("You have agreed to cook a meal"), system);
-        assertTrue(system.contains("Reply with one short turn of dialogue"));
+        assertTrue(system.contains("Write only the words John says out loud"));
         assertFalse(system.contains("SKILL:"), "the model must not be taught a protocol it could copy");
         assertEquals("system", request.messages().get(0).role());
     }
 
+    /** ADR 031: she writes only what she says; the game shows what she does. A gesture is one tag from a list. */
     @Test
-    void asksForBodyLanguageBetweenAsterisksButNoOtherNarration() {
-        // ADR 024: her gestures are read from her reply, so she shows them, briefly and in her own words.
+    void asksOnlyForHerSpokenWordsAndAGestureTag() {
         ProviderRequest request = builder.build(
                 settings,
                 "John",
@@ -64,9 +64,11 @@ final class PromptBuilderTest {
                 ImportedPromptContext.empty());
 
         String system = request.messages().get(0).content();
-        assertTrue(system.contains("between asterisks"), system);
-        // Only gestures: "*falls into step beside you*" after a refusal would be a promise (ADR 014).
-        assertTrue(system.contains("never an action or a move"), system);
+        assertTrue(system.contains("Write only the words John says out loud"), system);
+        assertTrue(system.contains("The game shows what you do"), system);
+        assertFalse(system.contains("between asterisks"), "narration is no longer invited: " + system);
+        assertTrue(system.contains("{nod}") && system.contains("{shake-head}"), system);
+        assertFalse(system.contains("{hug}"), "a reply never starts a task (ADR 011)");
         assertTrue(system.contains("Never describe handing something over, or a task already done"), system);
         // Play, 2026-11-26: after a search for iron came up empty she invented what the chests held.
         assertTrue(system.contains("Never say what a chest, a room or your pack holds beyond what you know as fact"),
@@ -85,7 +87,7 @@ final class PromptBuilderTest {
 
         String system = request.messages().get(0).content();
         assertTrue(system.contains("In your kitchen: 12 Apple."), system);
-        assertTrue(system.indexOf("In your kitchen") < system.indexOf("Reply with one short turn"), system);
+        assertTrue(system.indexOf("In your kitchen") < system.indexOf("Write only the words John says out loud"), system);
     }
 
     /** Facts past their budget are cut at a sentence, not dropped: the first ones are the essentials. */
@@ -135,10 +137,53 @@ final class PromptBuilderTest {
 
         // A note on the player's line, not a message of its own: some backends refuse a system message last.
         assertEquals("user", last.role());
-        assertEquals("Second\n\n[" + PromptBuilder.reminder("John") + "]", last.content());
-        assertTrue(last.content().contains("between asterisks") && last.content().contains("Act nothing out"));
-        assertTrue(PromptBuilder.reminder("John").length() < 500, "the reminder grew");
+        String decided = "The player is making conversation, not asking you to do anything.";
+        assertEquals("Second\n\n[" + PromptBuilder.reminder("John", decided) + "]", last.content());
+        assertTrue(last.content().contains("only the words John says out loud"), last.content());
+        assertTrue(PromptBuilder.reminder("John", "").length() < 500, "the reminder grew");
         assertTrue(messages.get(0).content().contains("square brackets"), "the system prompt says what the note is");
+    }
+
+    /**
+     * ADR 031, play 2026-11-28: told she was cooking, she said there was no coal, as her earlier replies had.
+     * What she has decided is read last too, so the conversation cannot overrule it.
+     */
+    @Test
+    void whatSheHasDecidedIsRepeatedLast() {
+        ConversationMemory memory = ConversationMemory.empty().append("Cook us something", "There's no coal.");
+        String decided = "You have agreed to cook a meal, and you are already setting off to do it.";
+
+        java.util.List<ProviderRequest.Message> messages = builder.build(settings, "John", memory,
+                "There is coal now", decided, NpcProfile.empty(), ImportedPromptContext.empty()).messages();
+
+        String last = messages.get(messages.size() - 1).content();
+        assertTrue(last.endsWith("What you have decided: " + decided + "]"), last);
+    }
+
+    /**
+     * ADR 031: her old replies go back without their narration, or each narrated reply teaches the next one.
+     * The player's own lines are theirs and go back as written.
+     */
+    @Test
+    void herRememberedRepliesGoBackWithoutNarration() {
+        ConversationMemory memory = ConversationMemory.empty()
+                .append("*waves* Hi!", "*I smile and wave back, brushing my hair aside* Hello there. *I tilt my head*")
+                .append("Ready?", "*I nod slowly*");
+
+        java.util.List<ProviderRequest.Message> messages = builder.build(settings, "John", memory, "Good",
+                "The player is making conversation, not asking you to do anything.", NpcProfile.empty(),
+                ImportedPromptContext.empty()).messages();
+
+        assertEquals("*waves* Hi!", messages.get(1).content());
+        assertEquals("Hello there.", messages.get(2).content());
+        assertEquals("...", messages.get(4).content(), "a reply that was all narration says nothing");
+    }
+
+    /** Review, 2026-11-29: bold is emphasis in speech, and a stray asterisk must not eat the next line. */
+    @Test
+    void boldWordsAndStrayAsterisksAreNotNarration() {
+        assertEquals("I really missed you.", PromptBuilder.formatRememberedReply("I **really** missed you. *I smile*"));
+        assertEquals("2*3 is six. And 4*5?", PromptBuilder.formatRememberedReply("2*3 is six.\nAnd 4*5?"));
     }
 
     @Test
