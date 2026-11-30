@@ -74,6 +74,11 @@ public interface NpcHandle {
         return false;
     }
 
+    /** Her food, 0 to 20 (ADR 027 §1); an NPC without a food bar is never starving. */
+    default int foodLevel() {
+        return 20;
+    }
+
     /** Whether experience is hers to earn (ADR 027 §1); an NPC without it leaves the orbs for players. */
     default boolean earnsExperience() {
         return false;

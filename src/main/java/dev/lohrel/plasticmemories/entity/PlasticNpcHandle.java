@@ -108,6 +108,11 @@ public final class PlasticNpcHandle implements NpcHandle {
     }
 
     @Override
+    public int foodLevel() {
+        return npc.food().foodLevel();
+    }
+
+    @Override
     public boolean eatNow(ItemStack one) {
         npc.eatNow(one);
         return true;

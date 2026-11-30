@@ -132,6 +132,14 @@ final class GiveFoodTask implements NpcTask {
                 .orElse(TaskStartResult.failed(SkillResultCode.INVALID_REQUEST));
     }
 
+    /**
+     * Asked to eat with nothing ready on her (ADR 036 §1.3): ready food fetched from the house for herself,
+     * the kitchen first, and eaten beside the player.
+     */
+    static TaskStartResult forHerself(ServerPlayer player, NpcHandle npc, long requestId) {
+        return start(player, npc, requestId, SkillId.EAT, Purpose.SHARE, BringOrder.meal(Snacks.ready(player.serverLevel())));
+    }
+
     /** At a meal she could not cook for (ADR 033 §2.2): ready food for the player, and she eats beside them. */
     static TaskStartResult snackTogether(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill) {
         return start(player, npc, requestId, skill, Purpose.BRING_AND_SHARE,

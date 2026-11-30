@@ -29,7 +29,11 @@ public record MealFact(Note note, Optional<SkillResultCode> notCooked) {
         SNACK_BEFORE_LUNCH,
         SNACK_BEFORE_DINNER,
         /** Not a meal time, but the player asked her to cook: she does. */
-        COOKED_BETWEEN_MEALS
+        COOKED_BETWEEN_MEALS,
+        /** Asked to eat with only raw food: she cooks it for herself first (ADR 036 §1.3). */
+        HERSELF_COOKING,
+        /** Asked to eat with nothing on her: she fetches something from the house, eaten beside the player. */
+        HERSELF_FETCHING
     }
 
     public MealFact {

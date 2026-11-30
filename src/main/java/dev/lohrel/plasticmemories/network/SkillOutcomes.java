@@ -91,6 +91,9 @@ public final class SkillOutcomes {
             case SNACK_BEFORE_DINNER -> "it is not a meal time (dinner is from 17:00), so you bring a light snack,"
                     + " not a meal";
             case COOKED_BETWEEN_MEALS -> "it is not a meal time, but the player asked you to cook, so you do";
+            case HERSELF_COOKING -> "all the food you have is raw, so you go and cook it for yourself before you eat";
+            case HERSELF_FETCHING -> "you have nothing to eat on you, so you fetch something from the house and eat it"
+                    + " beside the player";
             case NONE -> "";
         };
     }
@@ -169,7 +172,8 @@ public final class SkillOutcomes {
     private static String reason(SkillId skill, SkillResultCode result, Where where) {
         return switch (result) {
             case NO_FOOD -> skill == SkillId.EAT
-                    ? "you have nothing to eat, and the player is not holding out any food"
+                    ? "you have nothing to eat, on you or in the chests you could look in, and the player is not"
+                    + " holding out any food"
                     : where == Where.HOME
                     // The kitchen first, then the rest of the house (ADR 025, amended 2026-11-30).
                     ? "you looked in the kitchen and through the rest of the house and found no food, and you carry none"
@@ -179,6 +183,9 @@ public final class SkillOutcomes {
                     + "have it";
             case HOME_TOO_FAR -> "your home is more than 60 blocks away, too far to go back for it, and there is"
                     + " none in the chests near you";
+            case RAW_REFUSED -> "you would rather not eat what the player holds out to you: it is raw or spoiled"
+                    + " (you are not hungry enough to eat it like that, and would rather it were cooked) or it would"
+                    + " make you ill";
             case NPC_BUSY -> "you are already in the middle of something";
             case RATE_LIMITED -> "you are being asked for too much at once";
             case OUT_OF_RANGE -> "the player is too far away from you";

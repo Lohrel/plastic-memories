@@ -18,6 +18,7 @@ final class SkillResultMessages {
             case ASKER_OUT_OF_REACH -> "The NPC could not reach you to hand it over and still has it. "
                     + "Stand where she can walk up to you.";
             case HOME_TOO_FAR -> "The NPC's home is more than 60 blocks away, and there was none near her. ";
+            case RAW_REFUSED -> "The NPC won't eat that: raw or spoiled food only when starving, and nothing that makes her ill. ";
             case NPC_BUSY -> "The NPC is busy.";
             case RATE_LIMITED -> "Wait before asking for another task.";
             case OUT_OF_RANGE -> "The NPC is too far away.";

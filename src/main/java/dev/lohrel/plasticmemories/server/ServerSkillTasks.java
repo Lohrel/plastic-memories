@@ -192,6 +192,12 @@ public final class ServerSkillTasks {
             case BRING_AND_SHARE -> GiveFoodTask.bringAndShare(player, npc, requestId, skill, detail);
             case AS_ASKED -> createAsAsked(player, npc, skill, requestId, detail);
         };
+        if (skill == SkillId.EAT && plan == MealTimes.Plan.AS_ASKED && start.started()) {
+            // Asked to eat, she cooks or fetches for herself (ADR 036 §1.3): said, so she does not just "eat".
+            MealFact.Note herself = start.task() instanceof CookTask ? MealFact.Note.HERSELF_COOKING
+                    : start.task() instanceof GiveFoodTask ? MealFact.Note.HERSELF_FETCHING : MealFact.Note.NONE;
+            return start.withMeal(MealFact.of(herself));
+        }
         return start.withMeal(MealTimes.fact(plan, skill, detail, dayTime, start.task() instanceof CookTask,
                 start.meal().notCooked()));
     }
