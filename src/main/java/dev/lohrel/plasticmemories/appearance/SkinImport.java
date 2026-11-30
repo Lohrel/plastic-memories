@@ -8,14 +8,15 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Turning a normal skin into our four layers (ADR 020): reading old and slim skins into our wide
- * 64x64 layout, finding the skin tone, and a first guess at which layer each pixel belongs to. The
- * player corrects the guess (LayerSorting). Colours are 0xAARRGGBB, row by row.
+ * Turning a normal skin into our layers (ADR 020, ADR 032 §10): reading old and slim skins into our wide
+ * 64x64 layout, finding the skin tone, and a first guess at which layer each pixel belongs to, its clothes
+ * split by place into top, bottom and shoes. The player corrects the guess (LayerSorting). Colours are
+ * 0xAARRGGBB, row by row.
  */
 public final class SkinImport {
-    /** Our layers, each with the folder its parts go in. */
+    /** Our layers, in the order they are stacked, each with the folder its parts go in. */
     public enum Layer {
-        SKIN("skin"), EYES("eyes"), HAIR("hair"), CLOTHES("clothes");
+        SKIN("skin"), EYES("eyes"), BOTTOM("bottom"), SHOES("shoes"), TOP("top"), HAIR("hair");
 
         public final String folder;
 
@@ -46,13 +47,46 @@ public final class SkinImport {
         };
     }
 
-    /** The outer boxes and the layer they go to: the hat is hair, the rest is clothes. */
-    private static Layer outerLayer(SkinLayout.Box box) {
+    /** Whether a box is an outer layer: the hat is hair, the rest clothes (see {@link #clothesAt}). */
+    private static boolean outer(SkinLayout.Box box) {
         return switch (box) {
-            case HAT -> Layer.HAIR;
-            case JACKET, RIGHT_SLEEVE, LEFT_SLEEVE, RIGHT_TROUSER, LEFT_TROUSER -> Layer.CLOTHES;
-            default -> null;
+            case HAT, JACKET, RIGHT_SLEEVE, LEFT_SLEEVE, RIGHT_TROUSER, LEFT_TROUSER -> true;
+            default -> false;
         };
+    }
+
+    /** Clothes by where they are: the torso and arms a top, the feet shoes, the rest of the legs a bottom. */
+    private static Layer clothesAt(int x, int y) {
+        if (SlotArea.allows(ItemKind.TOP, x, y)) {
+            return Layer.TOP;
+        }
+        return SlotArea.allows(ItemKind.SHOES, x, y) ? Layer.SHOES : Layer.BOTTOM;
+    }
+
+    /** Below this brightness (0-255) a pixel of a built-in skin's body is underclothes, not skin. */
+    private static final int UNDERCLOTHES_BRIGHTNESS = 128;
+
+    /**
+     * The underclothes of a built-in skin (ADR 017), to wear under a downloaded skin's clothes: its dark
+     * pixels on the body below the head (the built-in skins are light-skinned with dark underclothes).
+     */
+    public static int[] underclothes(int[] builtIn) {
+        int[] template = new int[SIZE * SIZE];
+        for (SkinLayout.Face face : SkinLayout.FACES) {
+            if (!inner(face.box()) || face.box() == SkinLayout.Box.HEAD) {
+                continue;
+            }
+            for (int y = face.y(); y < face.y() + face.height(); y++) {
+                for (int x = face.x(); x < face.x() + face.width(); x++) {
+                    int colour = builtIn[y * SIZE + x];
+                    int brightness = (((colour >> 16) & 0xFF) * 3 + ((colour >> 8) & 0xFF) * 6 + (colour & 0xFF)) / 10;
+                    if ((colour >>> 24) != 0 && brightness < UNDERCLOTHES_BRIGHTNESS) {
+                        template[y * SIZE + x] = colour;
+                    }
+                }
+            }
+        }
+        return template;
     }
 
     public static Picture picture(int[] pixels) {
@@ -215,8 +249,7 @@ public final class SkinImport {
         Layer[] owners = new Layer[SIZE * SIZE];
         for (SkinLayout.Face face : SkinLayout.FACES) {
             SkinLayout.Box box = face.box();
-            Layer outer = outerLayer(box);
-            if (!inner(box) && outer == null) {
+            if (!inner(box) && !outer(box)) {
                 continue;
             }
             for (int y = face.y(); y < face.y() + face.height(); y++) {
@@ -225,19 +258,21 @@ public final class SkinImport {
                     if ((colour >>> 24) == 0) {
                         continue;
                     }
-                    owners[y * SIZE + x] = outer != null ? outer : innerGuess(face, y - face.y(), colour, tone);
+                    owners[y * SIZE + x] = box == SkinLayout.Box.HAT ? Layer.HAIR
+                            : outer(box) ? clothesAt(x, y) : innerGuess(face, x, y, colour, tone);
                 }
             }
         }
         return owners;
     }
 
-    private static Layer innerGuess(SkinLayout.Face face, int row, int colour, int tone) {
+    private static Layer innerGuess(SkinLayout.Face face, int x, int y, int colour, int tone) {
+        int row = y - face.y();
         if (closeToTone(colour, tone)) {
             return Layer.SKIN;
         }
         if (face.box() != SkinLayout.Box.HEAD) {
-            return Layer.CLOTHES;
+            return clothesAt(x, y);
         }
         if (face.side() != SkinLayout.Side.FRONT) {
             return Layer.HAIR;

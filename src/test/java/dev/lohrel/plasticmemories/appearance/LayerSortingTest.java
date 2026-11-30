@@ -35,7 +35,7 @@ final class LayerSortingTest {
 
         assertEquals(SkinImport.Layer.HAIR, sorting.owner(20, 20));
         assertEquals(SHIRT, sorting.layer(SkinImport.Layer.HAIR)[20 * 64 + 20]);
-        assertEquals(0, sorting.layer(SkinImport.Layer.CLOTHES)[20 * 64 + 20]);
+        assertEquals(0, sorting.layer(SkinImport.Layer.TOP)[20 * 64 + 20]);
     }
 
     /** One click takes a whole patch of one colour, within its face; other colours stay. */
@@ -45,7 +45,7 @@ final class LayerSortingTest {
         sorting.wand(20, 20, SkinImport.Layer.SKIN);
 
         assertEquals(SkinImport.Layer.SKIN, sorting.owner(27, 31));
-        assertEquals(SkinImport.Layer.CLOTHES, sorting.owner(22, 25));
+        assertEquals(SkinImport.Layer.TOP, sorting.owner(22, 25));
         assertEquals(SkinImport.Layer.SKIN, sorting.owner(12, 12));
     }
 
@@ -55,7 +55,7 @@ final class LayerSortingTest {
         sorting.assignRect(20, 20, 21, 21, SkinImport.Layer.EYES);
 
         assertEquals(SkinImport.Layer.EYES, sorting.owner(21, 21));
-        assertEquals(SkinImport.Layer.CLOTHES, sorting.owner(22, 22));
+        assertEquals(SkinImport.Layer.TOP, sorting.owner(22, 22));
     }
 
     @Test
@@ -73,7 +73,7 @@ final class LayerSortingTest {
         sorting.wand(20, 20, SkinImport.Layer.SKIN);
 
         assertTrue(sorting.undo());
-        assertEquals(SkinImport.Layer.CLOTHES, sorting.owner(20, 20));
+        assertEquals(SkinImport.Layer.TOP, sorting.owner(20, 20));
         assertTrue(sorting.redo());
         assertEquals(SkinImport.Layer.SKIN, sorting.owner(20, 20));
     }

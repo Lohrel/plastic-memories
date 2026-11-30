@@ -14,6 +14,10 @@ import dev.lohrel.plasticmemories.client.parts.LocalParts;
 import dev.lohrel.plasticmemories.client.parts.SkinFiles;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.AppearanceParts;
+import dev.lohrel.plasticmemories.npc.OutfitSlot;
+import dev.lohrel.plasticmemories.npc.Outfit;
+import dev.lohrel.plasticmemories.npc.Occasion;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
@@ -47,7 +51,8 @@ import org.lwjgl.glfw.GLFW;
 public final class NpcSkinImportScreen extends Screen {
     /** What each layer is tinted with in the owners view: easy to tell apart on any skin. */
     private static final Map<Layer, Integer> TINT = new EnumMap<>(Map.of(
-            Layer.SKIN, 0xFF40C040, Layer.EYES, 0xFF4060FF, Layer.HAIR, 0xFFFFD040, Layer.CLOTHES, 0xFFE040E0));
+            Layer.SKIN, 0xFF40C040, Layer.EYES, 0xFF4060FF, Layer.HAIR, 0xFFFFD040, Layer.TOP, 0xFFE040E0,
+            Layer.BOTTOM, 0xFF40D0D0, Layer.SHOES, 0xFFFF8030));
 
     private enum Tool {
         BRUSH("Brush", GLFW.GLFW_KEY_B), WAND("Wand", GLFW.GLFW_KEY_W), SELECT("Select", GLFW.GLFW_KEY_M),
@@ -63,7 +68,7 @@ public final class NpcSkinImportScreen extends Screen {
     }
 
     /** OWNERS tints each pixel by its layer; RESULT stacks the layers; the rest show one layer alone. */
-    private enum View { OWNERS, RESULT, SKIN, EYES, HAIR, CLOTHES }
+    private enum View { OWNERS, RESULT, SKIN, EYES, BOTTOM, SHOES, TOP, HAIR }
 
     private final Screen parent;
     private final PlasticNpc npc;
@@ -83,7 +88,7 @@ public final class NpcSkinImportScreen extends Screen {
     private Component status = Component.empty();
 
     private Tool tool = Tool.WAND;
-    private Layer target = Layer.CLOTHES;
+    private Layer target = Layer.TOP;
     private View view = View.OWNERS;
     private int brushSize = 1;
     private boolean stroking;
@@ -186,13 +191,15 @@ public final class NpcSkinImportScreen extends Screen {
         }
         y += row + 4;
         layerButtons.clear();
+        // Three to a row: six layers in the two rows four used to take.
+        int third = (toolsWidth - 4) / 3;
         for (Layer each : Layer.values()) {
-            int column = each.ordinal() % 2;
+            int column = each.ordinal() % 3;
             // Room on the left of each for its tint square, drawn in render.
             Button button = Button.builder(Component.literal(pretty(each.name())), pressed -> target = each)
-                    .bounds(toolsX + column * (half + 2) + 12, y, half - 12, buttonHeight).build();
+                    .bounds(toolsX + column * (third + 2) + 10, y, third - 10, buttonHeight).build();
             layerButtons.put(each, addRenderableWidget(button));
-            if (column == 1) {
+            if (column == 2) {
                 y += row;
             }
         }
@@ -212,7 +219,7 @@ public final class NpcSkinImportScreen extends Screen {
                 .create(toolsX + half + 2, y, half, buttonHeight, Component.literal("Arms"), (button, isSlim) -> {
                     // The arms are laid out differently: sorting starts again from the skin as read.
                     slim = isSlim;
-                    sorting = new LayerSorting(SkinFiles.forArms(raw, slim));
+                    sorting = sorted(SkinFiles.forArms(raw, slim));
                     status = Component.literal("Arms switched: sorting started again from the skin.");
                     npc.preview(previewLook());
                     texturesStale = true;
@@ -289,7 +296,7 @@ public final class NpcSkinImportScreen extends Screen {
         }
         raw = skin.pixels();
         slim = skin.slim();
-        sorting = new LayerSorting(SkinFiles.forArms(raw, slim));
+        sorting = sorted(SkinFiles.forArms(raw, slim));
         confirmBack = false;
         confirmReplace = "";
         skinName = SkinImport.validName(skin.name()) ? skin.name() : "";
@@ -317,7 +324,7 @@ public final class NpcSkinImportScreen extends Screen {
                 0xFFFFFF55);
         for (Layer each : Layer.values()) {
             Button button = layerButtons.get(each);
-            graphics.fill(button.getX() - 11, button.getY() + 3, button.getX() - 2, button.getY() + button.getHeight() - 3,
+            graphics.fill(button.getX() - 9, button.getY() + 3, button.getX() - 2, button.getY() + button.getHeight() - 3,
                     TINT.get(each));
             if (each == target) {
                 graphics.renderOutline(button.getX() - 1, button.getY() - 1, button.getWidth() + 2,
@@ -406,7 +413,8 @@ public final class NpcSkinImportScreen extends Screen {
             given.put(each.folder, SkinImport.toRgba(layers.get(each)));
         }
         try (NativeImage dressed = NpcSkins.compose(
-                List.of("skin/import", "eyes/import", "hair/import", "clothes/import"), given, slim, NpcExpression.NEUTRAL)) {
+                List.of("skin/import", "eyes/import", "bottom/import", "shoes/import", "top/import", "hair/import"),
+                given, slim, NpcExpression.NEUTRAL)) {
             previewImage.getPixels().copyFrom(dressed);
         }
         previewImage.upload();
@@ -592,7 +600,7 @@ public final class NpcSkinImportScreen extends Screen {
                         return true;
                     }
                 }
-                if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_4) {
+                if (keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + Layer.values().length) {
                     target = Layer.values()[keyCode - GLFW.GLFW_KEY_1];
                     return true;
                 }
@@ -605,7 +613,7 @@ public final class NpcSkinImportScreen extends Screen {
         tool = chosen;
         confirmBack = false;
         status = Component.literal(switch (chosen) {
-            case BRUSH -> "Brush (B): paint pixels into the chosen layer. 1-4 pick the layer.";
+            case BRUSH -> "Brush (B): paint pixels into the chosen layer. 1-6 pick the layer, in the order shown.";
             case WAND -> "Wand (W): one click moves a patch of one colour.";
             case SELECT -> "Select (M): drag, then Move sel.";
             case TONE -> "Tone (T): click the skin colour to fill the skin's gaps with.";
@@ -640,6 +648,26 @@ public final class NpcSkinImportScreen extends Screen {
         confirmBack = false;
     }
 
+    /** Where an import of this name kept its clothes before they were split into top, bottom and shoes. */
+    private static java.nio.file.Path oldClothes(String name) {
+        return LocalParts.folder("clothes").resolve(name + " clothes.png");
+    }
+
+    /** Sorted by the first guess, with the built-in underclothes under the clothes (ADR 032 §10). */
+    private static LayerSorting sorted(int[] skin) {
+        LayerSorting sorting = new LayerSorting(skin);
+        byte[] light = NpcSkins.pixelsOf("skin/" + AppearanceParts.SKINS.get(0));
+        if (light != null) {
+            int[] argb = new int[64 * 64];
+            for (int i = 0; i < argb.length; i++) {
+                argb[i] = (light[i * 4 + 3] & 0xFF) << 24 | (light[i * 4] & 0xFF) << 16 | (light[i * 4 + 1] & 0xFF) << 8
+                        | (light[i * 4 + 2] & 0xFF);
+            }
+            sorting.setUnderclothes(SkinImport.underclothes(argb));
+        }
+        return sorting;
+    }
+
     /** Saves the layers as parts ("Mia skin", ...), empty ones left out, and a preset; then back, dressed. */
     private void save() {
         String name = nameBox.getValue().strip();
@@ -653,7 +681,7 @@ public final class NpcSkinImportScreen extends Screen {
             status = Component.literal("Too many saved looks: delete one in Presets first.");
             return;
         }
-        boolean exists = presetExists;
+        boolean exists = presetExists || Files.exists(oldClothes(name));
         for (Layer each : Layer.values()) {
             exists |= Files.exists(LocalParts.folder(each.folder).resolve(name + " " + each.folder + ".png"));
         }
@@ -663,6 +691,8 @@ public final class NpcSkinImportScreen extends Screen {
             return;
         }
         try {
+            // An import of this name from before clothes were split: its one clothes part is replaced too.
+            Files.deleteIfExists(oldClothes(name));
             Map<Layer, String> ids = new EnumMap<>(Layer.class);
             for (Layer each : Layer.values()) {
                 int[] pixels = sorting.layer(each);
@@ -674,8 +704,14 @@ public final class NpcSkinImportScreen extends Screen {
                     ids.put(each, LocalParts.save(each.folder, name + " " + each.folder, SkinImport.toRgba(pixels)));
                 }
             }
+            // Her everyday outfit becomes the skin's clothes: top, bottom and shoes, no full outfit over them.
+            // All of it: a hat or accessory she wore before would sit over the imported hair and clothes.
+            Outfit everyday = Outfit.EMPTY
+                    .with(OutfitSlot.HAIR, ids.get(Layer.HAIR)).with(OutfitSlot.TOP, ids.get(Layer.TOP))
+                    .with(OutfitSlot.BOTTOM, ids.get(Layer.BOTTOM)).with(OutfitSlot.SHOES, ids.get(Layer.SHOES))
+                    .with(OutfitSlot.FULL, "");
             NpcAppearance imported = look.withSkin(ids.get(Layer.SKIN)).withEyes(ids.get(Layer.EYES))
-                    .withHair(ids.get(Layer.HAIR)).withClothes(ids.get(Layer.CLOTHES)).withSlimArms(slim);
+                    .withOutfit(Occasion.EVERYDAY, everyday).withSlimArms(slim);
             // The new parts become items first, so the saved look names them and follows their redraws.
             ClientWardrobe.sync();
             wardrobe.saveLook(name, imported);

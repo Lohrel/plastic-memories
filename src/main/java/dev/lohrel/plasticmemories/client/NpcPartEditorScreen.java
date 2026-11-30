@@ -178,6 +178,13 @@ public final class NpcPartEditorScreen extends Screen {
         applyArea();
     }
 
+    /** A line to show under the drawing as it opens, instead of the usual hint. */
+    public NpcPartEditorScreen withHint(String text) {
+        hinted = true;
+        status = Component.literal(text);
+        return this;
+    }
+
     private void applyArea() {
         canvas.setArea(kept == null || anywhere ? null : (x, y) -> SlotArea.allows(kept, x, y));
     }

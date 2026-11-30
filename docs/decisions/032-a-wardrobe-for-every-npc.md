@@ -4,6 +4,8 @@
   occasions, "ask, update all by default" for edited items, that saved outfits and looks stay on the
   player's computer, the part limits, and that an imported skin's body is drawn first and is the base
   every slot is worn over.
+- Built: 2026-11-29, all seven steps (saved outfits and Take into my wardrobe came with the wardrobe
+  screen, step 4). Not yet seen in play.
 - Date: 2026-11-29
 - Builds on: [ADR 017](017-npc-appearance.md) (layers, everyone sees the same NPC, who may dress),
   [ADR 018](018-drawn-parts-and-presets.md) (drawn parts named by their pixels, the world's part store),

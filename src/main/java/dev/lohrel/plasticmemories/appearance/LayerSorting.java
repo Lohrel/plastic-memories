@@ -39,6 +39,8 @@ public final class LayerSorting {
     private record State(SkinImport.Layer[] owners, int tone) {
     }
 
+    private int[] underclothes = new int[SIZE * SIZE];
+
     /** @param skin a 64x64 skin in our wide layout (old and slim skins already read into it) */
     public LayerSorting(int[] skin) {
         source = new int[SIZE * SIZE];
@@ -62,7 +64,15 @@ public final class LayerSorting {
         return owners[y * SIZE + x];
     }
 
-    /** One layer as a part: its own pixels, and for the skin, the tone wherever the body is not its own. */
+    /** The underclothes the body wears (SkinImport.underclothes); none until given. */
+    public void setUnderclothes(int[] template) {
+        underclothes = template.clone();
+    }
+
+    /**
+     * One layer as a part: its own pixels; for the skin, the tone wherever the body is not its own, and
+     * the underclothes over it, so taking every item off never shows more than a swimsuit (ADR 017).
+     */
     public int[] layer(SkinImport.Layer layer) {
         int[] pixels = new int[SIZE * SIZE];
         for (int i = 0; i < pixels.length; i++) {
@@ -70,6 +80,11 @@ public final class LayerSorting {
                 pixels[i] = source[i];
             } else if (layer == SkinImport.Layer.SKIN && BODY[i]) {
                 pixels[i] = tone;
+            }
+            // Over the skin's own pixels too (a bare skin, a bikini smaller than these): every body keeps
+            // underclothes (ADR 017); the player can touch the edges up in the drawing editor.
+            if (layer == SkinImport.Layer.SKIN && (underclothes[i] >>> 24) != 0) {
+                pixels[i] = underclothes[i];
             }
         }
         return pixels;
