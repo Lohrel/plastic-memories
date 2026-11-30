@@ -102,9 +102,10 @@ final class GiveFoodTask implements NpcTask {
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, Purpose purpose) {
+        Predicate<ItemStack> ready = Snacks.ready(player.serverLevel());
         return purpose == Purpose.SHARE
-                ? start(player, npc, requestId, SkillId.SHARE_MEAL, purpose, BringOrder.meal())
-                : start(player, npc, requestId, SkillId.GIVE_FOOD, purpose, BringOrder.anyFood(BringOrder.SOME));
+                ? start(player, npc, requestId, SkillId.SHARE_MEAL, purpose, BringOrder.meal(ready))
+                : start(player, npc, requestId, SkillId.GIVE_FOOD, purpose, BringOrder.snack(ready));
     }
 
     /**
@@ -115,7 +116,8 @@ final class GiveFoodTask implements NpcTask {
         if (skill == SkillId.FETCH_ITEM && detail.isEmpty()) {
             return TaskStartResult.failed(SkillResultCode.NO_ITEM);
         }
-        Optional<BringOrder> order = skill == SkillId.FETCH_ITEM ? BringOrder.item(detail) : BringOrder.food(detail);
+        Optional<BringOrder> order = skill == SkillId.FETCH_ITEM ? BringOrder.item(detail)
+                : BringOrder.food(detail, Snacks.ready(player.serverLevel()));
         return order.map(bring -> start(player, npc, requestId, skill, Purpose.DELIVER, bring))
                 .orElse(TaskStartResult.failed(SkillResultCode.INVALID_REQUEST));
     }
@@ -126,10 +128,12 @@ final class GiveFoodTask implements NpcTask {
         // What she holds for this player is theirs to have (ADR 027 §2); what she holds for anyone else is
         // not. A fetch of an item brings only that, never her own things; food she shares as she always has.
         boolean ownToo = skill != SkillId.FETCH_ITEM;
-        int carried = npc.heldFor().allowance(player.getUUID(), npc.inventory(), ownToo)
-                .total(order.wanted());
+        HeldFor.Allowance allowance = npc.heldFor().allowance(player.getUUID(), npc.inventory(), ownToo);
+        int carried = allowance.total(order.wanted());
+        // A snack is chosen from all she can get (ADR 033 §2.4), so every container is looked in first.
+        boolean choosing = order.snack();
         // Where such things are kept (ADR 025, 027): that area of her home, else the containers around her.
-        List<BlockPos> found = carried >= order.count()
+        List<BlockPos> found = carried >= order.count() && !choosing
                 ? List.of()
                 : HomeContainers.containers(originLevel, npc.entity(), order.area());
         // Looked at now, so the first answer can say there are none, fewer than asked, or that they are
@@ -139,8 +143,9 @@ final class GiveFoodTask implements NpcTask {
         int there = 0;
         ItemStack sample = ItemStack.EMPTY;
         List<BlockPos> targets = new ArrayList<>();
+        List<Container> opened = new ArrayList<>();
         for (int index = 0; index < found.size(); index++) {
-            if (there >= order.count() - carried) {
+            if (!choosing && there >= order.count() - carried) {
                 // Enough known of: the rest are not opened, nor their claim mods asked, until she is there.
                 targets.addAll(found.subList(index, found.size()));
                 break;
@@ -158,10 +163,33 @@ final class GiveFoodTask implements NpcTask {
             if (look.container().isPresent()) {
                 // Only containers she can open are walked to; one protected or in the way is not.
                 targets.add(position);
+                opened.add(look.container().get());
                 there += FoodTransfer.count(look.container().get(), order.wanted());
                 if (sample.isEmpty()) {
                     sample = first(look.container().get(), order.wanted());
                 }
+            }
+        }
+        if (choosing) {
+            Optional<ItemStack> chosen = Snacks.choose(snacksWithin(npc.inventory(), allowance, opened, order.wanted()));
+            if (chosen.isPresent()) {
+                order = BringOrder.snackOf(chosen.get());
+                carried = allowance.total(order.wanted());
+                there = 0;
+                sample = ItemStack.EMPTY;
+                List<BlockPos> holding = new ArrayList<>();
+                for (int index = 0; index < opened.size(); index++) {
+                    int here = FoodTransfer.count(opened.get(index), order.wanted());
+                    if (here > 0) {
+                        // Only the containers that have it are walked to.
+                        holding.add(targets.get(index));
+                        there += here;
+                        if (sample.isEmpty()) {
+                            sample = first(opened.get(index), order.wanted());
+                        }
+                    }
+                }
+                targets = holding;
             }
         }
         int room = sample.isEmpty() ? 0 : FoodTransfer.room(npc.inventory(), sample);
@@ -187,6 +215,31 @@ final class GiveFoodTask implements NpcTask {
                 order,
                 plan.amount(),
                 ownToo), plan.amount(), plan.shortfall());
+    }
+
+    /** What she is bringing: for tests. */
+    BringOrder order() {
+        return order;
+    }
+
+    /** What she could bring as a snack, in the order she would find it: her own pack, then each container. */
+    private static List<ItemStack> snacksWithin(Container pack, HeldFor.Allowance allowance, List<Container> opened,
+                                               Predicate<ItemStack> wanted) {
+        List<ItemStack> found = new ArrayList<>();
+        for (int slot = 0; slot < pack.getContainerSize(); slot++) {
+            ItemStack stack = pack.getItem(slot);
+            if (wanted.test(stack) && allowance.left(stack) > 0) {
+                found.add(stack);
+            }
+        }
+        for (Container container : opened) {
+            for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                if (wanted.test(container.getItem(slot))) {
+                    found.add(container.getItem(slot));
+                }
+            }
+        }
+        return found;
     }
 
     private static ItemStack first(Container container, Predicate<ItemStack> wanted) {
