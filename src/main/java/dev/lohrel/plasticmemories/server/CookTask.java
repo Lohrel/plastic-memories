@@ -83,12 +83,17 @@ final class CookTask implements NpcTask {
     private final Predicate<ItemStack> ready;
     /** How many she handed over before sitting down to eat. */
     private int delivered;
+    /** Somewhere to sit and eat near the player, at a meal (ADR 035 §2.3): a seat, else the ground. */
+    private final Sitting sitting;
+    /** On her way to sit down with this to eat. */
+    private ItemStack toEat = ItemStack.EMPTY;
 
     private enum Phase {
         GATHERING,
         WALKING_TO_FURNACE,
         SMELTING,
         DELIVERING,
+        SEATING,
         EATING
     }
 
@@ -109,6 +114,8 @@ final class CookTask implements NpcTask {
         this.deadline = originLevel.getGameTime() + MAX_DURATION_TICKS;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
         this.toAsker = new WalkToAsker(npc.entity(), player, navigator);
+        // Her own seat and walk: what finishes the task stands her up from it.
+        this.sitting = new Sitting(npc.entity(), navigator, seat, originLevel, false, 2.5 * 2.5);
         this.containerTargets = containerTargets;
         this.furnaceTargets = furnaceTargets;
         this.gathering = gathering;
@@ -237,6 +244,12 @@ final class CookTask implements NpcTask {
             case WALKING_TO_FURNACE -> tickWalkingToFurnace(gameTime);
             case SMELTING -> tickSmelting(gameTime);
             case DELIVERING -> tickDelivery(gameTime);
+            case SEATING -> {
+                if (sitting.sitDown(player, gameTime)) {
+                    meal.begin(toEat, gameTime, GiveFoodTask.MEAL_TICKS);
+                    phase = Phase.EATING;
+                }
+            }
             case EATING -> tickEating(gameTime);
         }
         return finished;
@@ -478,9 +491,16 @@ final class CookTask implements NpcTask {
             finish(SkillResultCode.SUCCESS, delivered);
             return;
         }
-        seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
-        meal.begin(food, gameTime, GiveFoodTask.MEAL_TICKS);
-        phase = Phase.EATING;
+        if (forHerself) {
+            // Hers, eaten where she cooked it.
+            seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
+            meal.begin(food, gameTime, GiveFoodTask.MEAL_TICKS);
+            phase = Phase.EATING;
+            return;
+        }
+        // At a meal: to a seat near the player, else the ground beside them (ADR 035 §2.3).
+        toEat = food.copyWithCount(1);
+        phase = Phase.SEATING;
     }
 
     /** Beside the player, even if she is not hungry: a meal is shared (ADR 033 §2.1). */
@@ -488,7 +508,7 @@ final class CookTask implements NpcTask {
         if (forHerself) {
             navigator.stop();
         } else {
-            navigator.waitAt(player, gameTime);
+            sitting.hold(player);
         }
         if (!meal.chew(gameTime)) {
             return;
@@ -514,7 +534,7 @@ final class CookTask implements NpcTask {
     /** Eating together is company: asked for something else, she puts the food down. */
     @Override
     public boolean yields() {
-        return phase == Phase.EATING;
+        return phase == Phase.EATING || phase == Phase.SEATING;
     }
 
     private boolean carriesRawFood() {

@@ -106,6 +106,62 @@ public final class MealGameTests {
         });
     }
 
+    /** Eating together with a slab near the player: she eats sitting on it (ADR 035 §2.3). */
+    @GameTest(template = "empty", timeoutTicks = ENDS_BY_TICKS + 200)
+    public static void eatingTogetherSheSitsOnASeat(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        BlockPos slab = NPC.south(3).east(2);
+        helper.setBlock(slab, Blocks.OAK_SLAB);
+        scene.npc().inventory().setItem(0, new ItemStack(Items.BREAD, 2));
+        seatedToEat(helper, scene, slab, () -> GiveFoodTask.start(scene.player(), scene.handle(), 1L,
+                GiveFoodTask.Purpose.SHARE));
+    }
+
+    /** Food named at a meal, a slab near the player: she brings it and eats hers sitting on the slab. */
+    @GameTest(template = "empty", timeoutTicks = ENDS_BY_TICKS + 200)
+    public static void atAMealSheEatsSittingOnASeat(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        BlockPos slab = NPC.south(3).west(2);
+        helper.setBlock(slab, Blocks.OAK_SLAB);
+        kitchen(helper, scene, new ItemStack(Items.APPLE, 5), new ItemStack(Items.BREAD, 3));
+        seatedToEat(helper, scene, slab, () -> GiveFoodTask.bringAndShare(scene.player(), scene.handle(), 1L,
+                SkillId.GIVE_FOOD, "minecraft:apple 2"));
+    }
+
+    /** Starts the task and ticks it until she is eating: she must be on the slab, half a block up. */
+    private static void seatedToEat(GameTestHelper helper, Scene scene, BlockPos slab,
+                                    java.util.function.Supplier<TaskStartResult> start) {
+        NpcTask[] task = new NpcTask[1];
+        boolean[] done = new boolean[1];
+        helper.onEachTick(() -> {
+            int tick = (int) helper.getTick();
+            if (tick < LANDING_TICKS || done[0]) {
+                return;
+            }
+            if (task[0] == null) {
+                TaskStartResult started = start.get();
+                helper.assertTrue(started.started(), "did not start: " + started.failure());
+                task[0] = started.task();
+                return;
+            }
+            boolean over = task[0].tick();
+            GiveFoodTask giving = (GiveFoodTask) task[0];
+            if (giving.sitting().seated()) {
+                done[0] = true;
+                helper.assertTrue(giving.sitting().chosen().map(seat -> seat.block().equals(helper.absolutePos(slab)))
+                        .orElse(false), "not on the slab: " + giving.sitting().chosen());
+                helper.runAfterDelay(3, () -> {
+                    helper.assertTrue(Math.abs(scene.npc().getY() - (helper.absolutePos(slab).getY() + 0.5)) < 0.15,
+                            "not up on the slab: " + scene.npc().getY());
+                    task[0].abortQuietly();
+                    helper.succeed();
+                });
+            } else if (over) {
+                helper.fail("ended before she sat down: " + giving.result());
+            }
+        });
+    }
+
     /** Asked to cook at lunch with nothing at all: she says why she could not cook, not that there is no food. */
     @GameTest(template = "empty")
     public static void nothingAtAllSaysWhyNot(GameTestHelper helper) {

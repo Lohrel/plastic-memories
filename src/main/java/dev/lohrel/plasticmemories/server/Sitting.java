@@ -118,6 +118,10 @@ final class Sitting {
         }
         facing = yaw;
         state = State.SEATED;
+        // Every player's game keeps her body this way; only her head turns (ADR 035 §1.6).
+        if (npc instanceof dev.lohrel.plasticmemories.entity.PlasticNpc ours) {
+            ours.seatFacing(yaw);
+        }
         return true;
     }
 

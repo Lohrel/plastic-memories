@@ -90,6 +90,10 @@ final class NpcSeat {
             return;
         }
         npc.stopRiding();
+        // Up again: her body turns freely.
+        if (npc instanceof dev.lohrel.plasticmemories.entity.PlasticNpc ours) {
+            ours.seatFacing(Float.NaN);
+        }
         HELD.remove(stand.getUUID());
         stand.discard();
         stand = null;

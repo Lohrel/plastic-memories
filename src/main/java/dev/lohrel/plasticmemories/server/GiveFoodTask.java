@@ -73,6 +73,10 @@ final class GiveFoodTask implements NpcTask {
     private final Predicate<ItemStack> ready;
     /** How many she handed over before sitting down to eat (BRING_AND_SHARE). */
     private int delivered;
+    /** Somewhere to sit and eat near the player (ADR 035 §2.3): a seat, else the ground. */
+    private final Sitting sitting;
+    /** On her way to sit down with this to eat. */
+    private ItemStack toEat = ItemStack.EMPTY;
     /** How it ended, for the game tests. */
     private SkillResultCode result;
     private BlockPos openedContainerPosition;
@@ -111,6 +115,7 @@ final class GiveFoodTask implements NpcTask {
         this.seat = new NpcSeat(npc.entity());
         this.meal = new NpcMeal(npc, originLevel);
         this.ready = Snacks.ready(originLevel);
+        this.sitting = new Sitting(npc.entity(), navigator, seat, originLevel, false, 2.5 * 2.5);
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, Purpose purpose) {
@@ -255,6 +260,11 @@ final class GiveFoodTask implements NpcTask {
                 ownToo), plan.amount(), plan.shortfall());
     }
 
+    /** Where she sat to eat, for the game tests. */
+    Sitting sitting() {
+        return sitting;
+    }
+
     /** What she is bringing: for tests. */
     BringOrder order() {
         return order;
@@ -338,7 +348,12 @@ final class GiveFoodTask implements NpcTask {
             finish(bringing ? SkillResultCode.ASKER_OUT_OF_REACH : SkillResultCode.NO_PATH);
             return true;
         }
-        if (meal.eating()) {
+        if (!toEat.isEmpty()) {
+            if (sitting.sitDown(player, gameTime)) {
+                meal.begin(toEat, gameTime, MEAL_TICKS);
+                toEat = ItemStack.EMPTY;
+            }
+        } else if (meal.eating()) {
             eat(gameTime);
         } else if (containerProgress == null
                 || containerProgress.phase() == ContainerSearchProgress.Phase.CARRYING) {
@@ -514,13 +529,13 @@ final class GiveFoodTask implements NpcTask {
             }
             return;
         }
-        seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
-        meal.begin(food, gameTime, MEAL_TICKS);
+        // To a seat near the player, else the ground beside them, and then the meal (ADR 035 §2.3).
+        toEat = food.copyWithCount(1);
     }
 
     /** The food is only used up once it is eaten: interrupted half way, she still has it. */
     private void eat(long gameTime) {
-        navigator.waitAt(player, gameTime);
+        sitting.hold(player);
         if (!meal.chew(gameTime)) {
             return;
         }

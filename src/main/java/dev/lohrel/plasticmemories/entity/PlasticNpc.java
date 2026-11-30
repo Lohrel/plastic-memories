@@ -38,6 +38,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.DifficultyInstance;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
@@ -128,6 +129,14 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** Changed for the bath: bathwear from one change to the other, walking included (ADR 034 §1). */
     private static final EntityDataAccessor<Boolean> IN_BATHWEAR =
             SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.BOOLEAN);
+    /**
+     * Seated, which way her body faces (ADR 035 §1.6), sent to every player so their game keeps it there
+     * too; NaN when not seated. Only her head turns.
+     */
+    private static final EntityDataAccessor<Float> SEAT_FACING =
+            SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.FLOAT);
+    /** Seated, how far her head turns either side of where she faces (ADR 035 §1.6). */
+    private static final float SEATED_HEAD_TURN = 90.0f;
     /** Three seconds to change, the clothes swapping halfway (ADR 034 §1). */
     public static final int CHANGE_TICKS = 60;
     /** The outfit she wears now (ADR 032 §3), decided on the server so every player sees the same. */
@@ -649,6 +658,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         builder.define(APPEARANCE, NpcAppearance.DEFAULT.save());
         builder.define(BATHING, false);
         builder.define(IN_BATHWEAR, false);
+        builder.define(SEAT_FACING, Float.NaN);
         builder.define(OCCASION, Occasion.EVERYDAY.ordinal());
         builder.define(EXPRESSION, NpcExpression.NEUTRAL.ordinal());
     }
@@ -729,6 +739,45 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
 
     public void setBathing(boolean inTheBath) {
         entityData.set(BATHING, inTheBath);
+    }
+
+    /** Server only: seated facing this way (degrees), or, with NaN, not seated any more (ADR 035 §1.6). */
+    public void seatFacing(float yaw) {
+        entityData.set(SEAT_FACING, yaw);
+    }
+
+    /** Which way her body faces while seated, if she is. */
+    public Optional<Float> seatFacing() {
+        float yaw = entityData.get(SEAT_FACING);
+        return Float.isNaN(yaw) ? Optional.empty() : Optional.of(yaw);
+    }
+
+    /**
+     * Seated, her body keeps the seat's facing and only her head turns, up to 90 degrees either side
+     * (ADR 035 §1.6); the game's own body control otherwise swings the body round after the head.
+     */
+    @Override
+    protected net.minecraft.world.entity.ai.control.BodyRotationControl createBodyControl() {
+        return new net.minecraft.world.entity.ai.control.BodyRotationControl(this) {
+            @Override
+            public void clientTick() {
+                Optional<Float> seated = seatFacing();
+                if (seated.isEmpty()) {
+                    super.clientTick();
+                    return;
+                }
+                float facing = seated.get();
+                setYBodyRot(facing);
+                yBodyRotO = facing;
+                setYHeadRot(facing + Mth.clamp(Mth.wrapDegrees(getYHeadRot() - facing),
+                        -SEATED_HEAD_TURN, SEATED_HEAD_TURN));
+            }
+        };
+    }
+
+    @Override
+    public int getMaxHeadYRot() {
+        return seatFacing().isPresent() ? (int) SEATED_HEAD_TURN : super.getMaxHeadYRot();
     }
 
     /** Wearing her bathwear, changed for the bath and not yet back (ADR 034 §1). */

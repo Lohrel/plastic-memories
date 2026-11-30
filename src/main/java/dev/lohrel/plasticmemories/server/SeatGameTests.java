@@ -126,6 +126,54 @@ public final class SeatGameTests {
                 "not the seat under glass: " + task.sitting().chosen()), npc -> { });
     }
 
+    /**
+     * Seated, with the player walking round to her side: the seat's facing is sent to every player while she
+     * sits, and cleared when she stands (ADR 035 §1.6). Each player's game holds her body to it, so only her
+     * head turns; that part runs in the client, which a game test does not have: it is seen in play.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20 * 30)
+    public static void seatedOnlyHerHeadTurns(GameTestHelper helper) {
+        GameTestWorld.floor(helper);
+        BlockPos stairs = PLAYER.north(2);
+        helper.setBlock(stairs, Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "seat-turn"));
+        Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(PLAYER.south(2)));
+        player.moveTo(at.x, at.y, at.z);
+        SocialTask[] task = new SocialTask[1];
+        long[] seatedAt = new long[1];
+        helper.onEachTick(() -> {
+            if (helper.getTick() < LANDING_TICKS) {
+                return;
+            }
+            if (task[0] == null) {
+                task[0] = (SocialTask) SocialTask.start(player, new PlasticNpcHandle(npc), SkillId.SIT, 1L).task();
+                return;
+            }
+            if (seatedAt[0] != 0 && helper.getTick() - seatedAt[0] >= 40) {
+                // Read before the task holds her again this tick: what the game's own body control left.
+                float facing = task[0].sitting().facing();
+                helper.assertTrue(Math.abs(Mth.wrapDegrees(npc.yBodyRot - facing)) < 1,
+                        "her body turned to " + npc.yBodyRot + " from " + facing);
+                helper.assertTrue(npc.seatFacing().isPresent(), "the seat's facing was not sent");
+                task[0].abortQuietly();
+                helper.assertTrue(npc.seatFacing().isEmpty(), "still held to the seat's facing after standing up");
+                helper.succeed();
+                return;
+            }
+            task[0].tick();
+            if (!task[0].sitting().seated()) {
+                return;
+            }
+            if (seatedAt[0] == 0) {
+                seatedAt[0] = helper.getTick();
+                // Round to her side, east of the stairs: 90 degrees off where she faces (south).
+                Vec3 side = helper.absoluteVec(Vec3.atBottomCenterOf(stairs.east(3)));
+                player.moveTo(side.x, side.y, side.z);
+            }
+        });
+    }
+
     /** Asks for the sitting gesture and ticks it until she is seated, then hands it to the checks. */
     private static void sitDown(GameTestHelper helper, SkillId skill, Consumer<SocialTask> check,
                                 Consumer<PlasticNpc> seated) {
