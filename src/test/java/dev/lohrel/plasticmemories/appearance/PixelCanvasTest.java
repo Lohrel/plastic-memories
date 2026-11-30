@@ -393,4 +393,42 @@ final class PixelCanvasTest {
         assertTrue(reopened.facePainted(dev.lohrel.plasticmemories.npc.NpcExpression.HAPPY));
         assertEquals(0xFFFFFF00, PixelCanvas.fromRgba(reopened.toRgba()).get(25, 3));
     }
+
+    /** Drawing for a slot paints only its area (ADR 032 §9): a top never reaches the legs. */
+    @Test
+    void paintingStaysInsideTheArea() {
+        PixelCanvas canvas = PixelCanvas.blank();
+        canvas.setArea((x, y) -> SlotArea.allows(ItemKind.TOP, x, y));
+
+        canvas.beginStroke();
+        canvas.paint(22, 24, 0xFFFF0000);
+        canvas.paint(5, 20, 0xFFFF0000);
+        canvas.fill(6, 22, 0xFF00FF00);
+        canvas.select(0, 16, 63, 31);
+        canvas.fillSelection(0xFF0000FF);
+
+        assertEquals(0xFF0000FF, canvas.get(22, 24), "the torso takes paint");
+        assertEquals(0, canvas.get(5, 20), "the leg does not");
+        assertEquals(0, canvas.get(6, 22));
+
+        canvas.deselect();
+        canvas.setArea(null);
+        canvas.beginStroke();
+        canvas.paint(5, 20, 0xFFFF0000);
+        assertEquals(0xFFFF0000, canvas.get(5, 20), "paint anywhere");
+    }
+
+    /** Erasing is never kept out: pixels an older drawing has outside the area can still be taken away. */
+    @Test
+    void erasingWorksOutsideTheArea() {
+        PixelCanvas canvas = PixelCanvas.blank();
+        canvas.beginStroke();
+        canvas.paint(5, 20, 0xFFFF0000);
+        canvas.setArea((x, y) -> SlotArea.allows(ItemKind.TOP, x, y));
+
+        canvas.beginStroke();
+        canvas.paint(5, 20, 0);
+
+        assertEquals(0, canvas.get(5, 20));
+    }
 }

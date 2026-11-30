@@ -9,6 +9,7 @@ import dev.lohrel.plasticmemories.appearance.PixelCanvas;
 import dev.lohrel.plasticmemories.appearance.RecentColours;
 import dev.lohrel.plasticmemories.client.entity.NpcSkins;
 import dev.lohrel.plasticmemories.appearance.ItemKind;
+import dev.lohrel.plasticmemories.appearance.SlotArea;
 import dev.lohrel.plasticmemories.client.parts.ClientWardrobe;
 import dev.lohrel.plasticmemories.client.parts.LocalParts;
 import dev.lohrel.plasticmemories.client.parts.PartImages;
@@ -28,7 +29,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -83,7 +83,13 @@ public final class NpcPartEditorScreen extends Screen {
     private final OutfitSlot slot;
     @Nullable
     private final String startName;
-    private final Consumer<String> onSaved;
+    private final Saved onSaved;
+
+    /** Told what was saved: the part's name in a look, the item's name, and whether it was a new copy. */
+    @FunctionalInterface
+    public interface Saved {
+        void saved(String id, String name, boolean copy);
+    }
     private final PixelCanvas canvas;
     private final RecentColours recent = new RecentColours();
     private final ColourPicker picker = new ColourPicker(this::pickedColour);
@@ -125,6 +131,11 @@ public final class NpcPartEditorScreen extends Screen {
     private EditBox hexBox;
     private EditBox nameBox;
     private final List<Button> toolButtons = new ArrayList<>();
+    /** The kind of item drawn, when it keeps to an area of the body (a top, shoes); null when it does not. */
+    @Nullable
+    private final ItemKind kept;
+    /** "Paint anywhere": the area lifted, for the rare item that needs it, such as a long coat. */
+    private boolean anywhere;
 
     private ResourceLocation canvasTexture;
     private ResourceLocation onionTexture;
@@ -145,7 +156,7 @@ public final class NpcPartEditorScreen extends Screen {
      */
     public NpcPartEditorScreen(Screen parent, PlasticNpc npc, NpcPreview preview, NpcAppearance look, String layer,
                                Occasion occasion, @Nullable OutfitSlot slot,
-                               @Nullable byte[] start, @Nullable String startName, Consumer<String> onSaved) {
+                               @Nullable byte[] start, @Nullable String startName, Saved onSaved) {
         super(Component.literal("Draw " + layer + ": " + npc.getName().getString()));
         this.parent = parent;
         this.npc = npc;
@@ -154,6 +165,8 @@ public final class NpcPartEditorScreen extends Screen {
         this.layer = layer;
         this.occasion = occasion;
         this.slot = slot;
+        ItemKind kind = ItemKind.byFolder(layer).orElse(ItemKind.ACCESSORY);
+        this.kept = kind == ItemKind.SKIN || kind == ItemKind.EYES || kind == ItemKind.ACCESSORY ? null : kind;
         this.startName = startName;
         this.onSaved = onSaved;
         this.canvas = start == null ? PixelCanvas.blank() : PixelCanvas.fromRgba(start);
@@ -162,6 +175,11 @@ public final class NpcPartEditorScreen extends Screen {
         // The chest's own area starts as the torso at double size, ready to be touched up (ChestArea).
         canvas.adoptDerivedAreas();
         picker.set(colour);
+        applyArea();
+    }
+
+    private void applyArea() {
+        canvas.setArea(kept == null || anywhere ? null : (x, y) -> SlotArea.allows(kept, x, y));
     }
 
     @Override
@@ -226,7 +244,18 @@ public final class NpcPartEditorScreen extends Screen {
                 .bounds(toolsX + 2 * (third + 2), y, third, buttonHeight).build());
         y += row;
         addRenderableWidget(Button.builder(Component.literal("Refit chest"), pressed -> refitChest())
-                .bounds(toolsX, y, toolsWidth, buttonHeight).build());
+                .bounds(toolsX, y, kept == null ? toolsWidth : half, buttonHeight).build());
+        if (kept != null) {
+            addRenderableWidget(CycleButton.booleanBuilder(Component.literal("Anywhere"), Component.literal("In its area"))
+                    .withInitialValue(anywhere).displayOnlyValue()
+                    .create(toolsX + half + 2, y, toolsWidth - half - 2, buttonHeight, Component.literal("Area"),
+                            (button, on) -> {
+                                anywhere = on;
+                                applyArea();
+                            }))
+                    .setTooltip(Tooltip.create(Component.literal("In its area: paint stays where this kind of item "
+                            + "goes, so it fits with the rest. Anywhere: for the rare one that needs more, a long coat.")));
+        }
         y += row + 4;
 
         // The colours: the picker with the palette (4 by 4) beside it, then the hex box, then the
@@ -449,6 +478,18 @@ public final class NpcPartEditorScreen extends Screen {
         RenderSystem.disableBlend();
         // Batched, like the checkerboard: a few hundred small draws become one.
         graphics.drawManaged(() -> {
+            if (kept != null && !anywhere) {
+                // Outside the item's area: shown, but not painted on.
+                for (SkinLayout.Face face : SkinLayout.FACES) {
+                    for (int ty = face.y(); ty < face.y() + face.height(); ty++) {
+                        for (int tx = face.x(); tx < face.x() + face.width(); tx++) {
+                            if (!SlotArea.allows(kept, tx, ty)) {
+                                fillTexel(graphics, tx, ty, 0x90000000);
+                            }
+                        }
+                    }
+                }
+            }
             if (look.slimArms()) {
                 for (int ty = 16; ty < 64; ty++) {
                     for (int tx = 32; tx < 64; tx++) {
@@ -489,6 +530,10 @@ public final class NpcPartEditorScreen extends Screen {
             String where = SkinLayout.faceAt(hovered[0], hovered[1]).map(SkinLayout.Face::label).orElse("not drawn");
             if (look.slimArms() && SkinLayout.unusedWhenSlim(hovered[0], hovered[1])) {
                 where += ", not shown with slim arms";
+            }
+            if (kept != null && !anywhere && SkinLayout.faceAt(hovered[0], hovered[1]).isPresent()
+                    && !SlotArea.allows(kept, hovered[0], hovered[1])) {
+                where += ", outside this item's area";
             }
             NpcExpression faceBlock = FaceArea.blockAt(hovered[0], hovered[1]);
             if (faceBlock != null && layer.equals("eyes")) {
@@ -849,13 +894,15 @@ public final class NpcPartEditorScreen extends Screen {
         }
         try {
             String id = LocalParts.save(layer, name, canvas.toRgba());
+            // Under another name without renaming ("Save copy", or a file that cannot be renamed): a new item.
+            boolean copy = startName != null && !name.equalsIgnoreCase(startName) && !(rename && renames(name));
             if (rename && renames(name)) {
                 // The same wardrobe item under its new name, before the old file goes.
                 ItemKind.byFolder(layer).ifPresent(kind -> ClientWardrobe.get().renamed(kind, startName, name));
                 removeOld();
             }
             changed = false;
-            onSaved.accept(id);
+            onSaved.saved(id, name, copy);
             minecraft.setScreen(parent);
         } catch (IOException | IllegalArgumentException failure) {
             status = Component.literal("Could not save: " + failure.getMessage());
