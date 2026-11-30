@@ -1,7 +1,7 @@
 # ADR 033: Her pace and meal times
 
-- Status: Proposed (2026-11-30). The owner's answers are in §1 and §2; points marked *(proposed)* are
-  details the owner has not chosen yet.
+- Status: Accepted (2026-11-30): the owner's answers are in §1 and §2, and the owner agreed the
+  proposed hurry list (§1.3) and snack split (§2.4).
 - Date: 2026-11-30
 - Builds on: [ADR 025](025-she-knows-her-home.md), [ADR 027](027-a-players-body.md),
   [ADR 029](029-markers-of-the-moment.md), [ADR 031](031-she-speaks-the-game-shows.md)
@@ -32,7 +32,7 @@ realistic."
      yet; they get it when they are);
    - **you said to hurry**: the line that started the task has a hurry word (§1.3).
 3. Hurry words are a fixed English list read from the player's line on the client: *hurry, hurry up,
-   quick, quickly, fast, asap, right now, run, rush, now!* *(list proposed)*. The task request carries a
+   quick, quickly, fast, asap, right now, run, rush, now!* . The task request carries a
    `hurry` flag (protocol bump). No decision-model change.
 4. The hunger rule stays: too hungry (food 6 or less) she cannot sprint, hurry or not, and sprinting
    still costs her food as it costs a player.
@@ -54,7 +54,7 @@ Every other hour is snack time.
    only the fallback of §2.2.
 4. **Snack time: a snack.** Ready-to-eat food only, **1 or 2**. Light things (apple, cookie, carrot,
    berries, melon slice: 4 hunger or less) come as 2, filling things (bread, cooked meat, baked potato)
-   as 1 *(split proposed)*.
+   as 1.
 5. **Never brought unasked**: raw meat and raw fish (anything a furnace cooks into food), rotten flesh,
    spider eyes, poisonous potatoes, pufferfish, and the `MEAL` exclusions already in place (food with
    effects such as golden apples, bowls and bottles, chorus fruit).
@@ -91,7 +91,6 @@ Each step is its own branch off main, installed for the owner to play before the
 
 ## Open questions
 
-- The hurry list (§1.3) and the light/filling split for snacks (§2.4) are proposals.
 - Breakfast is not a meal time (the owner chose the wider lunch and dinner windows); mornings are snacks.
 
 ## Consequences
