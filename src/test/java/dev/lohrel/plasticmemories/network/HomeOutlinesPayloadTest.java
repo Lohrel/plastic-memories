@@ -29,7 +29,9 @@ final class HomeOutlinesPayloadTest {
                 HomeArea.STORAGE, List.of(HomeBox.of(new BlockPos(5, 60, 1), new BlockPos(6, 62, 2)),
                         HomeBox.of(new BlockPos(7, 60, 1), new BlockPos(9, 62, 2)))));
         HomeOutlinesPayload sent = new HomeOutlinesPayload("minecraft:overworld", List.of(outline,
-                new HomeOutlines.Outline(UUID.randomUUID(), bounds, Map.of())));
+                new HomeOutlines.Outline(UUID.randomUUID(), bounds, Map.of()),
+                // ADR 034 §3: the shower spot travels with its home.
+                new HomeOutlines.Outline(UUID.randomUUID(), bounds, Map.of(), java.util.Optional.of(new BlockPos(2, 61, 2)))));
         RegistryFriendlyByteBuf buffer = buffer();
 
         HomeOutlinesPayload.STREAM_CODEC.encode(buffer, sent);

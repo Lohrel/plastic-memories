@@ -78,6 +78,19 @@ Today (BathTask, NearbyBathLocator):
 
 Each step is its own branch off main, installed for the owner to play before the next.
 
+## As built (2026-11-30)
+
+- Step 1 (b124): bathwear is its own synced state; changing is a 3-second gesture
+  (`animation.npc.change`, a first draft) with the clothes swapping halfway; a task asked for in
+  bathwear waits for her to change back (`ChangeFirst`); idle in bathwear, she changes back.
+- Step 2 (b126, b127): at home only the bathroom's water; `NO_BATH`, `BATHROOM_NOT_MARKED`. Play asked
+  for a seat in the water: a waterlogged bottom slab, stairs or furniture-mod chair is a bath she sits on,
+  half a block up, chosen before plain water.
+- Step 3: the shower spot on the home (saved as `Shower`, cleared with the bathroom), the deed's
+  `SHOWER` target (one click on the bathroom floor, sneak-click to clear), outlined while the deed is
+  held (protocol 30), and the shower: 30 s standing on the spot, falling water and a rain sound, eyes
+  shut, `animation.npc.shower` (a first draft). Bathroom water comes first.
+
 ## Consequences
 
 - A bath takes a walk through the house: bedroom, bathroom, bedroom. That is the point.

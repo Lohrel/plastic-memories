@@ -358,4 +358,51 @@ final class HomeMarkingTest {
         assertTrue(HomeMarking.click(corner, new BlockPos(5, 65, 5), OVERWORLD, owner, true, Optional.empty(), theirs, newId)
                 .changed().isPresent());
     }
+
+    /** A home with a bathroom from (2,60,2) to (5,63,5), bound to a deed set to mark the shower. */
+    private Home withBathroom() {
+        return Home.create(newId, owner, OVERWORLD, HomeBox.of(new BlockPos(0, 60, 0), new BlockPos(12, 70, 12)))
+                .withArea(HomeArea.BATHROOM, HomeBox.of(new BlockPos(2, 60, 2), new BlockPos(5, 63, 5)));
+    }
+
+    private HomeMarking.State showerState() {
+        return new HomeMarking.State(Optional.of(newId), HomeMarking.Target.SHOWER, Optional.empty(), Optional.empty());
+    }
+
+    /** ADR 034 §3: one click on the bathroom's floor marks where she stands, the block above it. */
+    @Test
+    void oneClickOnTheBathroomFloorMarksTheShower() {
+        HomeMarking.Result marked = HomeMarking.click(showerState(), new BlockPos(3, 60, 3), OVERWORLD, owner, false,
+                Optional.of(withBathroom()), List.of(withBathroom()), newId);
+        assertEquals(Optional.of(new BlockPos(3, 61, 3)), marked.changed().orElseThrow().shower(), marked.message());
+        assertEquals(HomeMarking.Target.SHOWER, marked.state().target(), "the deed stays on the shower");
+    }
+
+    @Test
+    void aShowerOutsideTheBathroomIsRefused() {
+        HomeMarking.Result refused = HomeMarking.click(showerState(), new BlockPos(9, 60, 9), OVERWORLD, owner, false,
+                Optional.of(withBathroom()), List.of(withBathroom()), newId);
+        assertTrue(refused.changed().isEmpty());
+        assertTrue(refused.message().contains("inside the bathroom"), refused.message());
+    }
+
+    @Test
+    void sneakClickingTheShowerClearsItAndClearingTheBathroomTakesItAlong() {
+        Home showered = withBathroom().withShower(new BlockPos(3, 61, 3));
+        HomeMarking.Result cleared = HomeMarking.clearAt(showerState(), new BlockPos(3, 60, 3), OVERWORLD, owner, false,
+                showered, 0L);
+        assertEquals(Optional.empty(), cleared.changed().orElseThrow().shower(), cleared.message());
+        assertFalse(cleared.changed().orElseThrow().boxes(HomeArea.BATHROOM).isEmpty(), "the bathroom went too");
+        assertEquals(Optional.empty(), showered.withoutArea(HomeArea.BATHROOM).shower());
+    }
+
+    @Test
+    void cyclingAfterTheBathroomMarksTheShower() {
+        HomeMarking.State bathroom = new HomeMarking.State(Optional.of(newId), HomeMarking.Target.BATHROOM,
+                Optional.empty(), Optional.empty());
+        HomeMarking.Result next = HomeMarking.cycle(bathroom);
+        assertEquals(HomeMarking.Target.SHOWER, next.state().target());
+        assertTrue(next.message().contains("floor"), next.message());
+        assertEquals(HomeMarking.Target.HOME, HomeMarking.cycle(next.state()).state().target());
+    }
 }

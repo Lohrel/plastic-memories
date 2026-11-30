@@ -113,6 +113,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private static final RawAnimation KISS = RawAnimation.begin().thenPlayAndHold("animation.npc.kiss");
     private static final RawAnimation EAT = RawAnimation.begin().thenLoop("animation.npc.eat");
     private static final RawAnimation CHANGE = RawAnimation.begin().thenPlay("animation.npc.change");
+    private static final RawAnimation SHOWER = RawAnimation.begin().thenLoop("animation.npc.shower");
     private static final RawAnimation SWING = RawAnimation.begin().thenPlay("animation.npc.swing");
     /** Above this limb speed the NPC is running (keeping up with a sprinting player), not walking. */
     private static final float RUNNING_STRIDE = 0.7f;
@@ -895,6 +896,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
             case WAVE, EAT -> NpcExpression.HAPPY;
             case HUG, KISS -> NpcExpression.CLOSED;
             case CHANGE -> NpcExpression.NEUTRAL;
+            case SHOWER -> NpcExpression.CLOSED;
         };
         express(gestureFace, ExpressionState.Source.ACTIVITY, gesture.held() ? HELD_FACE_TICKS : SHORT_FACE_TICKS);
     }
@@ -1011,7 +1013,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
                 .triggerableAnim(NpcGesture.HUG.name(), HUG)
                 .triggerableAnim(NpcGesture.KISS.name(), KISS)
                 .triggerableAnim(NpcGesture.EAT.name(), EAT)
-                .triggerableAnim(NpcGesture.CHANGE.name(), CHANGE));
+                .triggerableAnim(NpcGesture.CHANGE.name(), CHANGE)
+                .triggerableAnim(NpcGesture.SHOWER.name(), SHOWER));
     }
 
     @Override

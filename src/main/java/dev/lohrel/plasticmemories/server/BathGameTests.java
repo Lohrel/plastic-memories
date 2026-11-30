@@ -97,6 +97,67 @@ public final class BathGameTests {
         });
     }
 
+    /** No water in the bathroom, a shower marked: she showers (ADR 034 §2.2). */
+    @GameTest(template = "empty")
+    public static void noWaterButAShowerIsAShower(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        BlockPos spot = NPC.west(7);
+        showerHome(helper, scene, spot, false);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = BathTask.start(scene.player(), scene.handle(), 1L);
+            helper.assertTrue(start.started() && ((BathTask) start.task()).shower()
+                    && ((BathTask) start.task()).water().equals(helper.absolutePos(spot)), "not the shower: "
+                    + (start.started() ? ((BathTask) start.task()).water() : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** Water in the bathroom and a shower too: the bath (ADR 034 §2.1). */
+    @GameTest(template = "empty")
+    public static void waterInTheBathroomBeatsTheShower(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        showerHome(helper, scene, WATER.south(2), true);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = BathTask.start(scene.player(), scene.handle(), 1L);
+            helper.assertTrue(start.started() && !((BathTask) start.task()).shower(), "the shower over the bath: "
+                    + (start.started() ? "shower" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** A shower to its end: she stands on the spot in her bathwear, eyes shut, then changes back. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 70)
+    public static void aShowerIsTakenStanding(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        BlockPos spot = NPC.west(7);
+        showerHome(helper, scene, spot, false);
+        Vec3 under = helper.absoluteVec(Vec3.atBottomCenterOf(spot));
+        boolean[] showered = new boolean[1];
+        helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 1L, ""));
+        helper.onEachTick(() -> {
+            PlasticNpc npc = scene.npc();
+            if (npc.bathing()) {
+                showered[0] = true;
+                helper.assertTrue(npc.inBathwear(), "showering without her bathwear");
+                helper.assertTrue(!npc.isPassenger(), "she sat down in the shower");
+                helper.assertTrue(npc.position().distanceToSqr(under) <= 1.0, "not under the shower: "
+                        + Math.sqrt(npc.position().distanceToSqr(under)));
+            }
+            if (showered[0] && ServerSkillTasks.current(npc.getUUID()) == null) {
+                helper.assertTrue(!npc.inBathwear(), "still in her bathwear after the shower");
+                helper.succeed();
+            }
+        });
+    }
+
+    /** Her home, a bathroom round the spot (and the pool too, if asked), the shower marked there. */
+    private static void showerHome(GameTestHelper helper, Scene scene, BlockPos spot, boolean poolInBathroom) {
+        dev.lohrel.plasticmemories.home.Home home = GameTestWorld.home(helper, scene.npc(), scene.player(),
+                HomeArea.BATHROOM, poolInBathroom ? WATER.offset(-2, 0, -2) : spot.offset(-1, 0, -1),
+                poolInBathroom ? WATER.offset(2, 2, 2) : spot.offset(1, 2, 1));
+        dev.lohrel.plasticmemories.home.HomesSavedData.get(helper.getLevel()).put(home.withShower(helper.absolutePos(spot)));
+    }
+
     /** A bathroom with no water in it, a pond outside: she says the bathroom has no bath. */
     @GameTest(template = "empty")
     public static void aBathroomWithNoWaterIsSaid(GameTestHelper helper) {

@@ -48,6 +48,8 @@ public final class HomeOutlineRenderer {
     private static final float[] STORAGE = {1.0f, 0.9f, 0.2f};
     private static final float[] BEDROOM = {0.75f, 0.4f, 1.0f};
     private static final float[] BATHROOM = {0.2f, 0.9f, 0.9f};
+    /** The shower: a brighter blue than its bathroom, so the spot stands out inside it. */
+    private static final float[] SHOWER = {0.3f, 0.6f, 1.0f};
     /**
      * As the game's debug box, but writing no depth and drawing both sides: the home's faces would
      * otherwise hide the areas inside it, and a box stood in would show no fill.
@@ -89,6 +91,9 @@ public final class HomeOutlineRenderer {
             boxes.add(new Drawn(aabb(outline.bounds()).inflate(0.01), HOME));
             outline.areas().forEach((area, parts) -> parts.forEach(part ->
                     boxes.add(new Drawn(aabb(part).deflate(0.02), colour(area)))));
+            // Where she showers (ADR 034 §3): the column she stands in, two blocks tall.
+            outline.shower().ifPresent(spot -> boxes.add(new Drawn(new AABB(spot.getX() + 0.2, spot.getY(),
+                    spot.getZ() + 0.2, spot.getX() + 0.8, spot.getY() + 2, spot.getZ() + 0.8), SHOWER)));
         }
         preview(minecraft, deed, dimension).ifPresent(boxes::add);
         if (boxes.isEmpty()) {

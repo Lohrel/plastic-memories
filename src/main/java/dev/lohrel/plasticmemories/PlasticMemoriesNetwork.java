@@ -57,7 +57,8 @@ public final class PlasticMemoriesNetwork {
     // 27: a skill request says whether the player told her to hurry (ADR 033 §1).
     // 28: a skill result says what the clock made of a food request (MealFact, ADR 033 §3).
     // 29: a moment she speaks up about, told to her owner (NpcMomentPayload, ADR 036 §2).
-    private static final String PROTOCOL_VERSION = "29";
+    // 30: home outlines carry the shower spot (ADR 034 §3).
+    private static final String PROTOCOL_VERSION = "30";
 
     private PlasticMemoriesNetwork() {
     }
