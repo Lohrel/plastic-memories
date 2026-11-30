@@ -9,6 +9,7 @@ import java.util.function.Predicate;
  */
 public final class NpcActivity {
     private static volatile Predicate<UUID> busy = npc -> false;
+    private static volatile Predicate<UUID> running = npc -> false;
 
     private NpcActivity() {
     }
@@ -19,5 +20,15 @@ public final class NpcActivity {
 
     public static boolean busy(UUID npc) {
         return busy.test(npc);
+    }
+
+    /** Sets who may run (ADR 033 §1): her task's answer, so it ends with the task. */
+    public static void runningAnsweredBy(Predicate<UUID> check) {
+        running = check;
+    }
+
+    /** Whether what she is doing now is worth running for: told to hurry, or keeping up (ADR 033 §1). */
+    public static boolean running(UUID npc) {
+        return running.test(npc);
     }
 }

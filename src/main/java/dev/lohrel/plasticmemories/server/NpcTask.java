@@ -26,4 +26,14 @@ interface NpcTask {
     default boolean yields() {
         return false;
     }
+
+    /**
+     * Whether she runs on her way now (ADR 033 §1). She walks unless the player said to hurry; a task
+     * that keeps pace with the player answers for itself.
+     *
+     * @param hurried whether the line that asked for it said to hurry
+     */
+    default boolean runs(boolean hurried) {
+        return hurried;
+    }
 }

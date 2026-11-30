@@ -3,15 +3,21 @@ package dev.lohrel.plasticmemories.server;
 import static dev.lohrel.plasticmemories.server.GameTestWorld.NPC;
 import static dev.lohrel.plasticmemories.server.GameTestWorld.floor;
 
+import com.mojang.authlib.GameProfile;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.entity.NpcEntities;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
+import dev.lohrel.plasticmemories.entity.PlasticNpcHandle;
+import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -25,6 +31,7 @@ import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -93,33 +100,28 @@ public final class MovementGameTests {
         }));
     }
 
-    /** Taken across the world in a moment (a teleport) while sprinting: no walk, and no tiredness from it. */
+    /** Taken across the world in a moment (a teleport) while running: no walk, and no tiredness from it. */
     @GameTest(template = "empty", timeoutTicks = 20 * 10)
     public static void aTeleportIsNoSprint(GameTestHelper helper) {
         floor(helper);
         PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
-        entity.inventoryOpened();
-        // Far to go, so she sprints, and still has after the jump: it is measured while she sprints.
-        Vec3 target = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.east(18)));
+        // Told to hurry, so she runs, and still does after the jump: it is measured while she runs.
+        ServerPlayer player = asker(helper, NPC.east(18));
+        PlasticNpcHandle handle = new PlasticNpcHandle(entity);
+        helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(player, handle, SkillId.WAVE, 1L, "", true));
         boolean[] jumped = new boolean[1];
         helper.onEachTick(() -> {
-            if (helper.getTick() < LANDING_TICKS || jumped[0]) {
-                return;
-            }
-            if (entity.getNavigation().isDone()) {
-                entity.getNavigation().moveTo(target.x, target.y, target.z, 0.6);
-            }
-            if (!entity.isSprinting()) {
+            if (helper.getTick() <= LANDING_TICKS || jumped[0] || !entity.isSprinting()) {
                 return;
             }
             jumped[0] = true;
             float before = entity.food().exhaustion();
-            entity.teleportTo(entity.getX() - 10, entity.getY(), entity.getZ());
+            entity.teleportTo(entity.getX() - 5, entity.getY(), entity.getZ());
             helper.runAfterDelay(2, () -> {
-                helper.assertTrue(entity.isSprinting(), "she stopped sprinting, so the jump was never measured");
+                helper.assertTrue(entity.isSprinting(), "she stopped running, so the jump was never measured");
                 helper.assertTrue(entity.food().exhaustion() - before < 0.5f, "the teleport tired her by "
                         + (entity.food().exhaustion() - before));
-                entity.inventoryClosed();
+                ServerSkillTasks.start(player, handle, SkillId.STOP, 2L, "");
                 helper.succeed();
             });
         });
@@ -156,22 +158,60 @@ public final class MovementGameTests {
         });
     }
 
-    /** Far to go and well fed, she sprints, as a player does, and it tires her as it tires a player. */
-    @GameTest(template = "empty", timeoutTicks = 20 * 10)
-    public static void farToGoSheSprints(GameTestHelper helper) {
+    /** A chore, however far, is walked, as a person goes about one (ADR 033 §1). */
+    @GameTest(template = "empty", timeoutTicks = 20 * 15)
+    public static void sheWalksToAChore(GameTestHelper helper) {
         floor(helper);
-        sprintTest(helper, 20, (entity, sprinted) -> {
-            helper.assertTrue(sprinted, "she walked all the way");
-            helper.assertTrue(entity.food().exhaustion() > 0.5f, "sprinting did not tire her: "
+        paceTest(helper, 20, false, (entity, ran) -> helper.assertTrue(!ran, "she ran when nobody said to hurry"));
+    }
+
+    /** Told to hurry, she runs, and it tires her as it tires a player (ADR 033 §1). */
+    @GameTest(template = "empty", timeoutTicks = 20 * 15)
+    public static void toldToHurrySheRuns(GameTestHelper helper) {
+        floor(helper);
+        paceTest(helper, 20, true, (entity, ran) -> {
+            helper.assertTrue(ran, "she walked though told to hurry");
+            helper.assertTrue(entity.food().exhaustion() > 0.3f, "running did not tire her: "
                     + entity.food().exhaustion());
         });
     }
 
-    /** Too hungry to sprint (6 or less), as a player is: she walks. */
-    @GameTest(template = "empty", timeoutTicks = 20 * 10)
-    public static void tooHungryToSprintSheWalks(GameTestHelper helper) {
+    /** Too hungry to run (6 or less), as a player is: hurried or not, she walks. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 15)
+    public static void tooHungryToRunSheWalks(GameTestHelper helper) {
         floor(helper);
-        sprintTest(helper, 6, (entity, sprinted) -> helper.assertTrue(!sprinted, "she sprinted on 6 food"));
+        paceTest(helper, 6, true, (entity, ran) -> helper.assertTrue(!ran, "she ran on 6 food"));
+    }
+
+    /** Following a player who sprints, she runs to keep up (ADR 033 §1). */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void sheRunsWithASprintingPlayer(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = asker(helper, NPC.east(14));
+        player.setSprinting(true);
+        PlasticNpcHandle handle = new PlasticNpcHandle(entity);
+        helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(player, handle, SkillId.FOLLOW, 1L, ""));
+        helper.onEachTick(() -> {
+            if (helper.getTick() > LANDING_TICKS && entity.isSprinting()) {
+                ServerSkillTasks.start(player, handle, SkillId.STOP, 2L, "");
+                helper.succeed();
+            }
+        });
+    }
+
+    /** A monster close by is danger: she runs from it, task or not (ADR 033 §1). */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void sheRunsFromAMonster(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        Zombie zombie = helper.spawn(EntityType.ZOMBIE, NPC.east(3));
+        zombie.setNoAi(true);
+        helper.onEachTick(() -> {
+            if (entity.isSprinting()) {
+                helper.succeed();
+            }
+        });
     }
 
     /** A ladder is a way up for her, as for a player: she climbs it and steps out on top. */
@@ -762,29 +802,39 @@ public final class MovementGameTests {
     }
 
     /** Sends her sixteen blocks east, with this much food, and tells the check whether she ever sprinted. */
-    private static void sprintTest(GameTestHelper helper, int food,
-                                   java.util.function.BiConsumer<PlasticNpc, Boolean> check) {
+    /**
+     * Asks her to wave at a player 18 blocks off, hurried or not, and hands the check whether she ran on
+     * the way, once she is near enough to wave.
+     */
+    private static void paceTest(GameTestHelper helper, int food, boolean hurry,
+                                 java.util.function.BiConsumer<PlasticNpc, Boolean> check) {
         PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
         entity.food().eat(food - entity.food().foodLevel(), 0.0f);
-        entity.inventoryOpened();
-        Vec3 target = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.east(16)));
-        boolean[] sprinted = new boolean[1];
+        ServerPlayer player = asker(helper, NPC.east(18));
+        PlasticNpcHandle handle = new PlasticNpcHandle(entity);
+        helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(player, handle, SkillId.WAVE, 1L, "", hurry));
+        boolean[] ran = new boolean[1];
         boolean[] done = new boolean[1];
         helper.onEachTick(() -> {
-            if (helper.getTick() < LANDING_TICKS || done[0]) {
+            if (helper.getTick() <= LANDING_TICKS || done[0]) {
                 return;
             }
-            if (entity.getNavigation().isDone()) {
-                entity.getNavigation().moveTo(target.x, target.y, target.z, 0.6);
-            }
-            sprinted[0] |= entity.isSprinting();
-            if (entity.position().distanceToSqr(target) < 1.5 * 1.5) {
+            ran[0] |= entity.isSprinting();
+            if (entity.distanceToSqr(player) < 7.0 * 7.0) {
                 done[0] = true;
-                check.accept(entity, sprinted[0]);
-                entity.inventoryClosed();
+                check.accept(entity, ran[0]);
+                ServerSkillTasks.start(player, handle, SkillId.STOP, 2L, "");
                 helper.succeed();
             }
         });
+    }
+
+    /** A player standing at the given spot, to ask her for things. */
+    private static ServerPlayer asker(GameTestHelper helper, BlockPos at) {
+        ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "pace-test"));
+        Vec3 where = helper.absoluteVec(Vec3.atBottomCenterOf(at));
+        player.moveTo(where.x, where.y, where.z);
+        return player;
     }
 
     /** Sends her out of the room and, once she is outside, hands her to the check. */

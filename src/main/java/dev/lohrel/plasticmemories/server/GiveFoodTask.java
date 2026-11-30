@@ -34,7 +34,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class GiveFoodTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 120; // Hard 2-minute cap for the whole task.
     private static final int TARGET_INTERACTION_TICKS = 60;
-    private static final double MOVEMENT_SPEED = 0.65;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     private static final int MEAL_TICKS = 20 * 8;
 
     enum Purpose {

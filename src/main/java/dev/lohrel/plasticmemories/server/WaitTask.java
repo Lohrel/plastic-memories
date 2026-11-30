@@ -21,7 +21,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class WaitTask implements NpcTask {
     /** Twenty minutes: long enough for any errand, short enough that a forgotten NPC gets their day back. */
     private static final int MAX_DURATION_TICKS = 20 * 60 * 20;
-    private static final double MOVEMENT_SPEED = 0.6;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     /** Close enough to the spot to call it arrived. */
     private static final double ARRIVED_SQUARED = 0.6 * 0.6;
     /** Pathfinding gets within a block; the last stretch is a straight step. */

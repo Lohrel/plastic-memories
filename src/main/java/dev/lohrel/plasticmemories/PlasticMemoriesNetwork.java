@@ -52,7 +52,8 @@ public final class PlasticMemoriesNetwork {
     // 23: why a fetch brings fewer than asked (Shortfall) in the skill result.
     // 25: herOwn on a skill request (ADR 031): what her own reply started never takes over a task.
     // 26: an outfit per occasion in a look (ADR 032): body, then each occasion's slots.
-    private static final String PROTOCOL_VERSION = "26";
+    // 27: a skill request says whether the player told her to hurry (ADR 033 §1).
+    private static final String PROTOCOL_VERSION = "27";
 
     private PlasticMemoriesNetwork() {
     }

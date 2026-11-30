@@ -28,7 +28,7 @@ final class PetTask implements NpcTask {
     private static final int APPROACH_TIMEOUT_TICKS = 20 * 20;
     /** A stroke every three-quarters of a second: slower than working, it is not a chore. */
     private static final int STROKE_INTERVAL_TICKS = 15;
-    private static final double MOVEMENT_SPEED = 0.6;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
 
     private final ServerPlayer player;
     private final NpcHandle npc;

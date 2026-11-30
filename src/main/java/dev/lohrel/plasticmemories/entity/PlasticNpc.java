@@ -156,8 +156,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private NpcFood food = new NpcFood();
     /** Her experience points, earned as a player earns them (ADR 027 §1); saved. */
     private int experience;
-    /** A walk with this many steps still to go she sprints, as a player with far to go. */
-    private static final int SPRINT_FROM_STEPS = 10;
+    /** Running, she walks the last few steps, as a player slows down to stop. */
+    private static final int RUN_UNTIL_STEPS_LEFT = 3;
     /** Where she stood at her last step of thought, to count how far she has gone since. */
     @Nullable
     private Vec3 lastPosition;
@@ -296,17 +296,26 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     }
 
     /**
-     * Far to go, she sprints, as a player does (the game's own sprint, its speed and its cost): not when
-     * too hungry to (6 or less, a player's limit), nor in water, nor while eating.
+     * She walks, as a person going about a chore does, and runs only for a reason (ADR 033 §1): her task
+     * says so (she was told to hurry, or keeps up with a sprinting player), or she is getting away from
+     * danger. Running is the game's own sprint, its speed and its cost, and as for a player not when too
+     * hungry (6 or less), nor in water, nor while eating.
      */
     private void sprintOrWalk() {
         Path path = getNavigation().getPath();
-        boolean far = path != null && !path.isDone()
-                && path.getNodeCount() - path.getNextNodeIndex() >= SPRINT_FROM_STEPS;
-        boolean sprint = far && food.foodLevel() > NpcFood.HUNGRY_AT && !isInWater() && !isUsingItem();
+        boolean going = path != null && !path.isDone()
+                && path.getNodeCount() - path.getNextNodeIndex() >= RUN_UNTIL_STEPS_LEFT;
+        boolean reason = NpcActivity.running(getUUID()) || fleeing();
+        boolean sprint = going && reason && food.foodLevel() > NpcFood.HUNGRY_AT && !isInWater() && !isUsingItem();
         if (sprint != isSprinting()) {
             setSprinting(sprint);
         }
+    }
+
+    /** Panicking after a hit, or keeping away from a monster: danger, worth running from. */
+    private boolean fleeing() {
+        return goalSelector.getAvailableGoals().stream().anyMatch(goal -> goal.isRunning()
+                && (goal.getGoal() instanceof PanicGoal || goal.getGoal() instanceof AvoidEntityGoal<?>));
     }
 
     /** Going tires her as it tires a player (Player.checkMovementStatistics): sprinting, and swimming. */

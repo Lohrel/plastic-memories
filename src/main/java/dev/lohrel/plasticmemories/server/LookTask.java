@@ -17,7 +17,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 final class LookTask implements NpcTask {
     private static final int LOOK_TICKS = 20 * 6;
-    private static final double MOVEMENT_SPEED = 0.6;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
 
     private final ServerPlayer player;
     private final NpcHandle npc;

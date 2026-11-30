@@ -45,7 +45,7 @@ final class ChopTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 300;
     /** She may go as far as she looks for a tree, from a player within earshot. */
     private static final double TASK_RANGE = NearbyTreeLocator.RANGE + SkillReach.USUAL;
-    private static final double MOVEMENT_SPEED = 0.65;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     /** Within an arm's swing of the trunk and seeing it: nobody chops a tree through a wall. */
     private static final ReachableTargets.Arrival CUTTING = ReachableTargets.Arrival.inSight(3);
     /** How long she looks for what fell, once the tree is down, before bringing what she has. */
