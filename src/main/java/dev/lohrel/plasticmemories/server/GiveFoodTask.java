@@ -35,13 +35,18 @@ final class GiveFoodTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 120; // Hard 2-minute cap for the whole task.
     private static final int TARGET_INTERACTION_TICKS = 60;
     private static final double MOVEMENT_SPEED = NpcPace.WALKING;
-    private static final int MEAL_TICKS = 20 * 8;
+    static final int MEAL_TICKS = 20 * 8;
 
     enum Purpose {
         /** Hand the player food. */
         DELIVER,
         /** Sit with the player and eat. */
-        SHARE
+        SHARE,
+        /**
+         * A meal (ADR 033 §2.7): hand the player what they asked for, then sit beside them and eat ready
+         * food of her own, taken from her pack or from the kitchen on the way.
+         */
+        BRING_AND_SHARE
     }
 
     private final ServerPlayer player;
@@ -64,6 +69,12 @@ final class GiveFoodTask implements NpcTask {
     private final NpcSeat seat;
     /** The food is only taken from the NPC when the meal is finished. */
     private final NpcMeal meal;
+    /** Ready to eat as it is (ADR 033 §2.5): all she eats at the table. */
+    private final Predicate<ItemStack> ready;
+    /** How many she handed over before sitting down to eat (BRING_AND_SHARE). */
+    private int delivered;
+    /** How it ended, for the game tests. */
+    private SkillResultCode result;
     private BlockPos openedContainerPosition;
     // These two pick the failure code when every container is used up: none there beats NO_PATH beats NO_CONTAINER.
     private boolean reachedContainer;
@@ -99,6 +110,7 @@ final class GiveFoodTask implements NpcTask {
         this.ownToo = ownToo;
         this.seat = new NpcSeat(npc.entity());
         this.meal = new NpcMeal(npc, originLevel);
+        this.ready = Snacks.ready(originLevel);
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, Purpose purpose) {
@@ -106,6 +118,24 @@ final class GiveFoodTask implements NpcTask {
         return purpose == Purpose.SHARE
                 ? start(player, npc, requestId, SkillId.SHARE_MEAL, purpose, BringOrder.meal(ready))
                 : start(player, npc, requestId, SkillId.GIVE_FOOD, purpose, BringOrder.snack(ready));
+    }
+
+    /**
+     * At a meal (ADR 033 §2.7): what was named, GIVE_FOOD or FETCH_ITEM of a food, brought to the player,
+     * and then she eats beside them.
+     */
+    static TaskStartResult bringAndShare(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill,
+                                         String detail) {
+        Optional<BringOrder> order = skill == SkillId.FETCH_ITEM ? BringOrder.item(detail)
+                : BringOrder.food(detail, Snacks.ready(player.serverLevel()));
+        return order.map(bring -> start(player, npc, requestId, skill, Purpose.BRING_AND_SHARE, bring))
+                .orElse(TaskStartResult.failed(SkillResultCode.INVALID_REQUEST));
+    }
+
+    /** At a meal she could not cook for (ADR 033 §2.2): ready food for the player, and she eats beside them. */
+    static TaskStartResult snackTogether(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill) {
+        return start(player, npc, requestId, skill, Purpose.BRING_AND_SHARE,
+                BringOrder.snack(Snacks.ready(player.serverLevel())));
     }
 
     /**
@@ -222,6 +252,15 @@ final class GiveFoodTask implements NpcTask {
         return order;
     }
 
+    Purpose purpose() {
+        return purpose;
+    }
+
+    /** How it ended, for the game tests; null while it runs or when it stopped without a word. */
+    SkillResultCode result() {
+        return result;
+    }
+
     /** What she could bring as a snack, in the order she would find it: her own pack, then each container. */
     private static List<ItemStack> snacksWithin(Container pack, HeldFor.Allowance allowance, List<Container> opened,
                                                Predicate<ItemStack> wanted) {
@@ -263,7 +302,7 @@ final class GiveFoodTask implements NpcTask {
     /** Eating together is company: asked for something else, she puts the food down. */
     @Override
     public boolean yields() {
-        return purpose == Purpose.SHARE;
+        return purpose == Purpose.SHARE || purpose == Purpose.BRING_AND_SHARE && meal.eating();
     }
 
     @Override
@@ -404,6 +443,9 @@ final class GiveFoodTask implements NpcTask {
             finish(SkillResultCode.NPC_INVENTORY_FULL);
             return;
         }
+        if (purpose == Purpose.BRING_AND_SHARE && !hasHerPortion()) {
+            takeHerPortion(liveContainer.orElseThrow());
+        }
         // Took fewer than she still needed though some are left here: her hands are full.
         boolean handsFull = transfer.result() == FoodTransferPlan.Result.INVENTORY_FULL
                 || transfer.quantity() < still && FoodTransfer.has(liveContainer.orElseThrow(), order.wanted());
@@ -425,7 +467,7 @@ final class GiveFoodTask implements NpcTask {
                 if (purpose == Purpose.SHARE) {
                     sitDownToEat(gameTime);
                 } else {
-                    deliver();
+                    deliver(gameTime);
                 }
             }
             case GAVE_UP -> finish(SkillResultCode.ASKER_OUT_OF_REACH);
@@ -438,11 +480,14 @@ final class GiveFoodTask implements NpcTask {
      * As many as she set off to bring, of only what was asked for, tossed at the player's feet as a player
      * hands things over (ADR 027 §1); what their pockets have no room for she keeps.
      */
-    private void deliver() {
+    private void deliver(long gameTime) {
         navigator.stop();
         NpcToss.Tossed handed = NpcToss.allowed(npc, player, amount, order.wanted(), allowance(),
                 given -> npc.heldFor().gave(player.getUUID(), given));
-        if (handed.count() > 0) {
+        if (handed.count() > 0 && purpose == Purpose.BRING_AND_SHARE) {
+            delivered = handed.count();
+            sitDownToEat(gameTime);
+        } else if (handed.count() > 0) {
             finish(SkillResultCode.SUCCESS, handed.count());
         } else {
             finish(handed.full() ? SkillResultCode.INVENTORY_FULL : order.noneThere());
@@ -451,9 +496,14 @@ final class GiveFoodTask implements NpcTask {
 
     private void sitDownToEat(long gameTime) {
         navigator.stop();
-        ItemStack food = FoodTransfer.firstAllowed(npc.inventory(), FoodTransfer.MEAL, allowance());
+        ItemStack food = FoodTransfer.firstAllowed(npc.inventory(), ready, eatingAllowance());
         if (food.isEmpty()) {
-            finish(SkillResultCode.NO_FOOD);
+            // At a meal the player has theirs; with nothing ready of her own, she only keeps them company.
+            if (purpose == Purpose.BRING_AND_SHARE) {
+                finish(SkillResultCode.SUCCESS, delivered);
+            } else {
+                finish(SkillResultCode.NO_FOOD);
+            }
             return;
         }
         seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
@@ -466,7 +516,7 @@ final class GiveFoodTask implements NpcTask {
         if (!meal.chew(gameTime)) {
             return;
         }
-        ItemStack eaten = FoodTransfer.takeOneAllowed(npc.inventory(), FoodTransfer.MEAL, allowance());
+        ItemStack eaten = FoodTransfer.takeOneAllowed(npc.inventory(), ready, eatingAllowance());
         if (eaten.isEmpty()) {
             // Taken off them mid-meal, by a hopper or another mod. Nothing was eaten, so say so.
             finish(SkillResultCode.NO_FOOD);
@@ -476,7 +526,28 @@ final class GiveFoodTask implements NpcTask {
         if (!npc.eatNow(eaten)) {
             meal.burp();
         }
-        finish(SkillResultCode.SUCCESS);
+        finish(SkillResultCode.SUCCESS, delivered);
+    }
+
+    /** What she may eat at the table: for a meal her own food too, whatever the player asked her to fetch. */
+    private HeldFor.Allowance eatingAllowance() {
+        return purpose == Purpose.BRING_AND_SHARE
+                ? npc.heldFor().allowance(player.getUUID(), npc.inventory(), true) : allowance();
+    }
+
+    /** Ready food she has beyond what she is bringing the player. */
+    private boolean hasHerPortion() {
+        HeldFor.Allowance mine = eatingAllowance();
+        int besides = mine.total(ready.and(order.wanted().negate()));
+        int spare = mine.total(ready.and(order.wanted())) - (amount - delivered);
+        return besides + Math.max(0, spare) > 0;
+    }
+
+    /** One ready thing for herself from the kitchen: something other than what she brings, if there is any. */
+    private void takeHerPortion(Container container) {
+        Predicate<ItemStack> other = ready.and(order.wanted().negate());
+        Predicate<ItemStack> portion = FoodTransfer.has(container, other) ? other : ready;
+        FoodTransfer.moveUpTo(container, npc.inventory(), npc.inventory().getContainerSize(), 1, portion);
     }
 
     private BlockPos currentTarget() {
@@ -535,6 +606,7 @@ final class GiveFoodTask implements NpcTask {
 
     /** @param brought how many she handed over, for a fetch that succeeded */
     private void finish(SkillResultCode result, int brought) {
+        this.result = result;
         meal.end();
         seat.stand();
         closeContainer();

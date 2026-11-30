@@ -66,7 +66,9 @@ public final class SkillOutcomes {
                 case STARTED -> {
                     // Fewer: why, when the server knows it (all there is, all she can carry), else only what
                     // she brings; the player's number only if they said one.
-                    if (amount <= 0 || amount >= fetch.asked()) {
+                    // Food with nothing named or counted is a snack of one or two (ADR 033 §2.4): no shortfall.
+                    boolean snack = fetch.itemName().isEmpty() && !fetch.countSaid();
+                    if (amount <= 0 || amount >= fetch.asked() || snack) {
                         return ServerAnswer.started();
                     }
                     String notAsked = fetch.countSaid() ? ", not the " + fetch.asked() + " the player asked for" : "";

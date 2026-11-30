@@ -16,6 +16,13 @@ import org.junit.jupiter.api.Test;
 
 final class SkillOutcomesTest {
     @Test
+    void aSnackIsNoShortfall() {
+        Fetching food = new Fetching(java.util.Optional.empty(), "", java.util.Optional.empty(), 4, false);
+        assertEquals(ServerAnswer.started(),
+                SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.STARTED, 1, java.util.Optional.of(food)));
+    }
+
+    @Test
     void startedAndSucceededAreTheirOwnAnswers() {
         assertEquals(ServerAnswer.Kind.STARTED, SkillOutcomes.answer(SkillId.FOLLOW, SkillResultCode.STARTED).kind());
         assertEquals(ServerAnswer.Kind.DONE, SkillOutcomes.answer(SkillId.WAVE, SkillResultCode.SUCCESS).kind());
@@ -188,9 +195,10 @@ final class SkillOutcomesTest {
 
         assertEquals("", SkillOutcomes.answer(SkillId.FETCH_ITEM, SkillResultCode.STARTED, 12, ingots(12)).reason());
 
-        // No number said: four by rule, and the reply must not tell the player they asked for four.
+        // No number said: four by rule, and the reply must not tell the player they asked for four. (Food
+        // with nothing named is a snack of one or two, never short: aSnackIsNoShortfall.)
         String unsaid = SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.STARTED, 2,
-                Optional.of(new Fetching(Optional.empty(), "", Optional.of(HomeArea.KITCHEN), 4, false))).reason();
+                Optional.of(new Fetching(Optional.empty(), "Apple", Optional.of(HomeArea.KITCHEN), 4, false))).reason();
         assertTrue(unsaid.contains("only 2") && !unsaid.contains("4"), unsaid);
         // Fewer than asked may be all she can carry, not all there is: she says what she brings, not why.
         assertFalse(fewer.reason().contains("there are"), fewer.reason());
