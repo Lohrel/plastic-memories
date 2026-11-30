@@ -137,4 +137,19 @@ public final class PlasticNpcHandle implements NpcHandle {
     public void setBathing(boolean inTheBath) {
         npc.setBathing(inTheBath);
     }
+
+    @Override
+    public boolean inBathwear() {
+        return npc.inBathwear();
+    }
+
+    @Override
+    public void beginChange(boolean intoBathwear) {
+        npc.beginChange(intoBathwear);
+    }
+
+    @Override
+    public boolean changing() {
+        return npc.changing();
+    }
 }

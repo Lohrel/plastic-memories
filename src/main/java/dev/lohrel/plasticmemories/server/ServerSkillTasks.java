@@ -170,10 +170,12 @@ public final class ServerSkillTasks {
             // carried stays with her (logs, food), and asking again brings it.
             ACTIVE_TASKS.remove(npc.id()).abortQuietly();
         }
-        ACTIVE_TASKS.put(npc.id(), start.task());
-        SKILL_OF.put(start.task(), skill);
+        // Still in her bathwear (the bath called off): she changes back first (ADR 034 §1.7).
+        NpcTask task = npc.inBathwear() && skill != SkillId.BATH ? new ChangeFirst(npc, start.task()) : start.task();
+        ACTIVE_TASKS.put(npc.id(), task);
+        SKILL_OF.put(task, skill);
         if (hurry) {
-            HURRIED.add(start.task());
+            HURRIED.add(task);
         }
         PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, skill,
                 SkillResultCode.STARTED, start.amount(), start.shortfall(), start.meal()));

@@ -98,4 +98,17 @@ public interface NpcHandle {
     /** In the bath or out of it (ADR 017: the towel instead of the clothes). */
     default void setBathing(boolean inTheBath) {
     }
+
+    /** Wearing her bathwear, from one change to the other (ADR 034 §1). */
+    default boolean inBathwear() {
+        return false;
+    }
+
+    /** Three seconds changing, into her bathwear or out of it (ADR 034 §1). */
+    default void beginChange(boolean intoBathwear) {
+    }
+
+    default boolean changing() {
+        return false;
+    }
 }

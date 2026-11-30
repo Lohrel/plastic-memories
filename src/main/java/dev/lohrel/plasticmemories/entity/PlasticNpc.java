@@ -112,6 +112,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private static final RawAnimation HUG = RawAnimation.begin().thenPlayAndHold("animation.npc.hug");
     private static final RawAnimation KISS = RawAnimation.begin().thenPlayAndHold("animation.npc.kiss");
     private static final RawAnimation EAT = RawAnimation.begin().thenLoop("animation.npc.eat");
+    private static final RawAnimation CHANGE = RawAnimation.begin().thenPlay("animation.npc.change");
     private static final RawAnimation SWING = RawAnimation.begin().thenPlay("animation.npc.swing");
     /** Above this limb speed the NPC is running (keeping up with a sprinting player), not walking. */
     private static final float RUNNING_STRIDE = 0.7f;
@@ -123,6 +124,11 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** In the bath: the towel is worn instead of the clothes (ADR 017). */
     private static final EntityDataAccessor<Boolean> BATHING =
             SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.BOOLEAN);
+    /** Changed for the bath: bathwear from one change to the other, walking included (ADR 034 §1). */
+    private static final EntityDataAccessor<Boolean> IN_BATHWEAR =
+            SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.BOOLEAN);
+    /** Three seconds to change, the clothes swapping halfway (ADR 034 §1). */
+    public static final int CHANGE_TICKS = 60;
     /** The outfit she wears now (ADR 032 §3), decided on the server so every player sees the same. */
     private static final EntityDataAccessor<Integer> OCCASION =
             SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.INT);
@@ -156,6 +162,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private int selected;
     /** Her food bar, a player's (ADR 027 §1); saved. */
     private NpcFood food = new NpcFood();
+    /** Ticks of changing left, and into what (ADR 034 §1); not saved: a reload finds her dressed. */
+    private int changeTicks;
+    private boolean changeInto;
     /** Her experience points, earned as a player earns them (ADR 027 §1); saved. */
     private int experience;
     /** Running, she walks the last few steps, as a player slows down to stop. */
@@ -638,6 +647,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         super.defineSynchedData(builder);
         builder.define(APPEARANCE, NpcAppearance.DEFAULT.save());
         builder.define(BATHING, false);
+        builder.define(IN_BATHWEAR, false);
         builder.define(OCCASION, Occasion.EVERYDAY.ordinal());
         builder.define(EXPRESSION, NpcExpression.NEUTRAL.ordinal());
     }
@@ -720,13 +730,49 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         entityData.set(BATHING, inTheBath);
     }
 
+    /** Wearing her bathwear, changed for the bath and not yet back (ADR 034 §1). */
+    public boolean inBathwear() {
+        return entityData.get(IN_BATHWEAR);
+    }
+
+    /**
+     * Server only: three seconds standing still, changing (ADR 034 §1); her clothes swap halfway, into her
+     * bathwear or out of it. A change already under way is not started again.
+     */
+    public void beginChange(boolean intoBathwear) {
+        if (changeTicks > 0) {
+            return;
+        }
+        changeTicks = CHANGE_TICKS;
+        changeInto = intoBathwear;
+        getNavigation().stop();
+        gesture(NpcGesture.CHANGE);
+    }
+
+    /** Whether she is in the middle of changing. */
+    public boolean changing() {
+        return changeTicks > 0;
+    }
+
+    /** One tick of changing: still, and the clothes swap at the halfway point. */
+    private void changeStep() {
+        if (changeTicks <= 0) {
+            return;
+        }
+        getNavigation().stop();
+        changeTicks--;
+        if (changeTicks == CHANGE_TICKS / 2) {
+            entityData.set(IN_BATHWEAR, changeInto);
+        }
+    }
+
     /** Which of her outfits she wears now: the bath's, her sleepwear, swimwear in deep water, or everyday. */
     public Occasion occasion() {
         if (previewOccasion != null) {
             return previewOccasion;
         }
         // The bath flag is set by the bath itself, mid-tick: read straight, the towel is never a tick late.
-        if (bathing()) {
+        if (bathing() || inBathwear()) {
             return Occasion.BATHWEAR;
         }
         int index = entityData.get(OCCASION);
@@ -816,11 +862,16 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         food.tick(foodBody, tickCount);
         sprintOrWalk();
         tireFromGoing();
-        // The towel goes once the bath is over, however the bath ended.
+        // Out of the water once the bath is over, however the bath ended.
         if (!NpcActivity.busy(getUUID()) && bathing()) {
             setBathing(false);
         }
-        entityData.set(OCCASION, outfitOccasion.next(bathing(), isSleeping(), inDeepWater()).ordinal());
+        changeStep();
+        // Left in her bathwear with nothing to do (the bath called off): she changes back where she is (ADR 034 §1.7).
+        if (!NpcActivity.busy(getUUID()) && inBathwear() && !changing()) {
+            beginChange(false);
+        }
+        entityData.set(OCCASION, outfitOccasion.next(bathing() || inBathwear(), isSleeping(), inDeepWater()).ordinal());
         if (data.home().isEmpty()) {
             setHome(blockPosition());
         }
@@ -843,6 +894,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         gestureFace = switch (gesture) {
             case WAVE, EAT -> NpcExpression.HAPPY;
             case HUG, KISS -> NpcExpression.CLOSED;
+            case CHANGE -> NpcExpression.NEUTRAL;
         };
         express(gestureFace, ExpressionState.Source.ACTIVITY, gesture.held() ? HELD_FACE_TICKS : SHORT_FACE_TICKS);
     }
@@ -958,7 +1010,8 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
                 .triggerableAnim(NpcGesture.WAVE.name(), WAVE)
                 .triggerableAnim(NpcGesture.HUG.name(), HUG)
                 .triggerableAnim(NpcGesture.KISS.name(), KISS)
-                .triggerableAnim(NpcGesture.EAT.name(), EAT));
+                .triggerableAnim(NpcGesture.EAT.name(), EAT)
+                .triggerableAnim(NpcGesture.CHANGE.name(), CHANGE));
     }
 
     @Override
