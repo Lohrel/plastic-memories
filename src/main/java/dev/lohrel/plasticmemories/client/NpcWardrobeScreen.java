@@ -149,6 +149,9 @@ public final class NpcWardrobeScreen extends Screen {
     private boolean refreshControls;
     @Nullable
     private Redrawn askAbout;
+    /** The body an import just made, to open in the drawing editor once back here (ADR 032 §10). */
+    @Nullable
+    private String finishBody;
     /** Items she wears an older picture of, offered for updating at the top of the list. */
     private List<WardrobeItem> outdated = List.of();
     /** The look {@link #outdated} was worked out for: read again only when it or the items change. */
@@ -516,6 +519,8 @@ public final class NpcWardrobeScreen extends Screen {
                         new NpcSkinImportScreen(this, npc, preview, look, wardrobe, imported -> {
                             if (canEdit) {
                                 change(imported);
+                                // A downloaded skin has no body under its clothes: that is finished next.
+                                finishBody = imported.skin();
                             } else {
                                 status = Component.literal("Imported into your wardrobe; only someone who may "
                                         + "dress this NPC can put it on her.");
@@ -646,9 +651,14 @@ public final class NpcWardrobeScreen extends Screen {
      * one of the player's items ({@code redrawing}, its old picture) puts the new one everywhere she wore it.
      */
     private void openEditor(Place place, @Nullable byte[] start, @Nullable String startName, @Nullable String redrawing) {
+        minecraft.setScreen(editor(place, start, startName, redrawing));
+    }
+
+    private NpcPartEditorScreen editor(Place place, @Nullable byte[] start, @Nullable String startName,
+                                       @Nullable String redrawing) {
         Occasion drawnFor = tab.occasion;
         Occasion shownIn = drawnFor == null ? Occasion.EVERYDAY : drawnFor;
-        minecraft.setScreen(new NpcPartEditorScreen(this, npc, preview, look, place.kind().folder, shownIn,
+        return new NpcPartEditorScreen(this, npc, preview, look, place.kind().folder, shownIn,
                 place.slot(), start, startName, (id, savedName, copy) -> {
                     focus = new Cell(0, 0, place, id, null);
                     if (canEdit && redrawing != null && !copy) {
@@ -664,7 +674,7 @@ public final class NpcWardrobeScreen extends Screen {
                         status = Component.literal("Saved in your wardrobe; only someone who may dress this NPC "
                                 + "can put it on her.");
                     }
-                }));
+                });
     }
 
     // Saving and closing.
@@ -878,6 +888,21 @@ public final class NpcWardrobeScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (finishBody != null) {
+            String body = finishBody;
+            finishBody = null;
+            byte[] pixels = DrawnParts.local(body).orElse(null);
+            Optional<WardrobeItem> item = items.stream().filter(each -> each.pixels().equals(body)).findFirst();
+            if (pixels != null && item.isPresent()) {
+                tab = Tab.BODY;
+                Place skin = new Place(ItemKind.SKIN, null);
+                focus = new Cell(0, 0, skin, body, item.get().id());
+                minecraft.setScreen(editor(skin, pixels, item.get().name(), body).withHint("Her body: paint skin and "
+                        + "underclothes where the clothes were. The clothes show faded over it."));
+                return;
+            }
+            status = Component.literal("Imported. Finish her body by hand: on the Body tab, click her skin and Edit.");
+        }
         if (askAbout != null) {
             Redrawn redrawn = askAbout;
             askAbout = null;

@@ -63,9 +63,9 @@ final class SkinImportTest {
         assertEquals(SkinImport.Layer.SKIN, owners[14 * 64 + 11]);
         assertEquals(SkinImport.Layer.SKIN, owners[13 * 64 + 12]);
         assertEquals(SkinImport.Layer.HAIR, owners[2 * 64 + 10]);
-        assertEquals(SkinImport.Layer.CLOTHES, owners[24 * 64 + 20]);
+        assertEquals(SkinImport.Layer.TOP, owners[24 * 64 + 20]);
         assertEquals(SkinImport.Layer.HAIR, owners[10 * 64 + 40]);
-        assertEquals(SkinImport.Layer.CLOTHES, owners[40 * 64 + 21]);
+        assertEquals(SkinImport.Layer.TOP, owners[40 * 64 + 21]);
         assertEquals(null, owners[0]);
     }
 
@@ -76,8 +76,8 @@ final class SkinImportTest {
 
         assertEquals(TONE, at(sorting.layer(SkinImport.Layer.SKIN), 20, 24));
         assertEquals(TONE, at(sorting.layer(SkinImport.Layer.SKIN), 9, 12));
-        assertEquals(SHIRT, at(sorting.layer(SkinImport.Layer.CLOTHES), 20, 24));
-        assertEquals(0, at(sorting.layer(SkinImport.Layer.CLOTHES), 9, 12));
+        assertEquals(SHIRT, at(sorting.layer(SkinImport.Layer.TOP), 20, 24));
+        assertEquals(0, at(sorting.layer(SkinImport.Layer.TOP), 9, 12));
         assertEquals(EYE, at(sorting.layer(SkinImport.Layer.EYES), 9, 12));
         // Outer layers are not filled: they are see-through by design.
         assertEquals(0, at(sorting.layer(SkinImport.Layer.SKIN), 41, 10));
@@ -190,5 +190,61 @@ final class SkinImportTest {
 
         assertEquals(0, at(upgraded, 40, 10));
         assertEquals(0xFFE0B090, at(upgraded, 10, 10));
+    }
+
+    /** A downloaded skin's clothes split by place (ADR 032 §10): torso and arms a top, legs a bottom, feet shoes. */
+    @Test
+    void clothesSplitIntoTopBottomAndShoes() {
+        int[] skin = sample();
+        int jeans = 0xFF3040A0;
+        int boots = 0xFF402010;
+        set(skin, 5, 20, jeans);       // right leg front, top row
+        set(skin, 5, 31, boots);       // right leg front, lowest row
+        set(skin, 9, 17, boots);       // right leg sole
+        set(skin, 5, 33, 0);           // (keep the trouser layer's top clear)
+        set(skin, 5, 63, boots);       // left trouser layer, lowest row
+        set(skin, 45, 24, SHIRT);      // right arm front
+
+        SkinImport.Layer[] owners = SkinImport.firstSplit(skin, TONE);
+
+        assertEquals(SkinImport.Layer.BOTTOM, owners[20 * 64 + 5]);
+        assertEquals(SkinImport.Layer.SHOES, owners[31 * 64 + 5]);
+        assertEquals(SkinImport.Layer.SHOES, owners[17 * 64 + 9]);
+        assertEquals(SkinImport.Layer.SHOES, owners[63 * 64 + 5]);
+        assertEquals(SkinImport.Layer.TOP, owners[24 * 64 + 45]);
+    }
+
+    /** The built-in skins' underclothes: their dark pixels on the body below the head, nothing else. */
+    @Test
+    void underclothesAreTheBuiltInSkinsDarkPixelsBelowTheHead() {
+        int[] builtIn = sample();
+        set(builtIn, 22, 23, 0xFF484048);   // torso front: underclothes
+        set(builtIn, 5, 21, 0xFF404850);    // leg: underclothes
+        set(builtIn, 9, 9, 0xFF202020);     // head: not underclothes (eyes, brows)
+
+        int[] template = SkinImport.underclothes(builtIn);
+
+        assertEquals(0xFF484048, at(template, 22, 23));
+        assertEquals(0xFF404850, at(template, 5, 21));
+        assertEquals(0, at(template, 9, 9));
+        assertEquals(0, at(template, 22, 24), "skin is not underclothes");
+    }
+
+    /**
+     * The body under a dressed skin (ADR 032 §10): the tone where the clothes were, and the built-in
+     * underclothes over it, so taking every item off never shows more than a swimsuit (ADR 017).
+     */
+    @Test
+    void theBodyLayerWearsTheUnderclothes() {
+        int[] builtIn = sample();
+        set(builtIn, 20, 24, TONE);         // a built-in skin wears no shirt
+        set(builtIn, 22, 23, 0xFF484048);
+        LayerSorting sorting = new LayerSorting(sample());
+        sorting.setUnderclothes(SkinImport.underclothes(builtIn));
+
+        int[] body = sorting.layer(SkinImport.Layer.SKIN);
+
+        assertEquals(0xFF484048, at(body, 22, 23));
+        assertEquals(TONE, at(body, 20, 24), "the shirt's place filled with the tone");
     }
 }
