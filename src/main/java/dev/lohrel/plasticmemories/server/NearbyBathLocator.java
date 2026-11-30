@@ -28,6 +28,17 @@ final class NearbyBathLocator {
                 position -> isBath(level, position), ReachableTargets.MAX_CHECKS);
     }
 
+    /** Every bath inside these boxes (her bathroom), nearest to her first (ADR 034 §2). */
+    static List<BlockPos> within(ServerLevel level, List<dev.lohrel.plasticmemories.home.HomeBox> boxes,
+                                 net.minecraft.world.entity.Entity npc) {
+        return boxes.stream()
+                .flatMap(box -> BlockPos.betweenClosedStream(box.min(), box.max()).map(BlockPos::immutable))
+                .filter(position -> isBath(level, position))
+                .distinct()
+                .sorted(java.util.Comparator.comparingDouble(position -> npc.distanceToSqr(position.getCenter())))
+                .toList();
+    }
+
     static boolean isBath(ServerLevel level, BlockPos water) {
         if (!level.isLoaded(water)) {
             return false;

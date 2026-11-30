@@ -4,6 +4,11 @@ import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import dev.lohrel.plasticmemories.home.Home;
+import dev.lohrel.plasticmemories.home.HomeArea;
+import dev.lohrel.plasticmemories.home.HomeBox;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -87,10 +92,33 @@ final class BathTask implements NpcTask {
     /** Beside the water is enough: over a fountain's rim she climbs in from two blocks away. */
     private static final ReachableTargets.Arrival STEPPING_IN = ReachableTargets.Arrival.within(2);
 
+    /**
+     * At home (inside its outline as she sets off), only water in her bathroom (ADR 034 §2): none there is
+     * said, and so is a bathroom not marked. Away from home, any shallow water near her.
+     */
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
-        return ReachableTargets.startAtReachable(npc.entity(),
-                NearbyBathLocator.candidates(player.serverLevel(), npc.entity().blockPosition()),
-                STEPPING_IN, water -> new BathTask(player, npc, water, requestId));
+        ServerLevel level = player.serverLevel();
+        Optional<Home> home = BathDressing.atHome(level, npc.entity());
+        List<BlockPos> candidates;
+        if (home.isPresent()) {
+            List<HomeBox> bathroom = home.get().boxes(HomeArea.BATHROOM);
+            if (bathroom.isEmpty()) {
+                return TaskStartResult.failed(SkillResultCode.BATHROOM_NOT_MARKED);
+            }
+            candidates = NearbyBathLocator.within(level, bathroom, npc.entity());
+            if (candidates.isEmpty()) {
+                return TaskStartResult.failed(SkillResultCode.NO_BATH);
+            }
+        } else {
+            candidates = NearbyBathLocator.candidates(level, npc.entity().blockPosition());
+        }
+        return ReachableTargets.startAtReachable(npc.entity(), candidates, STEPPING_IN,
+                water -> new BathTask(player, npc, water, requestId));
+    }
+
+    /** The water she bathes in, for the game tests. */
+    BlockPos water() {
+        return water;
     }
 
     @Override
