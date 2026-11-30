@@ -20,10 +20,15 @@ final class BathDressing {
     private BathDressing() {
     }
 
-    static Optional<BlockPos> spot(ServerLevel level, Mob npc) {
-        Optional<Home> home = HomeContainers.homeOf(level, npc)
+    /** Her home, when she is inside its outline (ADR 034 §4.1): at home for the bath. */
+    static Optional<Home> atHome(ServerLevel level, Mob npc) {
+        return HomeContainers.homeOf(level, npc)
                 .filter(found -> found.dimension().equals(HomeContainers.dimension(level))
                         && found.contains(npc.blockPosition()));
+    }
+
+    static Optional<BlockPos> spot(ServerLevel level, Mob npc) {
+        Optional<Home> home = atHome(level, npc);
         if (home.isEmpty() || home.get().boxes(HomeArea.BEDROOM).isEmpty()) {
             return Optional.empty();
         }

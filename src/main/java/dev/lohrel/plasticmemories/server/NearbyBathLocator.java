@@ -28,7 +28,66 @@ final class NearbyBathLocator {
                 position -> isBath(level, position), ReachableTargets.MAX_CHECKS);
     }
 
+    /**
+     * Every bath inside these boxes (her bathroom): those with a seat in the water first (play,
+     * 2026-11-30: on the floor of one-deep water she is nearly under it), then nearest to her (ADR 034 §2).
+     */
+    static List<BlockPos> within(ServerLevel level, List<dev.lohrel.plasticmemories.home.HomeBox> boxes,
+                                 net.minecraft.world.entity.Entity npc) {
+        return boxes.stream()
+                .flatMap(box -> BlockPos.betweenClosedStream(box.min(), box.max()).map(BlockPos::immutable))
+                .filter(position -> isBath(level, position))
+                .distinct()
+                .sorted(java.util.Comparator.<BlockPos>comparingInt(position -> isSeat(level, position) ? 0 : 1)
+                        .thenComparingDouble(position -> npc.distanceToSqr(position.getCenter())))
+                .toList();
+    }
+
+    /** Shallow water to sit in on its floor, or a seat in the water to sit on. */
     static boolean isBath(ServerLevel level, BlockPos water) {
+        return isPlainBath(level, water) || isSeat(level, water);
+    }
+
+    /**
+     * A seat in the water: a waterlogged bottom slab or upright stairs, or a furniture mod's chair, stool,
+     * bench or seat, with room above it. Sat on, the water comes up to her chest, not over her head.
+     */
+    static boolean isSeat(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos)) {
+            return false;
+        }
+        net.minecraft.world.level.block.state.BlockState state = level.getBlockState(pos);
+        boolean waterlogged = state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+                && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);
+        if (!waterlogged) {
+            return false;
+        }
+        BlockPos above = pos.above();
+        if (!level.getFluidState(above).isEmpty() || !level.getBlockState(above).getCollisionShape(level, above).isEmpty()) {
+            return false;
+        }
+        if (state.getBlock() instanceof net.minecraft.world.level.block.SlabBlock) {
+            return state.getValue(net.minecraft.world.level.block.SlabBlock.TYPE)
+                    == net.minecraft.world.level.block.state.properties.SlabType.BOTTOM;
+        }
+        if (state.getBlock() instanceof net.minecraft.world.level.block.StairBlock) {
+            return state.getValue(net.minecraft.world.level.block.StairBlock.HALF)
+                    == net.minecraft.world.level.block.state.properties.Half.BOTTOM;
+        }
+        String name = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+        return name.contains("chair") || name.contains("stool") || name.contains("bench") || name.contains("seat");
+    }
+
+    /** How high above the water block's floor she sits: on a seat, its top; in plain water, the floor. */
+    static double seatHeight(ServerLevel level, BlockPos pos) {
+        if (!isSeat(level, pos)) {
+            return 0.0;
+        }
+        net.minecraft.world.phys.shapes.VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        return shape.isEmpty() ? 0.0 : Math.min(0.75, shape.max(net.minecraft.core.Direction.Axis.Y));
+    }
+
+    private static boolean isPlainBath(ServerLevel level, BlockPos water) {
         if (!level.isLoaded(water)) {
             return false;
         }

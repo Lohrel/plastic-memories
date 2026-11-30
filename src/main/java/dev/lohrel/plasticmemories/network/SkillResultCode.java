@@ -50,5 +50,9 @@ public enum SkillResultCode {
      */
     HOME_TOO_FAR,
     /** What the player held out to her is raw or spoiled, and she is not starving: she would rather not (ADR 036 §1.4). */
-    RAW_REFUSED
+    RAW_REFUSED,
+    /** At home, her bathroom has no bath (shallow water) in it (ADR 034 §2.3). */
+    NO_BATH,
+    /** At home, but no bathroom is marked: she bathes only in her bathroom at home (ADR 034 §2). */
+    BATHROOM_NOT_MARKED
 }

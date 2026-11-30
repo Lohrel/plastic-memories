@@ -26,8 +26,11 @@ public final class BathGameTests {
     private static final BlockPos WATER = NPC.east(6);
     private static final BlockPos BEDROOM_CHEST = NPC.west(8);
     private static final int LANDING_TICKS = 10;
-    /** The walks, two changes of three seconds and a minute in the water. */
-    private static final int BATH_ENDS_BY = 20 * 110;
+    /**
+     * The walks, two changes of three seconds and a minute in the water: about 77 s alone, with room for a
+     * slow server running every test at once (one run in seven took longer than 110 s).
+     */
+    private static final int BATH_ENDS_BY = 20 * 150;
 
     private BathGameTests() {
     }
@@ -37,8 +40,8 @@ public final class BathGameTests {
     public static void withABedroomSheChangesThere(GameTestHelper helper) {
         Scene scene = scene(helper);
         helper.setBlock(BEDROOM_CHEST, Blocks.CHEST);
-        GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.BEDROOM, BEDROOM_CHEST.west(),
-                BEDROOM_CHEST.east().above(2));
+        withBathroom(helper, GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.BEDROOM,
+                BEDROOM_CHEST.west(), BEDROOM_CHEST.east().above(2)));
         bathe(helper, scene, BEDROOM_CHEST);
     }
 
@@ -46,8 +49,80 @@ public final class BathGameTests {
     @GameTest(template = "empty", timeoutTicks = BATH_ENDS_BY + 100)
     public static void withNoBedroomSheChangesAtTheWater(GameTestHelper helper) {
         Scene scene = scene(helper);
-        GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.KITCHEN, NPC.north(6), NPC.north(4));
+        withBathroom(helper, GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.KITCHEN,
+                NPC.north(6), NPC.north(4)));
         bathe(helper, scene, WATER);
+    }
+
+    /** At home she bathes in her bathroom's water, not in a pond nearer her outside it (ADR 034 §2). */
+    @GameTest(template = "empty")
+    public static void atHomeTheBathroomsWaterIsUsed(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        pond(helper, NPC.north(3));
+        withBathroom(helper, GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.KITCHEN,
+                NPC.south(8), NPC.south(7)));
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = BathTask.start(scene.player(), scene.handle(), 1L);
+            helper.assertTrue(start.started() && ((BathTask) start.task()).water().equals(helper.absolutePos(WATER)),
+                    "not the bathroom's water: " + (start.started() ? ((BathTask) start.task()).water() : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A seat in the bath (a waterlogged slab) beats plain water, and she sits on it, half a block up. (The
+     * pool's own rim slabs may take water too, and then are seats as good as this one.)
+     */
+    @GameTest(template = "empty", timeoutTicks = 20 * 40)
+    public static void aSeatInTheBathIsSatOn(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        BlockPos slab = WATER.east(2);
+        helper.setBlock(slab, Blocks.STONE_SLAB.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
+        withBathroom(helper, GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.KITCHEN,
+                NPC.south(8), NPC.south(7)));
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = BathTask.start(scene.player(), scene.handle(), 1L);
+            helper.assertTrue(start.started() && NearbyBathLocator.isSeat(helper.getLevel(), ((BathTask) start.task()).water()),
+                    "not a seat: " + (start.started() ? ((BathTask) start.task()).water() : start.failure()));
+            ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 2L, "");
+        });
+        helper.onEachTick(() -> {
+            if (scene.npc().bathing()) {
+                double above = scene.npc().getY() - helper.absolutePos(WATER).getY();
+                helper.assertTrue(Math.abs(above - 0.5) < 0.15, "she sits " + above + " above the pool's floor, not on the slab");
+                ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.STOP, 3L, "");
+                helper.succeed();
+            }
+        });
+    }
+
+    /** A bathroom with no water in it, a pond outside: she says the bathroom has no bath. */
+    @GameTest(template = "empty")
+    public static void aBathroomWithNoWaterIsSaid(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        dev.lohrel.plasticmemories.home.Home home = GameTestWorld.home(helper, scene.npc(), scene.player(),
+                HomeArea.BATHROOM, NPC.west(8), NPC.west(6).above(2));
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = BathTask.start(scene.player(), scene.handle(), 1L);
+            helper.assertTrue(start.failure() == dev.lohrel.plasticmemories.network.SkillResultCode.NO_BATH,
+                    "expected NO_BATH, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** At home with no bathroom marked: she says so, and does not bathe in the pond outside. */
+    @GameTest(template = "empty")
+    public static void noBathroomMarkedIsSaid(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.BEDROOM, BEDROOM_CHEST.west(),
+                BEDROOM_CHEST.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = BathTask.start(scene.player(), scene.handle(), 1L);
+            helper.assertTrue(start.failure() == dev.lohrel.plasticmemories.network.SkillResultCode.BATHROOM_NOT_MARKED,
+                    "expected BATHROOM_NOT_MARKED, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
     }
 
     /** Called away in her bathwear: she changes back where she is before doing what was asked. */
@@ -131,17 +206,29 @@ public final class BathGameTests {
     private record Scene(PlasticNpc npc, PlasticNpcHandle handle, ServerPlayer player) {
     }
 
-    /** A floor, a one-block bath in a stone rim, the NPC, and a player beside her. */
-    private static Scene scene(GameTestHelper helper) {
-        GameTestWorld.floor(helper);
+    /** The home, with a bathroom around the scene's bath too. */
+    private static void withBathroom(GameTestHelper helper, dev.lohrel.plasticmemories.home.Home home) {
+        dev.lohrel.plasticmemories.home.HomesSavedData.get(helper.getLevel()).put(home.withArea(HomeArea.BATHROOM,
+                dev.lohrel.plasticmemories.home.HomeBox.of(helper.absolutePos(WATER.offset(-2, 0, -2)),
+                        helper.absolutePos(WATER.offset(3, 2, 2)))));
+    }
+
+    /** A one-block bath in a slab rim. */
+    private static void pond(GameTestHelper helper, BlockPos at) {
         for (int x = -1; x <= 1; x++) {
             for (int z = -1; z <= 1; z++) {
                 if (x != 0 || z != 0) {
-                    helper.setBlock(WATER.offset(x, 0, z), Blocks.STONE_SLAB);
+                    helper.setBlock(at.offset(x, 0, z), Blocks.STONE_SLAB);
                 }
             }
         }
-        helper.setBlock(WATER, Blocks.WATER);
+        helper.setBlock(at, Blocks.WATER);
+    }
+
+    /** A floor, a one-block bath in a stone rim, the NPC, and a player beside her. */
+    private static Scene scene(GameTestHelper helper) {
+        GameTestWorld.floor(helper);
+        pond(helper, WATER);
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "bath-test"));
         Vec3 at = helper.absoluteVec(Vec3.atBottomCenterOf(NPC.south(3)));
