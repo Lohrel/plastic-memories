@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.npc.NpcFood;
 import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.Comparator;
 import net.minecraft.commands.CommandSourceStack;
@@ -29,6 +30,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  * /plasticnpc relationship player N   sets how the nearest NPC feels about a player, -100 to 100
  * /plasticnpc parts                   how many drawn parts the world keeps (ADR 018)
  * /plasticnpc parts clear             removes every drawn part no NPC wears
+ * /plasticnpc hunger                  the nearest NPC's food, saturation and exhaustion
+ * /plasticnpc hunger N                sets the nearest NPC's food to N, 0 to 20, saturation 0 (for testing)
  * </pre>
  */
 @EventBusSubscriber(modid = PlasticMemories.MOD_ID)
@@ -57,6 +60,11 @@ public final class NpcCommands {
                         .executes(context -> parts(context.getSource(), false))
                         .then(Commands.literal("clear")
                                 .executes(context -> parts(context.getSource(), true))))
+                .then(Commands.literal("hunger")
+                        .executes(context -> hunger(context.getSource(), -1))
+                        .then(Commands.argument("food", IntegerArgumentType.integer(0, NpcFood.MAX_FOOD))
+                                .executes(context -> hunger(context.getSource(),
+                                        IntegerArgumentType.getInteger(context, "food")))))
                 .then(Commands.literal("relationship")
                         .then(Commands.argument("player", EntityArgument.player())
                                 .then(Commands.argument("value", IntegerArgumentType.integer(-100, 100))
@@ -119,6 +127,31 @@ public final class NpcCommands {
         source.sendSuccess(() -> Component.literal(npc.getName().getString() + " now feels " + value
                 + " towards " + target.getName().getString() + "."), true);
         return 1;
+    }
+
+    /**
+     * Shows, or sets for testing, the nearest NPC's food bar (ADR 027 §1): at 0 she eats raw food and speaks
+     * up about it (ADR 036). In peaceful her food comes back by itself, as a player's does.
+     *
+     * @param food the food to set, or -1 to only show it
+     */
+    private static int hunger(CommandSourceStack source, int food) throws CommandSyntaxException {
+        PlasticNpc npc = nearest(source.getPlayerOrException());
+        if (npc == null) {
+            source.sendFailure(Component.literal("No NPC of ours within " + (int) NEAREST_RANGE + " blocks."));
+            return 0;
+        }
+        if (food >= 0) {
+            npc.food().set(food);
+        }
+        NpcFood bar = npc.food();
+        boolean peaceful = npc.level().getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL;
+        source.sendSuccess(() -> Component.literal(npc.getName().getString() + (food >= 0 ? " now has " : " has ")
+                + bar.foodLevel() + "/" + NpcFood.MAX_FOOD + " food, saturation "
+                + String.format(java.util.Locale.ROOT, "%.1f", bar.saturation()) + ", exhaustion "
+                + String.format(java.util.Locale.ROOT, "%.1f", bar.exhaustion()) + "."
+                + (peaceful ? " (Peaceful: her food comes back by itself.)" : "")), food >= 0);
+        return bar.foodLevel();
     }
 
     private static PlasticNpc nearest(ServerPlayer player) {
