@@ -1,7 +1,9 @@
 # ADR 033: Her pace and meal times
 
 - Status: Accepted (2026-11-30): the owner's answers are in §1 and §2, and the owner agreed the
-  proposed hurry list (§1.3) and snack split (§2.4).
+  proposed hurry list (§1.3) and snack split (§2.4). Amended 2026-11-30 (§2.7): at meal times every
+  food request is eaten together (owner: "during lunch and dinner time the priority is for eating
+  together").
 - Date: 2026-11-30
 - Builds on: [ADR 025](025-she-knows-her-home.md), [ADR 027](027-a-players-body.md),
   [ADR 029](029-markers-of-the-moment.md), [ADR 031](031-she-speaks-the-game-shows.md)
@@ -44,12 +46,12 @@ Every other hour is snack time.
 
 **When you just ask for food** (GIVE_FOOD with no item named: "bring me food", "I'm hungry"):
 
-1. **Meal time: she cooks.** She cooks **two portions**, one for you and one for her (COOK's own
-   gathering, furnace and fuel rules, ADR 007). She brings you yours and **eats hers beside you, even if
-   she is not hungry**: meal time is shared (her food bar stays capped as a player's does). If there is
-   only enough raw food for one, you get it.
-2. **Meal time but she can't cook** (nothing raw, no fuel, no furnace she can reach): she brings a
-   snack (§2.4) and says why ("no coal left").
+1. **Meal time: she cooks, and you eat together** (§2.7). She cooks **two portions**, one for you and
+   one for her (COOK's own gathering, furnace and fuel rules, ADR 007). She brings you yours and **eats
+   hers beside you, even if she is not hungry**: meal time is shared (her food bar stays capped as a
+   player's does). If there is only enough raw food for one, you get it.
+2. **Meal time but she can't cook** (nothing raw, no fuel, no furnace she can reach): you still eat
+   together, on ready food (a snack each, §2.4), and she says why ("no coal left").
 3. **Already-cooked food at meal time is not served first.** She cooks fresh if she can; leftovers are
    only the fallback of §2.2.
 4. **Snack time: a snack.** Ready-to-eat food only, **1 or 2**. Light things (apple, cookie, carrot,
@@ -63,6 +65,15 @@ Every other hour is snack time.
 
 6. Named food is brought as asked, raw beef included; "cook me something" at 15:30 still cooks. She may
    remark on it ("a bit early for a full meal, but alright").
+
+**At meal times, eating together comes first** (amended 2026-11-30):
+
+7. During lunch and dinner, a food request becomes **eating together** (SHARE_MEAL, seated as in
+   [ADR 035](035-somewhere-to-sit.md)), whichever of GIVE_FOOD, FETCH_ITEM of a food, or COOK the
+   decision engine picked:
+   - nothing named, or "cook": she cooks two portions (§2.1, with §2.2 as the fallback);
+   - **food named**: she fetches what you named, for you, and eats whatever ready food she has beside
+     you (her portion is never raw, ADR 036 §1.5).
 
 ### 3. What she says about it
 
