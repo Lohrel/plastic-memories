@@ -72,6 +72,7 @@ import dev.lohrel.plasticmemories.provider.PromptBuilder;
 import dev.lohrel.plasticmemories.provider.PromptPersona;
 import dev.lohrel.plasticmemories.provider.ProviderSettingsStore;
 import dev.lohrel.plasticmemories.skill.Fetching;
+import dev.lohrel.plasticmemories.skill.HurryWords;
 import dev.lohrel.plasticmemories.skill.ItemOrders;
 import dev.lohrel.plasticmemories.skill.ModelReplyParser;
 import dev.lohrel.plasticmemories.skill.Place;
@@ -553,7 +554,8 @@ public final class ConversationOrchestrator {
                                     : SkillOutcomes.answer(skill, result.result(), result.amount(), fetching,
                                             SkillOutcomes.Where.of(turn.context().snapshot().home().access()),
                                             result.shortfall())));
-                    Minecraft.getInstance().execute(() -> send(npcId, requestId, skill, detail, false));
+                    boolean hurry = HurryWords.in(message);
+                    Minecraft.getInstance().execute(() -> send(npcId, requestId, skill, detail, false, hurry));
                     return answer;
                 });
     }
@@ -566,12 +568,16 @@ public final class ConversationOrchestrator {
         long requestId = nextRequestId.getAndIncrement();
         // Tracked even when it is quick: her line said she would, so a failure is news (SkillAftermath.trackOwn).
         SkillAftermath.trackOwn(npcId, requestId, skill);
-        send(npcId, requestId, skill, "", true);
+        send(npcId, requestId, skill, "", true, false);
     }
 
-    /** Every skill request goes out here: the player's words, a typed command, or her own reply (herOwn). */
-    private static void send(UUID npcId, long requestId, SkillId skill, String detail, boolean herOwn) {
-        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name(), detail, herOwn));
+    /**
+     * Every skill request goes out here: the player's words, a typed command, or her own reply (herOwn).
+     * Only the player's words can tell her to hurry (ADR 033 §1).
+     */
+    private static void send(UUID npcId, long requestId, SkillId skill, String detail, boolean herOwn,
+                             boolean hurry) {
+        PacketDistributor.sendToServer(new SkillRequestPayload(npcId, requestId, skill.name(), detail, herOwn, hurry));
     }
 
     private static boolean unknown(HomeContents home) {
@@ -1304,7 +1310,7 @@ public final class ConversationOrchestrator {
         if (typed) {
             DirectRequests.remember(requestId);
         }
-        send(npcId, requestId, skill, detail, false);
+        send(npcId, requestId, skill, detail, false, false);
     }
 
     private static String namespaceOf(Entity entity) {

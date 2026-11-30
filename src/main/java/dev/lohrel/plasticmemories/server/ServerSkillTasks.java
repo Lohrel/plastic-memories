@@ -7,10 +7,12 @@ import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.Place;
 import dev.lohrel.plasticmemories.skill.SkillId;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.server.MinecraftServer;
@@ -29,9 +31,12 @@ public final class ServerSkillTasks {
     private static final Map<UUID, NpcTask> ACTIVE_TASKS = new HashMap<>();
     /** Which skill each running task is, for what she is doing (ADR 029); gone with the task itself. */
     private static final Map<NpcTask, SkillId> SKILL_OF = new WeakHashMap<>();
+    /** The tasks the player said to hurry with (ADR 033 §1); gone with the task itself. */
+    private static final Set<NpcTask> HURRIED = Collections.newSetFromMap(new WeakHashMap<>());
 
     static {
         NpcActivity.answeredBy(ServerSkillTasks::isBusy);
+        NpcActivity.runningAnsweredBy(ServerSkillTasks::isRunning);
     }
 
     private ServerSkillTasks() {
@@ -39,6 +44,12 @@ public final class ServerSkillTasks {
 
     public static boolean isBusy(UUID npcId) {
         return ACTIVE_TASKS.containsKey(npcId);
+    }
+
+    /** Whether her task has her run now (ADR 033 §1): with no task she walks. */
+    static boolean isRunning(UUID npcId) {
+        NpcTask task = ACTIVE_TASKS.get(npcId);
+        return task != null && task.runs(HURRIED.contains(task));
     }
 
     /** The skill she is doing now, if any: her activity as the player's prompt tells it (ADR 029). */
@@ -71,6 +82,12 @@ public final class ServerSkillTasks {
 
     /** Runs whichever skill was asked for. The request has already been validated by the handler. */
     public static void start(ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail) {
+        start(player, npc, skill, requestId, detail, false);
+    }
+
+    /** @param hurry whether the player's line said to hurry (ADR 033 §1): she runs on her way. */
+    public static void start(ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail,
+                             boolean hurry) {
         TaskHandover.Action action = TaskHandover.of(
                 skill, running(npc.id(), player.getUUID()), npc.availableForSkill());
         switch (action) {
@@ -84,10 +101,10 @@ public final class ServerSkillTasks {
                 // called off half way owes the player the news that it ended. A task replaced by
                 // another (REPLACE) ends quietly: the new one's answer is the news.
                 ACTIVE_TASKS.remove(npc.id()).cancel();
-                launch(player, npc, skill, requestId, detail, false);
+                launch(player, npc, skill, requestId, detail, false, hurry);
             }
-            case START -> launch(player, npc, skill, requestId, detail, false);
-            case REPLACE -> launch(player, npc, skill, requestId, detail, true);
+            case START -> launch(player, npc, skill, requestId, detail, false, hurry);
+            case REPLACE -> launch(player, npc, skill, requestId, detail, true, hurry);
         }
     }
 
@@ -118,7 +135,8 @@ public final class ServerSkillTasks {
      * stopping with nothing said about it.
      */
     private static void launch(
-            ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail, boolean replacing) {
+            ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail, boolean replacing,
+            boolean hurry) {
         if (skill == SkillId.STOP) {
             // Whatever there was to stop has been stopped.
             respond(player, npc, skill, requestId, SkillResultCode.SUCCESS);
@@ -136,6 +154,9 @@ public final class ServerSkillTasks {
         }
         ACTIVE_TASKS.put(npc.id(), start.task());
         SKILL_OF.put(start.task(), skill);
+        if (hurry) {
+            HURRIED.add(start.task());
+        }
         PacketDistributor.sendToPlayer(player,
                 new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount(), start.shortfall()));
     }

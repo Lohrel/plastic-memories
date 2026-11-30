@@ -27,7 +27,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class BathTask implements NpcTask {
     private static final int BATH_TICKS = 20 * 60;
     private static final int APPROACH_TIMEOUT_TICKS = 30 * 20;
-    private static final double MOVEMENT_SPEED = 0.6;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     /** Pathfinding stops a block short and will not walk into water it could go round. */
     private static final double STEP_IN_FROM_SQUARED = 2.5 * 2.5;
     private static final double IN_THE_WATER_SQUARED = 0.5 * 0.5;

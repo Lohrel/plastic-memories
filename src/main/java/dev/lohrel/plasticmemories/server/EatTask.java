@@ -21,7 +21,7 @@ final class EatTask implements NpcTask {
     private static final int MEAL_TICKS = 20 * 4;
     /** Handed over at arm's length. */
     private static final double HANDING_DISTANCE_SQUARED = 2.5 * 2.5;
-    private static final double MOVEMENT_SPEED = 0.65;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
 
     private final ServerPlayer player;
     private final NpcHandle npc;

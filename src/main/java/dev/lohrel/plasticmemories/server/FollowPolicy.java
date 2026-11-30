@@ -25,7 +25,7 @@ final class FollowPolicy {
     // On the ground a mob pushes with the square of its speed setting, times her base speed of 0.5 (the
     // game uses the one value for both how hard and how far). A player pushes 0.1 walking, 0.13
     // sprinting, 0.03 sneaking; these match them.
-    static final double WALKING = 0.63;
+    static final double WALKING = NpcPace.WALKING;
     static final double RUNNING = 0.72;
     /** Fallen behind: a little faster than any player runs (0.16, 1.2 times a sprint), or she never closes the gap. */
     static final double CATCHING_UP = 0.8;

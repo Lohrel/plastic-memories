@@ -42,7 +42,7 @@ final class CookTask implements NpcTask {
     static final int MAX_MEALS = 2;
     /** Enough for the furnace to cook what it was given, with room for it to light first. */
     private static final int SMELTING_PATIENCE_TICKS = 20 * 45;
-    private static final double MOVEMENT_SPEED = 0.65;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     private static final int FURNACE_INGREDIENT_SLOT = 0;
     private static final int FURNACE_FUEL_SLOT = 1;
     private static final int FURNACE_RESULT_SLOT = 2;

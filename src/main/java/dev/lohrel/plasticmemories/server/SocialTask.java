@@ -32,7 +32,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * code to touch (see {@link NpcGestures}).
  */
 final class SocialTask implements NpcTask {
-    private static final double MOVEMENT_SPEED = 0.6;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     /** Long enough to read as deliberate, short enough that nobody stands waiting for it. */
     private static final int APPROACH_TIMEOUT_TICKS = 20 * 20;
     /** Two seconds of stepping in; if the player keeps backing off, the gesture happens where they are. */

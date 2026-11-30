@@ -50,7 +50,7 @@ final class FishTask implements NpcTask {
     private static final int REACTION_TICKS = 6;
     /** How long she looks for what flew to her before bringing what she has. */
     private static final int COLLECTING_TICKS = 20 * 8;
-    private static final double MOVEMENT_SPEED = 0.6;
+    private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     /** She fishes from the shore: within a few blocks of the water is arriving (SHORE_REACH_SQUARED on the way). */
     private static final ReachableTargets.Arrival ON_THE_SHORE = ReachableTargets.Arrival.within(3);
     private static final double SHORE_REACH_SQUARED = 3.5 * 3.5;

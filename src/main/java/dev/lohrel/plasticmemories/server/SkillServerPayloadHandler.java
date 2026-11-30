@@ -88,7 +88,7 @@ public final class SkillServerPayloadHandler {
             return;
         }
 
-        ServerSkillTasks.start(player, npc.orElseThrow(), skill, payload.requestId(), payload.detail());
+        ServerSkillTasks.start(player, npc.orElseThrow(), skill, payload.requestId(), payload.detail(), payload.hurry());
     }
 
     /**

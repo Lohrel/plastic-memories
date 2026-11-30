@@ -24,6 +24,8 @@ final class FollowTask implements NpcTask {
     private final long deadline;
     private final NpcNavigator navigator;
     private boolean moving;
+    /** Keeping up with a sprinting player, or catching up with one left behind. */
+    private boolean running;
     private boolean finished;
 
     private FollowTask(ServerPlayer player, NpcHandle npc, ServerLevel originLevel, long requestId, long deadline) {
@@ -75,11 +77,14 @@ final class FollowTask implements NpcTask {
             // Running from something comes first; walking them back after the player would walk
             // them back into it.
             moving = false;
+            running = false;
             return false;
         }
         npc.entity().getLookControl().setLookAt(player, 30, 30);
         if (FollowPolicy.shouldCatchUp(distanceSquared, moving)) {
-            navigator.setSpeed(FollowPolicy.speed(distanceSquared, gait()));
+            double speed = FollowPolicy.speed(distanceSquared, gait());
+            running = speed > FollowPolicy.WALKING;
+            navigator.setSpeed(speed);
             navigator.walkTo(player, gameTime);
             moving = true;
         } else if (moving) {
@@ -88,6 +93,7 @@ final class FollowTask implements NpcTask {
             navigator.stop();
             navigator.resetProgress(gameTime);
             moving = false;
+            running = false;
         }
         return false;
     }
@@ -102,6 +108,12 @@ final class FollowTask implements NpcTask {
     @Override
     public boolean yields() {
         return true;
+    }
+
+    /** Her pace is the player's, hurried or not: she runs while they sprint, or to catch up (ADR 033 §1). */
+    @Override
+    public boolean runs(boolean hurried) {
+        return running;
     }
 
     @Override
