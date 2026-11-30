@@ -20,6 +20,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * The NPC finds shallow water nearby, steps in, and sits in it for a minute, washing.
  *
+ * <p>She changes first and after (ADR 034 §1): at home, in her bedroom, beside a chest there, else a bed,
+ * else in the middle of the room, walking to the water and back in her bathwear; with no bedroom, or
+ * away from home, at the water's edge.
+ *
  * <p>Sitting is what makes it a bath rather than a swim: seated, the villager is carried rather
  * than standing, so its own urge to keep its head above water has nothing to act on and it does
  * not bob up and down the whole time (see {@link NpcSeat}).
@@ -31,6 +35,8 @@ final class BathTask implements NpcTask {
     /** Pathfinding stops a block short and will not walk into water it could go round. */
     private static final double STEP_IN_FROM_SQUARED = 2.5 * 2.5;
     private static final double IN_THE_WATER_SQUARED = 0.5 * 0.5;
+    /** Near enough to where she changes: beside the chest or the bed. */
+    private static final double CHANGE_AT_SQUARED = 2.5 * 2.5;
     /** After this long trying to step in over a rim, they climb in. */
     private static final int STEP_IN_TICKS = 60;
 
@@ -40,7 +46,23 @@ final class BathTask implements NpcTask {
     private final long requestId;
     private final BlockPos water;
     private final Vec3 centre;
-    private final long approachDeadline;
+    /** Until when the walk she is on may take: to the bedroom, to the water, or back. */
+    private long phaseDeadline;
+    /** Where she changes, at home with a bedroom: beside a chest there, else a bed, else its middle. */
+    private BlockPos dressing;
+    /** Where she stood before stepping into the water: dry ground to change on after, with no bedroom. */
+    private BlockPos edge;
+    private Phase phase;
+
+    private enum Phase {
+        TO_DRESSING,
+        CHANGING_IN,
+        TO_WATER,
+        CHANGING_AT_WATER,
+        BATHING,
+        TO_UNDRESSING,
+        CHANGING_OUT
+    }
     private final NpcNavigator navigator;
     private final NpcSeat seat;
     private long steppingSince = -1;
@@ -54,7 +76,10 @@ final class BathTask implements NpcTask {
         this.requestId = requestId;
         this.water = water;
         this.centre = water.getBottomCenter();
-        this.approachDeadline = originLevel.getGameTime() + APPROACH_TIMEOUT_TICKS;
+        this.phaseDeadline = originLevel.getGameTime() + APPROACH_TIMEOUT_TICKS;
+        this.dressing = BathDressing.spot(originLevel, npc.entity()).orElse(null);
+        // Already in her bathwear (asked again): straight to the water.
+        this.phase = dressing != null && !npc.inBathwear() ? Phase.TO_DRESSING : Phase.TO_WATER;
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
         this.seat = new NpcSeat(npc.entity());
     }
@@ -82,29 +107,103 @@ final class BathTask implements NpcTask {
             finish(SkillResultCode.INTERRUPTED);
             return true;
         }
-        if (!NearbyBathLocator.isBath(originLevel, water)) {
+        boolean atTheWater = phase == Phase.TO_WATER || phase == Phase.CHANGING_AT_WATER || phase == Phase.BATHING;
+        if (atTheWater && !NearbyBathLocator.isBath(originLevel, water)) {
             // Drained, filled in, or frozen over while they were on their way or sitting in it.
             finish(SkillResultCode.NO_TARGET);
             return true;
         }
         long gameTime = originLevel.getGameTime();
-        if (bathUntil < 0) {
-            approach(gameTime);
-            return finished;
-        }
-        bathe(gameTime);
-        if (gameTime >= bathUntil) {
-            finish(SkillResultCode.SUCCESS);
+        switch (phase) {
+            case TO_DRESSING -> {
+                if (walk(dressing, gameTime)) {
+                    npc.beginChange(true);
+                    phase = Phase.CHANGING_IN;
+                }
+            }
+            case CHANGING_IN -> {
+                if (!npc.changing()) {
+                    toTheWater(gameTime);
+                }
+            }
+            case TO_WATER -> approach(gameTime);
+            case CHANGING_AT_WATER -> {
+                if (!npc.changing()) {
+                    steppingSince = -1;
+                    phase = Phase.TO_WATER;
+                }
+            }
+            case BATHING -> {
+                bathe(gameTime);
+                if (gameTime >= bathUntil) {
+                    getOut(gameTime);
+                }
+            }
+            case TO_UNDRESSING -> {
+                BlockPos target = dressing != null ? dressing : edge;
+                if (target == null || walk(target, gameTime)) {
+                    npc.beginChange(false);
+                    phase = Phase.CHANGING_OUT;
+                }
+            }
+            case CHANGING_OUT -> {
+                if (!npc.changing()) {
+                    finish(SkillResultCode.SUCCESS);
+                }
+            }
         }
         return finished;
     }
 
+    /**
+     * Walks to a place she changes at; true once there. A walk that cannot be made ends where she is:
+     * she changes there rather than not at all.
+     */
+    private boolean walk(BlockPos target, long gameTime) {
+        if (npc.entity().blockPosition().distSqr(target) <= CHANGE_AT_SQUARED) {
+            navigator.stop();
+            return true;
+        }
+        navigator.walkTo(target, gameTime);
+        if (gameTime > phaseDeadline || navigator.cannotReach() || navigator.stuck(gameTime)) {
+            navigator.stop();
+            return true;
+        }
+        return false;
+    }
+
+    private void toTheWater(long gameTime) {
+        phase = Phase.TO_WATER;
+        phaseDeadline = gameTime + APPROACH_TIMEOUT_TICKS;
+        navigator.resetProgress(gameTime);
+    }
+
+    /** Out of the water, and back to change: to the bedroom, or the water's edge. */
+    private void getOut(long gameTime) {
+        npc.setBathing(false);
+        seat.stand();
+        phase = Phase.TO_UNDRESSING;
+        phaseDeadline = gameTime + APPROACH_TIMEOUT_TICKS;
+        navigator.resetProgress(gameTime);
+    }
+
     private void approach(long gameTime) {
-        if (gameTime > approachDeadline) {
+        if (gameTime > phaseDeadline) {
             finish(SkillResultCode.NO_PATH);
             return;
         }
         double distance = npc.entity().position().distanceToSqr(centre);
+        if (distance <= STEP_IN_FROM_SQUARED && !npc.inBathwear()) {
+            // No bedroom on the way, or away from home: she changes at the water's edge, and back there after.
+            edge = npc.entity().blockPosition();
+            navigator.stop();
+            npc.beginChange(true);
+            phase = Phase.CHANGING_AT_WATER;
+            return;
+        }
+        if (distance <= STEP_IN_FROM_SQUARED && edge == null) {
+            edge = npc.entity().blockPosition();
+        }
         if (distance <= IN_THE_WATER_SQUARED) {
             getIn(gameTime);
             return;
@@ -165,6 +264,7 @@ final class BathTask implements NpcTask {
             return;
         }
         bathUntil = gameTime + BATH_TICKS;
+        phase = Phase.BATHING;
         npc.setBathing(true);
         originLevel.playSound(null, water, SoundEvents.PLAYER_SPLASH, SoundSource.NEUTRAL, 0.5f, 1.0f);
     }

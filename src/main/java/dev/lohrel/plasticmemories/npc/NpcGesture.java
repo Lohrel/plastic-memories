@@ -7,7 +7,9 @@ public enum NpcGesture {
     HUG(true),
     KISS(true),
     /** Hand to mouth, over and over, for as long as a meal lasts. */
-    EAT(true);
+    EAT(true),
+    /** Changing clothes, three seconds (ADR 034 §1). */
+    CHANGE(false);
 
     private final boolean held;
 
