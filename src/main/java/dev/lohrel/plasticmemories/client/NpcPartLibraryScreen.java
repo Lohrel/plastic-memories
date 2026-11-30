@@ -201,8 +201,10 @@ public final class NpcPartLibraryScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
         if (parts.isEmpty()) {
-            graphics.drawCenteredString(font, "No parts of your own yet: draw one with New.", width / 4, TOP + 6,
-                    0xA0A0A0);
+            // Over the list, centred on it as init places it.
+            int listWidth = Math.min(200, width / 2 - 24);
+            graphics.drawCenteredString(font, "No parts of your own yet: draw one with New.",
+                    width / 2 - 8 - listWidth / 2, TOP + 6, 0xA0A0A0);
         }
         if (selected != null && preview != null) {
             int x = width / 2 + 8;
