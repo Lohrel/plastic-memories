@@ -51,7 +51,6 @@ import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.PendingNpcRequests;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
-import dev.lohrel.plasticmemories.appearance.Wardrobe;
 import dev.lohrel.plasticmemories.client.parts.ClientWardrobe;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
@@ -953,24 +952,18 @@ public final class ConversationOrchestrator {
                 showLocal(Component.literal("[Plastic Memories] The NPC is no longer nearby."));
                 return;
             }
-            minecraft.setScreen(new NpcAppearanceScreen(minecraft.screen, npc, answer.appearance(), answer.canEdit(),
-                    wardrobeInStep(),
+            minecraft.setScreen(new NpcWardrobeScreen(minecraft.screen, npc, answer.appearance(), answer.canEdit(),
+                    ClientWardrobe.get(),
                     (look, name) -> saveAppearance(selected.npcId(), look, name)));
         }));
         return 1;
-    }
-
-    /** The wardrobe, in step with the part files (and with today's presets adopted the first time). */
-    private static Wardrobe wardrobeInStep() {
-        ClientWardrobe.sync();
-        return ClientWardrobe.get();
     }
 
     /**
      * Sends the look; the future says, for the editor's status line, how it went. Drawn parts the look
      * uses go first, one at a time, so the server has them all when the look arrives (ADR 018).
      */
-    private CompletableFuture<NpcAppearanceScreen.SaveOutcome> saveAppearance(UUID npcId, NpcAppearance look,
+    private CompletableFuture<NpcWardrobeScreen.SaveOutcome> saveAppearance(UUID npcId, NpcAppearance look,
                                                                               String name) {
         CompletableFuture<String> uploads = CompletableFuture.completedFuture(null);
         for (String part : AppearanceParts.drawn(look)) {
@@ -978,7 +971,7 @@ public final class ConversationOrchestrator {
                     ? CompletableFuture.completedFuture(failed) : uploadPart(npcId, part));
         }
         return uploads.thenCompose(failed -> failed != null
-                ? CompletableFuture.completedFuture(new NpcAppearanceScreen.SaveOutcome(false, failed))
+                ? CompletableFuture.completedFuture(new NpcWardrobeScreen.SaveOutcome(false, failed))
                 : sendLook(npcId, look, name));
     }
 
@@ -1000,16 +993,16 @@ public final class ConversationOrchestrator {
         return outcome;
     }
 
-    private CompletableFuture<NpcAppearanceScreen.SaveOutcome> sendLook(UUID npcId, NpcAppearance look, String name) {
+    private CompletableFuture<NpcWardrobeScreen.SaveOutcome> sendLook(UUID npcId, NpcAppearance look, String name) {
         long requestId = nextRequestId.getAndIncrement();
-        CompletableFuture<NpcAppearanceScreen.SaveOutcome> outcome = new CompletableFuture<>();
+        CompletableFuture<NpcWardrobeScreen.SaveOutcome> outcome = new CompletableFuture<>();
         PendingNpcRequests.APPEARANCES.expect(npcId, requestId).orTimeout(3, TimeUnit.SECONDS)
                 .whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> {
                     boolean saved = error == null && answer.result() == NpcProfileResultCode.SUCCESS;
                     if (saved) {
                         renameTarget(npcId, name);
                     }
-                    outcome.complete(new NpcAppearanceScreen.SaveOutcome(saved, error != null
+                    outcome.complete(new NpcWardrobeScreen.SaveOutcome(saved, error != null
                             ? "Not saved: no answer from the server."
                             : saved ? "Saved" : "Not saved: " + appearanceResultMessage(answer.result())));
                 }));

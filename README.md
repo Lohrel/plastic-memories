@@ -122,6 +122,13 @@ matching, and machine translation of every seed into the eight supported languag
 3. In game, `/plasticmemories provider` and an API key for any OpenAI-compatible service.
 4. Stand near a villager and `/plasticmemories "Their Name"`.
 
+Dressing an NPC: while talking to her, `/plasticmemories appearance` opens her wardrobe. The Body tab
+holds her name, size, skin and eyes; Everyday, Sleep, Bath and Swim each hold an outfit (hair, hat, top,
+bottom, shoes, a full outfit and three accessories), which she changes into by herself. Click a
+thumbnail to put it on, Draw to make a new item, and Edit, Rename, Copy, Delete or Take for the one
+clicked. Your items, saved outfits and saved looks stay on your computer; Save dresses her, for
+everyone. Import turns a downloaded skin into a body and items.
+
 Playing with friends: see [docs/PLAYTEST.md](docs/PLAYTEST.md). Every player needs the same jar and
 their own provider.
 
