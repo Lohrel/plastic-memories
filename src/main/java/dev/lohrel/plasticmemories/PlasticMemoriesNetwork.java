@@ -53,7 +53,8 @@ public final class PlasticMemoriesNetwork {
     // 25: herOwn on a skill request (ADR 031): what her own reply started never takes over a task.
     // 26: an outfit per occasion in a look (ADR 032): body, then each occasion's slots.
     // 27: a skill request says whether the player told her to hurry (ADR 033 §1).
-    private static final String PROTOCOL_VERSION = "27";
+    // 28: a skill result says what the clock made of a food request (MealFact, ADR 033 §3).
+    private static final String PROTOCOL_VERSION = "28";
 
     private PlasticMemoriesNetwork() {
     }

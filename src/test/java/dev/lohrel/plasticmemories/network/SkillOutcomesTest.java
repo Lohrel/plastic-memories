@@ -16,6 +16,26 @@ import org.junit.jupiter.api.Test;
 
 final class SkillOutcomesTest {
     @Test
+    void theMealIsToldAsSheSetsOff() {
+        String cooked = SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.STARTED, 0, Optional.empty(),
+                SkillOutcomes.Where.HOME, Shortfall.NONE, MealFact.of(MealFact.Note.LUNCH_COOKED)).reason();
+        assertTrue(cooked.contains("lunch time") && cooked.contains("two of you"), cooked);
+        String notCooked = SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.STARTED, 1, Optional.empty(),
+                SkillOutcomes.Where.HOME, Shortfall.NONE,
+                new MealFact(MealFact.Note.DINNER_NOT_COOKED, Optional.of(SkillResultCode.NO_FUEL))).reason();
+        assertTrue(notCooked.contains("dinner time") && notCooked.contains("nothing to burn"), notCooked);
+        String snack = SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.STARTED, 2, Optional.empty(),
+                SkillOutcomes.Where.HOME, Shortfall.NONE, MealFact.of(MealFact.Note.SNACK_BEFORE_DINNER)).reason();
+        assertTrue(snack.contains("not a meal time") && snack.contains("dinner is from 17:00"), snack);
+    }
+
+    @Test
+    void theMealIsNotRepeatedWhenItEnds() {
+        assertEquals("", SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.SUCCESS, 0, Optional.empty(),
+                SkillOutcomes.Where.HOME, Shortfall.NONE, MealFact.of(MealFact.Note.LUNCH_COOKED)).reason());
+    }
+
+    @Test
     void aSnackIsNoShortfall() {
         Fetching food = new Fetching(java.util.Optional.empty(), "", java.util.Optional.empty(), 4, false);
         assertEquals(ServerAnswer.started(),

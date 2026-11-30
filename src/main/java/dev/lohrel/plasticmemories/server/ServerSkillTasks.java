@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.network.MealFact;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.home.HomeArea;
@@ -119,7 +120,9 @@ public final class ServerSkillTasks {
         if (cooking.started()) {
             return cooking;
         }
-        TaskStartResult snacks = GiveFoodTask.snackTogether(player, npc, requestId, skill);
+        // Why she could not cook goes with the ready food, for her to say (ADR 033 §3).
+        TaskStartResult snacks = GiveFoodTask.snackTogether(player, npc, requestId, skill)
+                .withMeal(new MealFact(MealFact.Note.NONE, Optional.of(cooking.failure())));
         return snacks.started() || skill != SkillId.COOK ? snacks : cooking;
     }
 
@@ -172,25 +175,29 @@ public final class ServerSkillTasks {
         if (hurry) {
             HURRIED.add(start.task());
         }
-        PacketDistributor.sendToPlayer(player,
-                new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount(), start.shortfall()));
+        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, skill,
+                SkillResultCode.STARTED, start.amount(), start.shortfall(), start.meal()));
     }
 
     private static TaskStartResult create(
             ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail) {
-        // At lunch and dinner a food request is eaten together (ADR 033 §2.7).
+        // At lunch and dinner a food request is eaten together (ADR 033 §2.7); what the clock made of it is
+        // told to her reply (§3).
+        long dayTime = player.serverLevel().getDayTime();
         boolean fetchedIsFood = skill == SkillId.FETCH_ITEM
                 && BringOrder.item(detail).map(order -> order.area() == HomeArea.KITCHEN).orElse(false);
-        switch (MealTimes.plan(skill, detail, MealTimes.at(player.serverLevel().getDayTime()), fetchedIsFood)) {
-            case COOK_TOGETHER -> {
-                return cookTogether(player, npc, skill, requestId);
-            }
-            case BRING_AND_SHARE -> {
-                return GiveFoodTask.bringAndShare(player, npc, requestId, skill, detail);
-            }
-            case AS_ASKED -> {
-            }
-        }
+        MealTimes.Plan plan = MealTimes.plan(skill, detail, MealTimes.at(dayTime), fetchedIsFood);
+        TaskStartResult start = switch (plan) {
+            case COOK_TOGETHER -> cookTogether(player, npc, skill, requestId);
+            case BRING_AND_SHARE -> GiveFoodTask.bringAndShare(player, npc, requestId, skill, detail);
+            case AS_ASKED -> createAsAsked(player, npc, skill, requestId, detail);
+        };
+        return start.withMeal(MealTimes.fact(plan, skill, detail, dayTime, start.task() instanceof CookTask,
+                start.meal().notCooked()));
+    }
+
+    private static TaskStartResult createAsAsked(
+            ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail) {
         return switch (skill) {
             case COOK -> CookTask.start(player, npc, requestId);
             case GIVE_FOOD, FETCH_ITEM -> GiveFoodTask.fetch(player, npc, requestId, skill, detail);

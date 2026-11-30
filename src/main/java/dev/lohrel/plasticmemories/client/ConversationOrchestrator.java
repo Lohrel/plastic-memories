@@ -373,7 +373,7 @@ public final class ConversationOrchestrator {
                             : parsed.gesture().flatMap(gesture -> ReplyAction.toStart(
                                     gesture, turn.decided().context().snapshot().state(), turn.decided().server()));
                     recordExchange(convTarget.name(), message, dialogue, turn.decided().decision(),
-                            turn.decided().chosen(), parsed, ownAction, targetStillActive);
+                            turn.decided().chosen(), parsed, ownAction, turn.decided().server(), targetStillActive);
                     if (!targetStillActive) {
                         return;
                     }
@@ -553,7 +553,7 @@ public final class ConversationOrchestrator {
                                     ? ServerAnswer.noAnswer()
                                     : SkillOutcomes.answer(skill, result.result(), result.amount(), fetching,
                                             SkillOutcomes.Where.of(turn.context().snapshot().home().access()),
-                                            result.shortfall())));
+                                            result.shortfall(), result.meal())));
                     boolean hurry = HurryWords.in(message);
                     Minecraft.getInstance().execute(() -> send(npcId, requestId, skill, detail, false, hurry));
                     return answer;
@@ -816,7 +816,7 @@ public final class ConversationOrchestrator {
 
     private void recordExchange(String npc, String message, String dialogue, DecisionResult decision,
                                 Optional<SkillChoice.Chosen> chosen, ModelReplyParser.Reply reply,
-                                Optional<SkillId> started, boolean tell) {
+                                Optional<SkillId> started, Optional<ServerAnswer> server, boolean tell) {
         if (recording == null || !recording.active()) {
             return;
         }
@@ -824,7 +824,8 @@ public final class ConversationOrchestrator {
         String decided = skill != SkillId.NONE ? skill.name() : decision.beyond() ? "BEYOND" : "NONE";
         try {
             recording.record(npc, message, dialogue, decided, decision.disputed(), chosen.map(SkillChoice.Chosen::label),
-                    reply.gesture().map(ReplyGesture::tag), reply.tags(), started.map(SkillId::name));
+                    reply.gesture().map(ReplyGesture::tag), reply.tags(), started.map(SkillId::name),
+                    server.map(answer -> answer.kind().name()), server.map(ServerAnswer::reason).orElse(""));
         } catch (IOException exception) {
             if (tell) {
                 showLocal(Component.literal("[Plastic Memories] This exchange could not be recorded."));

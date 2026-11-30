@@ -17,7 +17,7 @@ import net.minecraft.resources.ResourceLocation;
  * @param shortfall for a fetch that brings fewer than asked, why
  */
 public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result, int amount,
-                                 Shortfall shortfall) implements CustomPacketPayload {
+                                 Shortfall shortfall, MealFact meal) implements CustomPacketPayload {
     public static final Type<SkillResultPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(PlasticMemories.MOD_ID, "skill_result"));
     public static final StreamCodec<RegistryFriendlyByteBuf, SkillResultPayload> STREAM_CODEC = StreamCodec.of(
@@ -28,15 +28,32 @@ public record SkillResultPayload(UUID npcId, long requestId, SkillId skill, Skil
                 buffer.writeEnum(payload.result());
                 buffer.writeVarInt(payload.amount());
                 buffer.writeEnum(payload.shortfall());
+                buffer.writeEnum(payload.meal().note());
+                // Why she could not cook: its ordinal plus one, 0 for nothing.
+                buffer.writeVarInt(payload.meal().notCooked().map(code -> code.ordinal() + 1).orElse(0));
             },
             buffer -> new SkillResultPayload(buffer.readUUID(), buffer.readLong(),
                     read(buffer.readVarInt(), SkillId.values(), SkillId.NONE),
                     read(buffer.readVarInt(), SkillResultCode.values(), SkillResultCode.INVALID_REQUEST),
-                    amount(buffer.readVarInt()), read(buffer.readVarInt(), Shortfall.values(), Shortfall.NONE)));
+                    amount(buffer.readVarInt()), read(buffer.readVarInt(), Shortfall.values(), Shortfall.NONE),
+                    meal(read(buffer.readVarInt(), MealFact.Note.values(), MealFact.Note.NONE), buffer.readVarInt())));
 
     public SkillResultPayload {
         amount = amount(amount);
         Objects.requireNonNull(shortfall, "shortfall");
+        meal = meal == null ? MealFact.NONE : meal;
+    }
+
+    public SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result, int amount,
+                              Shortfall shortfall) {
+        this(npcId, requestId, skill, result, amount, shortfall, MealFact.NONE);
+    }
+
+    /** A reason this build does not know is no reason, as for any enum sent by ordinal. */
+    private static MealFact meal(MealFact.Note note, int notCooked) {
+        SkillResultCode[] codes = SkillResultCode.values();
+        return new MealFact(note, notCooked <= 0 || notCooked > codes.length
+                ? java.util.Optional.empty() : java.util.Optional.of(codes[notCooked - 1]));
     }
 
     public SkillResultPayload(UUID npcId, long requestId, SkillId skill, SkillResultCode result, int amount) {

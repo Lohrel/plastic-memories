@@ -1,5 +1,7 @@
 package dev.lohrel.plasticmemories.server;
 
+import dev.lohrel.plasticmemories.network.MealFact;
+import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.skill.ItemOrder;
 import dev.lohrel.plasticmemories.skill.SkillId;
 import java.util.Optional;
@@ -40,10 +42,46 @@ final class MealTimes {
     private MealTimes() {
     }
 
+    /** The next meal from a time that is not one: lunch from the evening through the morning, else dinner. */
+    static Meal next(long dayTime) {
+        long minuteOfDay = minuteOfDay(dayTime);
+        return minuteOfDay >= Meal.LUNCH.untilHour * 60L && minuteOfDay < Meal.DINNER.untilHour * 60L
+                ? Meal.DINNER : Meal.LUNCH;
+    }
+
+    private static long minuteOfDay(long dayTime) {
+        long minutes = Math.floorMod(dayTime, TICKS_PER_DAY) * 60 / TICKS_PER_HOUR;
+        return (minutes + 6 * 60) % (24 * 60);
+    }
+
+    /**
+     * What the clock made of a request that started (ADR 033 §3), for her reply.
+     *
+     * @param cooking   whether a meal plan is cooking, not falling back on ready food
+     * @param notCooked why she could not cook, when she fell back
+     */
+    static MealFact fact(Plan plan, SkillId skill, String detail, long dayTime, boolean cooking,
+                         Optional<SkillResultCode> notCooked) {
+        boolean lunch = at(dayTime).orElse(Meal.LUNCH) == Meal.LUNCH;
+        return switch (plan) {
+            case COOK_TOGETHER -> cooking
+                    ? MealFact.of(lunch ? MealFact.Note.LUNCH_COOKED : MealFact.Note.DINNER_COOKED)
+                    : new MealFact(lunch ? MealFact.Note.LUNCH_NOT_COOKED : MealFact.Note.DINNER_NOT_COOKED, notCooked);
+            case BRING_AND_SHARE -> MealFact.of(lunch ? MealFact.Note.LUNCH_BROUGHT : MealFact.Note.DINNER_BROUGHT);
+            case AS_ASKED -> switch (skill) {
+                case COOK -> MealFact.of(MealFact.Note.COOKED_BETWEEN_MEALS);
+                case GIVE_FOOD -> detail.isEmpty()
+                        ? MealFact.of(next(dayTime) == Meal.LUNCH
+                                ? MealFact.Note.SNACK_BEFORE_LUNCH : MealFact.Note.SNACK_BEFORE_DINNER)
+                        : MealFact.NONE;
+                default -> MealFact.NONE;
+            };
+        };
+    }
+
     /** The meal at this day time, if it is one. */
     static Optional<Meal> at(long dayTime) {
-        long minutes = Math.floorMod(dayTime, TICKS_PER_DAY) * 60 / TICKS_PER_HOUR;
-        long minuteOfDay = (minutes + 6 * 60) % (24 * 60);
+        long minuteOfDay = minuteOfDay(dayTime);
         for (Meal meal : Meal.values()) {
             if (minuteOfDay >= meal.fromHour * 60L && minuteOfDay < meal.untilHour * 60L) {
                 return Optional.of(meal);

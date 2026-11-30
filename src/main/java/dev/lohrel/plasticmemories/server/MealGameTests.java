@@ -94,6 +94,8 @@ public final class MealGameTests {
             TaskStartResult start = ServerSkillTasks.cookTogether(scene.player(), scene.handle(), SkillId.GIVE_FOOD, 1L);
             helper.assertTrue(start.started() && start.task() instanceof GiveFoodTask giving
                     && giving.purpose() == GiveFoodTask.Purpose.BRING_AND_SHARE, "not ready food together: " + start.failure());
+            helper.assertTrue(start.meal().notCooked().equals(java.util.Optional.of(SkillResultCode.NO_FURNACE)),
+                    "why she could not cook is not told: " + start.meal());
             return start;
         }, task -> {
             helper.assertTrue(((GiveFoodTask) task).result() == SkillResultCode.SUCCESS, "ended with " + ((GiveFoodTask) task).result());
