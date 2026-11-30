@@ -1,6 +1,6 @@
 package dev.lohrel.plasticmemories.client;
 
-import dev.lohrel.plasticmemories.appearance.AppearancePresets;
+import dev.lohrel.plasticmemories.appearance.Wardrobe;
 import dev.lohrel.plasticmemories.client.entity.NpcSkins;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.client.parts.LocalParts;
@@ -41,7 +41,7 @@ public final class NpcAppearanceScreen extends Screen {
     private final PlasticNpc npc;
     private final boolean canEdit;
     private final BiFunction<NpcAppearance, String, CompletableFuture<SaveOutcome>> save;
-    private final AppearancePresets presets;
+    private final Wardrobe wardrobe;
     private NpcAppearance look;
     /** The look as the NPC has it: what Close would leave her in. */
     private NpcAppearance savedLook;
@@ -62,7 +62,7 @@ public final class NpcAppearanceScreen extends Screen {
     private Button saveButton;
 
     public NpcAppearanceScreen(Screen parent, PlasticNpc npc, NpcAppearance look, boolean canEdit,
-                               AppearancePresets presets,
+                               Wardrobe wardrobe,
                                BiFunction<NpcAppearance, String, CompletableFuture<SaveOutcome>> save) {
         // Her name has its own box, and may change while the screen is open.
         super(Component.literal("Appearance"));
@@ -74,7 +74,7 @@ public final class NpcAppearanceScreen extends Screen {
         this.savedName = name;
         this.canEdit = canEdit;
         this.save = save;
-        this.presets = presets;
+        this.wardrobe = wardrobe;
         this.status = canEdit
                 ? Component.literal("Only saved when you press Save")
                 : Component.literal("Read-only: only operators, the host, or whoever placed this NPC can change it");
@@ -142,7 +142,7 @@ public final class NpcAppearanceScreen extends Screen {
         y += ROW + 4;
         int quarter = (w - 6) / 4;
         addRenderableWidget(Button.builder(Component.literal("Presets"), button -> minecraft.setScreen(
-                        new NpcPresetsScreen(this, presets, look, canEdit, chosen -> {
+                        new NpcPresetsScreen(this, wardrobe, look, canEdit, chosen -> {
                             if (canEdit) {
                                 change(chosen);
                             }
@@ -150,7 +150,7 @@ public final class NpcAppearanceScreen extends Screen {
                 .bounds(column, y, quarter, 20).build());
         // Importing saves parts and a preset on this computer; the look reaches the NPC only on Save.
         addRenderableWidget(Button.builder(Component.literal("Import"), button -> minecraft.setScreen(
-                        new NpcSkinImportScreen(this, npc, preview, look, presets, imported -> {
+                        new NpcSkinImportScreen(this, npc, preview, look, wardrobe, imported -> {
                             ownPartsStale = true;
                             if (canEdit) {
                                 change(imported);

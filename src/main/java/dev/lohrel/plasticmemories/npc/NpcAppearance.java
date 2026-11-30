@@ -194,6 +194,56 @@ public record NpcAppearance(
         return new NpcAppearance(height, build, skin, eyes, slimArms, chest, chestSize, sex, next);
     }
 
+    /**
+     * Every part the look holds, by where: "SKIN", "EYES", and occasion and slot ("EVERYDAY.TOP"), for
+     * the occasions she has an outfit for. Empty places and "as everyday" are left out.
+     */
+    public Map<String, String> partsByPlace() {
+        Map<String, String> parts = new java.util.LinkedHashMap<>();
+        if (!skin.isEmpty()) {
+            parts.put("SKIN", skin);
+        }
+        if (!eyes.isEmpty()) {
+            parts.put("EYES", eyes);
+        }
+        outfits.forEach((occasion, outfit) -> outfit.parts().forEach((slot, part) -> {
+            if (!part.equals(Outfit.AS_EVERYDAY)) {
+                parts.put(occasion.name() + "." + slot.name(), part);
+            }
+        }));
+        return parts;
+    }
+
+    /** The part at a place partsByPlace names; an unknown place changes nothing. */
+    public NpcAppearance withPartAt(String place, String part) {
+        if (place.equals("SKIN")) {
+            return withSkin(part);
+        }
+        if (place.equals("EYES")) {
+            return withEyes(part);
+        }
+        int dot = place.indexOf('.');
+        try {
+            Occasion occasion = Occasion.valueOf(place.substring(0, Math.max(0, dot)));
+            OutfitSlot slot = OutfitSlot.valueOf(place.substring(dot + 1));
+            return withOutfit(occasion, outfits.getOrDefault(occasion, Outfit.EMPTY).with(slot, part));
+        } catch (IllegalArgumentException unknown) {
+            return this;
+        }
+    }
+
+    /** Every part put through {@code change}, in place. */
+    public NpcAppearance replaceParts(java.util.function.UnaryOperator<String> change) {
+        NpcAppearance look = this;
+        for (Map.Entry<String, String> entry : partsByPlace().entrySet()) {
+            String next = change.apply(entry.getValue());
+            if (!next.equals(entry.getValue())) {
+                look = look.withPartAt(entry.getKey(), next);
+            }
+        }
+        return look;
+    }
+
     // The one-clothes-layer view (version 1's), for the appearance screen until the wardrobe screen.
 
     /** Everyday's hair. */

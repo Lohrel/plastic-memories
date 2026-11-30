@@ -54,6 +54,8 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 
 ### Changed
 
+- Your parts are now a wardrobe (ADR 032, step 3): config/plastic_memories/appearance/wardrobe.json gives each part file a lasting id, so a renamed or redrawn part is still the same item, and remembers its earlier pictures. Saved looks live there now and wear each item's newest picture; your presets.json looks are adopted the first time (presets.json itself is left as it was). Folders for hats, tops, bottoms, shoes and accessories are read too.
+
 - She changes by herself (ADR 032, step 2): into her sleepwear while asleep, her swimwear in water over her waist (kept on for three seconds after, so a shore does not flicker), her bath wear in the bath. The server decides and every player sees the same. Until the wardrobe screen lets them be chosen, swimwear is her underclothes with her everyday hair, and sleepwear her everyday clothes.
 
 - An NPC's look is now her body and an outfit per occasion, Everyday, Sleepwear, Bathwear and Swimwear, each with hair, hat, top, bottom, shoes, a full outfit and three accessories (ADR 032, step 1). Nothing new to choose yet: the appearance screen still sets Everyday's hair and full outfit and the bath wear. Hair is now drawn over the clothes, so long hair falls over a dress. Looks saved before load with their clothes as Everyday's full outfit; an older build shows a newer look but cannot change it. Saved looks keep every outfit. A world keeps up to 256 drawn parts per player and 4,096 in all (was 64 and 1,024). Protocol 26.
