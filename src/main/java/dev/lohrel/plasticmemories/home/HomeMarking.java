@@ -27,7 +27,9 @@ public final class HomeMarking {
         KITCHEN(HomeArea.KITCHEN),
         STORAGE(HomeArea.STORAGE),
         BEDROOM(HomeArea.BEDROOM),
-        BATHROOM(HomeArea.BATHROOM);
+        BATHROOM(HomeArea.BATHROOM),
+        /** Where she stands to shower, in the bathroom: one click, no corners (ADR 034 §3). */
+        SHOWER(null);
 
         private final HomeArea area;
 
@@ -108,6 +110,9 @@ public final class HomeMarking {
      */
     public static Result click(State state, BlockPos pos, BlockPos from, String dimension, UUID player,
                                boolean operator, Optional<Home> bound, List<Home> homes, UUID newId) {
+        if (state.target() == Target.SHOWER) {
+            return markShower(state.withoutCorner(), pos, from, dimension, player, operator, bound);
+        }
         if (bound.isEmpty() && state.corner().isEmpty() && state.target() == Target.HOME) {
             // A fresh or lost deed clicked inside a home of one's own marks that home again.
             Optional<Home> inside = homes.stream()
@@ -189,7 +194,34 @@ public final class HomeMarking {
 
     public static Result cycle(State state) {
         State next = new State(state.homeId(), state.target().next(), Optional.empty(), Optional.empty());
-        return new Result(next, Optional.empty(), "Marking " + next.target().label() + ".");
+        return new Result(next, Optional.empty(), next.target() == Target.SHOWER
+                ? "Marking the shower: right-click the floor where she stands to shower, inside the bathroom."
+                : "Marking " + next.target().label() + ".");
+    }
+
+    /**
+     * The shower (ADR 034 §3): one click on the bathroom's floor marks where she stands, the block above
+     * it; marked again, it moves. One per home.
+     */
+    private static Result markShower(State next, BlockPos pos, BlockPos from, String dimension, UUID player,
+                                     boolean operator, Optional<Home> bound) {
+        if (bound.isEmpty()) {
+            return new Result(next, Optional.empty(), "Mark the home first: its shower goes inside it.");
+        }
+        Home home = bound.get();
+        if (!canManage(home, player, operator)) {
+            return new Result(next, Optional.empty(), "Only the home's owner can change it.");
+        }
+        if (!home.dimension().equals(dimension)) {
+            return new Result(next, Optional.empty(), "This home is in another dimension.");
+        }
+        BlockPos spot = from.equals(pos) ? pos.above() : from;
+        try {
+            return new Result(next, Optional.of(home.withShower(spot)),
+                    "Shower marked where she will stand. Sneak and right-click it to clear it.");
+        } catch (IllegalArgumentException refused) {
+            return new Result(next, Optional.empty(), refused.getMessage());
+        }
     }
 
     /** A sneak-click whose own block is the one meant. */
@@ -213,6 +245,9 @@ public final class HomeMarking {
         }
         if (!home.dimension().equals(dimension)) {
             return new Result(unchanged, Optional.empty(), "This home is in another dimension.");
+        }
+        if (home.shower().filter(spot -> spot.equals(pos) || spot.equals(from) || spot.below().equals(pos)).isPresent()) {
+            return new Result(unchanged, Optional.of(home.withoutShower()), "The shower cleared.");
         }
         Optional<HomeArea> area = home.areaAt(from).or(() -> home.areaAt(pos));
         if (area.isPresent()) {

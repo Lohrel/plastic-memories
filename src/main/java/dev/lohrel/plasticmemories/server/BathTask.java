@@ -35,6 +35,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 final class BathTask implements NpcTask {
     private static final int BATH_TICKS = 20 * 60;
+    /** Half a bath (ADR 034 §3). */
+    private static final int SHOWER_TICKS = 20 * 30;
+    /** On the spot, or near enough to it to stand under the water. */
+    private static final double UNDER_THE_SHOWER_SQUARED = 0.7 * 0.7;
     private static final int APPROACH_TIMEOUT_TICKS = 30 * 20;
     private static final double MOVEMENT_SPEED = NpcPace.WALKING;
     /** Pathfinding stops a block short and will not walk into water it could go round. */
@@ -49,7 +53,10 @@ final class BathTask implements NpcTask {
     private final NpcHandle npc;
     private final ServerLevel originLevel;
     private final long requestId;
+    /** The water she bathes in, or for a shower the block she stands in. */
     private final BlockPos water;
+    /** A shower (ADR 034 §3): she stands on the spot under falling water, rather than sitting in it. */
+    private final boolean shower;
     private final Vec3 centre;
     /** Until when the walk she is on may take: to the bedroom, to the water, or back. */
     private long phaseDeadline;
@@ -75,6 +82,11 @@ final class BathTask implements NpcTask {
     private boolean finished;
 
     private BathTask(ServerPlayer player, NpcHandle npc, BlockPos water, long requestId) {
+        this(player, npc, water, requestId, false);
+    }
+
+    private BathTask(ServerPlayer player, NpcHandle npc, BlockPos water, long requestId, boolean shower) {
+        this.shower = shower;
         this.player = player;
         this.npc = npc;
         this.originLevel = player.serverLevel();
@@ -91,6 +103,12 @@ final class BathTask implements NpcTask {
 
     /** Beside the water is enough: over a fountain's rim she climbs in from two blocks away. */
     private static final ReachableTargets.Arrival STEPPING_IN = ReachableTargets.Arrival.within(2);
+    private static final ReachableTargets.Arrival AT_THE_SHOWER = ReachableTargets.Arrival.within(1);
+
+    /** A shower, for the game tests. */
+    boolean shower() {
+        return shower;
+    }
 
     /**
      * At home (inside its outline as she sets off), only water in her bathroom (ADR 034 §2): none there is
@@ -107,7 +125,11 @@ final class BathTask implements NpcTask {
             }
             candidates = NearbyBathLocator.within(level, bathroom, npc.entity());
             if (candidates.isEmpty()) {
-                return TaskStartResult.failed(SkillResultCode.NO_BATH);
+                // No water in the bathroom: the shower, if one is marked (ADR 034 §2.2).
+                return home.get().shower()
+                        .map(spot -> ReachableTargets.startAtReachable(npc.entity(), List.of(spot), AT_THE_SHOWER,
+                                at -> new BathTask(player, npc, at, requestId, true)))
+                        .orElse(TaskStartResult.failed(SkillResultCode.NO_BATH));
             }
         } else {
             candidates = NearbyBathLocator.candidates(level, npc.entity().blockPosition());
@@ -136,7 +158,7 @@ final class BathTask implements NpcTask {
             return true;
         }
         boolean atTheWater = phase == Phase.TO_WATER || phase == Phase.CHANGING_AT_WATER || phase == Phase.BATHING;
-        if (atTheWater && !NearbyBathLocator.isBath(originLevel, water)) {
+        if (atTheWater && !shower && !NearbyBathLocator.isBath(originLevel, water)) {
             // Drained, filled in, or frozen over while they were on their way or sitting in it.
             finish(SkillResultCode.NO_TARGET);
             return true;
@@ -206,8 +228,29 @@ final class BathTask implements NpcTask {
         navigator.resetProgress(gameTime);
     }
 
+    /** Water falling on her from above her head, and the sound of it, like rain. */
+    private void showering(long gameTime) {
+        navigator.stop();
+        double head = npc.entity().getY() + npc.entity().getBbHeight() + 0.4;
+        if (gameTime % 2 == 0) {
+            originLevel.sendParticles(ParticleTypes.FALLING_WATER, npc.entity().getX(), head, npc.entity().getZ(),
+                    6, 0.25, 0.05, 0.25, 0.0);
+        }
+        if (gameTime % 10 == 0) {
+            originLevel.sendParticles(ParticleTypes.SPLASH, npc.entity().getX(), npc.entity().getY() + 0.05,
+                    npc.entity().getZ(), 8, 0.3, 0.02, 0.3, 0.05);
+        }
+        if (gameTime % 30 == 0) {
+            originLevel.playSound(null, npc.entity().blockPosition(), SoundEvents.WEATHER_RAIN, SoundSource.NEUTRAL,
+                    0.35f, 1.2f);
+        }
+    }
+
     /** Out of the water, and back to change: to the bedroom, or the water's edge. */
     private void getOut(long gameTime) {
+        if (shower) {
+            npc.endGesture();
+        }
         npc.setBathing(false);
         seat.stand();
         phase = Phase.TO_UNDRESSING;
@@ -231,6 +274,25 @@ final class BathTask implements NpcTask {
         }
         if (distance <= STEP_IN_FROM_SQUARED && edge == null) {
             edge = npc.entity().blockPosition();
+        }
+        if (shower) {
+            // Onto the spot, or as near it as she gets in a few seconds: under the water either way.
+            if (distance <= UNDER_THE_SHOWER_SQUARED) {
+                getIn(gameTime);
+            } else if (distance <= STEP_IN_FROM_SQUARED) {
+                steppingSince = steppingSince < 0 ? gameTime : steppingSince;
+                if (gameTime - steppingSince > STEP_IN_TICKS) {
+                    getIn(gameTime);
+                } else {
+                    navigator.stepTowards(centre, gameTime);
+                }
+            } else {
+                navigator.walkTo(water, gameTime);
+                if (navigator.cannotReach() || navigator.stuck(gameTime)) {
+                    finish(SkillResultCode.NO_PATH);
+                }
+            }
+            return;
         }
         if (distance <= IN_THE_WATER_SQUARED) {
             getIn(gameTime);
@@ -286,6 +348,14 @@ final class BathTask implements NpcTask {
 
     private void getIn(long gameTime) {
         navigator.stop();
+        if (shower) {
+            // Standing under it, eyes shut, as in the bath (ADR 034 §3).
+            bathUntil = gameTime + SHOWER_TICKS;
+            phase = Phase.BATHING;
+            npc.setBathing(true);
+            npc.gesture(dev.lohrel.plasticmemories.npc.NpcGesture.SHOWER);
+            return;
+        }
         // Seated on the floor of the pool: the water comes up to their chest.
         // On a seat in the water if there is one, else the floor of the pool.
         if (!seat.sit(originLevel, centre.x, water.getY() + NearbyBathLocator.seatHeight(originLevel, water), centre.z)) {
@@ -299,6 +369,10 @@ final class BathTask implements NpcTask {
     }
 
     private void bathe(long gameTime) {
+        if (shower) {
+            showering(gameTime);
+            return;
+        }
         if (player.level() == originLevel && npc.entity().distanceToSqr(player) < 16.0 * 16.0) {
             navigator.waitAt(player, gameTime);
         }
@@ -337,6 +411,9 @@ final class BathTask implements NpcTask {
     @Override
     public void abortQuietly() {
         if (!finished) {
+            if (shower) {
+                npc.endGesture();
+            }
             npc.setBathing(false);
             seat.stand();
             navigator.stop();
@@ -345,6 +422,9 @@ final class BathTask implements NpcTask {
     }
 
     private void finish(SkillResultCode result) {
+        if (shower && phase == Phase.BATHING) {
+            npc.endGesture();
+        }
         npc.setBathing(false);
         seat.stand();
         navigator.stop();

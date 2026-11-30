@@ -18,7 +18,13 @@ import net.minecraft.core.BlockPos;
  * <p>Positions come from players' clicks, validated here and by the server; never from a model.
  */
 public record Home(UUID id, UUID owner, Set<UUID> members, String dimension, HomeBox bounds,
-                   Map<HomeArea, List<HomeBox>> areas) {
+                   Map<HomeArea, List<HomeBox>> areas, Optional<BlockPos> shower) {
+    /** @param shower where she stands to shower, in the bathroom (ADR 034 §3); marked with one click */
+    public Home(UUID id, UUID owner, Set<UUID> members, String dimension, HomeBox bounds,
+                Map<HomeArea, List<HomeBox>> areas) {
+        this(id, owner, members, dimension, bounds, areas, Optional.empty());
+    }
+
     /** Enough for a kitchen spread over two rooms; a limit so a save cannot grow without end. */
     public static final int MAX_BOXES_PER_AREA = 4;
     public static final int MAX_MEMBERS = 16;
@@ -65,6 +71,16 @@ public record Home(UUID id, UUID owner, Set<UUID> members, String dimension, Hom
             }
         });
         areas = Map.copyOf(copy);
+        shower = shower == null ? Optional.empty() : shower.map(BlockPos::immutable);
+        if (shower.isPresent()) {
+            BlockPos spot = shower.get();
+            boolean inBathroom = copy.getOrDefault(HomeArea.BATHROOM, List.of()).stream()
+                    .anyMatch(box -> box.contains(spot) || box.contains(spot.below()));
+            if (!inBathroom) {
+                throw new IllegalArgumentException("The shower goes inside the bathroom: mark the bathroom first, "
+                        + "then click its floor.");
+            }
+        }
     }
 
     public static Home create(UUID id, UUID owner, String dimension, HomeBox bounds) {
@@ -96,23 +112,34 @@ public record Home(UUID id, UUID owner, Set<UUID> members, String dimension, Hom
         Map<HomeArea, List<HomeBox>> changed = new EnumMap<>(HomeArea.class);
         changed.putAll(areas);
         changed.put(area, Stream.concat(boxes(area).stream(), Stream.of(box)).toList());
-        return new Home(id, owner, members, dimension, bounds, changed);
+        return new Home(id, owner, members, dimension, bounds, changed, shower);
     }
 
     public Home withoutArea(HomeArea area) {
         Map<HomeArea, List<HomeBox>> changed = new EnumMap<>(HomeArea.class);
         changed.putAll(areas);
         changed.remove(area);
-        return new Home(id, owner, members, dimension, bounds, changed);
+        // The shower goes with its bathroom.
+        return new Home(id, owner, members, dimension, bounds, changed,
+                area == HomeArea.BATHROOM ? Optional.empty() : shower);
+    }
+
+    /** Where she stands to shower (ADR 034 §3): one per home, inside the bathroom. */
+    public Home withShower(BlockPos spot) {
+        return new Home(id, owner, members, dimension, bounds, areas, Optional.of(spot));
+    }
+
+    public Home withoutShower() {
+        return new Home(id, owner, members, dimension, bounds, areas, Optional.empty());
     }
 
     public Home withMember(UUID player) {
         return new Home(id, owner, Stream.concat(members.stream(), Stream.of(player)).collect(Collectors.toSet()),
-                dimension, bounds, areas);
+                dimension, bounds, areas, shower);
     }
 
     public Home withoutMember(UUID player) {
         return new Home(id, owner, members.stream().filter(member -> !member.equals(player)).collect(Collectors.toSet()),
-                dimension, bounds, areas);
+                dimension, bounds, areas, shower);
     }
 }

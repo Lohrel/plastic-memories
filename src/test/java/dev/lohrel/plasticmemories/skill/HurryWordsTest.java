@@ -10,8 +10,8 @@ final class HurryWordsTest {
     @Test
     void hurryWordsHurryHer() {
         for (String line : List.of("Hurry up and bring me some bread", "quick, get me an apple",
-                "Bring me wood quickly", "go fast", "cook something ASAP", "bring me coal right now",
-                "run and get the fish", "rush to the kitchen", "Come here now!", "HURRY!")) {
+                "Bring me wood quickly", "cook something ASAP", "run and get the fish", "rush to the kitchen",
+                "HURRY!", "be quick about it", "make it quick")) {
             assertTrue(HurryWords.in(line), line);
         }
     }
@@ -19,7 +19,10 @@ final class HurryWordsTest {
     @Test
     void everythingElseIsWalked() {
         for (String line : List.of("bring me some bread", "can you cook breakfast?", "the river runs east",
-                "go now", "I'm hungry", "fetch me a quill")) {
+                "go now", "I'm hungry", "fetch me a quill",
+                // Play, 2026-11-30: the player's own bath, not a hurry.
+                "Nope, I'm going to take a bath right now", "come here now!", "go fast",
+                "take a quick bath", "have a quick shower", "I need a quick snack")) {
             assertFalse(HurryWords.in(line), line);
         }
     }

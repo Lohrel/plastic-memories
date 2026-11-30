@@ -113,6 +113,10 @@ public final class HomesSavedData extends SavedData {
             }
         }
         entry.put("Areas", areas);
+        // Optional (ADR 034 §3): an older build carries it through as a field it does not know.
+        home.shower().ifPresentOrElse(
+                spot -> entry.put("Shower", new IntArrayTag(new int[] {spot.getX(), spot.getY(), spot.getZ()})),
+                () -> entry.remove("Shower"));
         return entry;
     }
 
@@ -175,8 +179,10 @@ public final class HomesSavedData extends SavedData {
         if (!entry.contains("Owner", Tag.TAG_STRING) || !entry.contains("Dimension", Tag.TAG_STRING)) {
             throw new IllegalArgumentException("A home needs an owner and a dimension.");
         }
+        int[] shower = entry.getIntArray("Shower");
         return new Home(id, UUID.fromString(entry.getString("Owner")), members, entry.getString("Dimension"),
-                readBox(entry.getCompound("Bounds")), areas);
+                readBox(entry.getCompound("Bounds")), areas,
+                shower.length == 3 ? Optional.of(new BlockPos(shower[0], shower[1], shower[2])) : Optional.empty());
     }
 
     private static HomeBox readBox(CompoundTag tag) {

@@ -34,6 +34,17 @@ final class HomesSavedDataTest {
         assertEquals(List.of(home()), reloaded.ownedBy(OWNER));
     }
 
+    /** ADR 034 §3: the shower spot is kept with its home. */
+    @Test
+    void theShowerIsKept() {
+        HomesSavedData data = HomesSavedData.load(new CompoundTag(), null);
+        Home showered = home().withArea(HomeArea.BATHROOM, HomeBox.of(new BlockPos(10, 61, 10), new BlockPos(12, 63, 12)))
+                .withShower(new BlockPos(11, 62, 11));
+        assertTrue(data.put(showered));
+        HomesSavedData reloaded = HomesSavedData.load(data.save(new CompoundTag(), null), null);
+        assertEquals(Optional.of(new BlockPos(11, 62, 11)), reloaded.home(HOME).orElseThrow().shower());
+    }
+
     @Test
     void aRemovedHomeIsGone() {
         HomesSavedData data = HomesSavedData.load(new CompoundTag(), null);

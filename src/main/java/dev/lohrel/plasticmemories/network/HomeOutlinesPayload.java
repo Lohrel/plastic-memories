@@ -44,6 +44,8 @@ public record HomeOutlinesPayload(String dimension, List<HomeOutlines.Outline> o
                 buffer.writeVarInt(boxes.size());
                 boxes.forEach(box -> writeBox(buffer, box));
             });
+            buffer.writeBoolean(outline.shower().isPresent());
+            outline.shower().ifPresent(buffer::writeBlockPos);
         }
     }
 
@@ -68,7 +70,9 @@ public record HomeOutlinesPayload(String dimension, List<HomeOutlines.Outline> o
                 }
                 areas.put(HomeArea.values()[ordinal], List.copyOf(boxes));
             }
-            outlines.add(new HomeOutlines.Outline(id, bounds, areas));
+            java.util.Optional<net.minecraft.core.BlockPos> shower = buffer.readBoolean()
+                    ? java.util.Optional.of(buffer.readBlockPos()) : java.util.Optional.empty();
+            outlines.add(new HomeOutlines.Outline(id, bounds, areas, shower));
         }
         return new HomeOutlinesPayload(dimension, outlines);
     }

@@ -186,7 +186,8 @@ public final class SkillOutcomes {
             case RAW_REFUSED -> "you would rather not eat what the player holds out to you: it is raw or spoiled"
                     + " (you are not hungry enough to eat it like that, and would rather it were cooked) or it would"
                     + " make you ill";
-            case NO_BATH -> "your bathroom has no bath in it, no shallow water to sit in, so you cannot bathe at home";
+            case NO_BATH -> "your bathroom has no bath (no shallow water to sit in) and no shower, so you cannot wash at"
+                    + " home";
             case BATHROOM_NOT_MARKED -> "you have not been shown which room of the house is the bathroom, so you do"
                     + " not know where to bathe at home";
             case NPC_BUSY -> "you are already in the middle of something";

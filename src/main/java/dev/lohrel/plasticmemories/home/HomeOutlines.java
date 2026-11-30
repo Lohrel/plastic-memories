@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 
@@ -14,9 +15,15 @@ import net.minecraft.core.BlockPos;
  */
 public final class HomeOutlines {
     /** A home's box and its areas', as drawn. */
-    public record Outline(UUID homeId, HomeBox bounds, Map<HomeArea, List<HomeBox>> areas) {
+    /** @param shower where she stands to shower, when marked (ADR 034 §3) */
+    public record Outline(UUID homeId, HomeBox bounds, Map<HomeArea, List<HomeBox>> areas, Optional<BlockPos> shower) {
         public Outline {
             areas = Map.copyOf(areas);
+            shower = shower == null ? Optional.empty() : shower;
+        }
+
+        public Outline(UUID homeId, HomeBox bounds, Map<HomeArea, List<HomeBox>> areas) {
+            this(homeId, bounds, areas, Optional.empty());
         }
     }
 
@@ -46,7 +53,7 @@ public final class HomeOutlines {
                 areas.put(area, home.boxes(area));
             }
         }
-        return new Outline(home.id(), home.bounds(), areas);
+        return new Outline(home.id(), home.bounds(), areas, home.shower());
     }
 
     private static long distanceSquared(Home home, BlockPos at) {

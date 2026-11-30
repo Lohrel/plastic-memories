@@ -9,7 +9,9 @@ public enum NpcGesture {
     /** Hand to mouth, over and over, for as long as a meal lasts. */
     EAT(true),
     /** Changing clothes, three seconds (ADR 034 §1). */
-    CHANGE(false);
+    CHANGE(false),
+    /** Face up under the water, hands over head and arms, for as long as the shower lasts (ADR 034 §3). */
+    SHOWER(true);
 
     private final boolean held;
 
