@@ -54,6 +54,8 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 
 ### Changed
 
+- She changes by herself (ADR 032, step 2): into her sleepwear while asleep, her swimwear in water over her waist (kept on for three seconds after, so a shore does not flicker), her bath wear in the bath. The server decides and every player sees the same. Until the wardrobe screen lets them be chosen, swimwear is her underclothes with her everyday hair, and sleepwear her everyday clothes.
+
 - An NPC's look is now her body and an outfit per occasion, Everyday, Sleepwear, Bathwear and Swimwear, each with hair, hat, top, bottom, shoes, a full outfit and three accessories (ADR 032, step 1). Nothing new to choose yet: the appearance screen still sets Everyday's hair and full outfit and the bath wear. Hair is now drawn over the clothes, so long hair falls over a dress. Looks saved before load with their clothes as Everyday's full outfit; an older build shows a newer look but cannot change it. Saved looks keep every outfit. A world keeps up to 256 drawn parts per player and 4,096 in all (was 64 and 1,024). Protocol 26.
 
 - `/plasticmemories wait` is now `/plasticmemories stop`; WAIT means going to wait where the player looks.

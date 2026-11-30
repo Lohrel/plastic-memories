@@ -206,6 +206,12 @@ public record NpcAppearance(
         return worn(Occasion.EVERYDAY).get(OutfitSlot.FULL);
     }
 
+    /** The one clothes layer an older build can show her in: her full outfit, or else her top. */
+    public String olderBuildsClothes() {
+        String full = clothes();
+        return full.isEmpty() ? worn(Occasion.EVERYDAY).get(OutfitSlot.TOP) : full;
+    }
+
     /** The full outfit she bathes in; empty for the towel. */
     public String bathwear() {
         String part = worn(Occasion.BATHWEAR).get(OutfitSlot.FULL);
@@ -264,10 +270,8 @@ public record NpcAppearance(
         tag.putBoolean("Chest", chest);
         tag.putFloat("ChestSize", chestSize);
         tag.putString("Sex", sex.name());
-        Outfit everyday = worn(Occasion.EVERYDAY);
-        tag.putString("Hair", everyday.get(OutfitSlot.HAIR));
-        String clothes = everyday.get(OutfitSlot.FULL);
-        tag.putString("Clothes", clothes.isEmpty() ? everyday.get(OutfitSlot.TOP) : clothes);
+        tag.putString("Hair", hair());
+        tag.putString("Clothes", olderBuildsClothes());
         tag.putString("Bathwear", bathwear());
         CompoundTag all = new CompoundTag();
         for (Occasion occasion : Occasion.values()) {

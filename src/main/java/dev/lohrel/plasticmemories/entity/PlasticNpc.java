@@ -6,6 +6,7 @@ import dev.lohrel.plasticmemories.npc.ExpressionState;
 import dev.lohrel.plasticmemories.npc.HeldFor;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.Occasion;
 import dev.lohrel.plasticmemories.npc.NpcAttachments;
 import dev.lohrel.plasticmemories.npc.NpcExperience;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
@@ -120,6 +121,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** In the bath: the towel is worn instead of the clothes (ADR 017). */
     private static final EntityDataAccessor<Boolean> BATHING =
             SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.BOOLEAN);
+    /** The outfit she wears now (ADR 032 §3), decided on the server so every player sees the same. */
+    private static final EntityDataAccessor<Integer> OCCASION =
+            SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.INT);
     /** The face everyone sees (ADR 019), as an NpcExpression ordinal; blinking is each client's own. */
     private static final EntityDataAccessor<Integer> EXPRESSION =
             SynchedEntityData.defineId(PlasticNpc.class, EntityDataSerializers.INT);
@@ -133,6 +137,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     private final ExpressionState expressions = new ExpressionState();
     /** The face the current gesture set, so ending the gesture clears that face and no other. */
     private NpcExpression gestureFace = NpcExpression.NEUTRAL;
+    private final OutfitOccasion outfitOccasion = new OutfitOccasion();
     @Nullable
     private NpcAppearance parsedAppearance;
     /** Client only: a look being tried in the editor, shown instead of the real one until saved or closed. */
@@ -619,6 +624,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         super.defineSynchedData(builder);
         builder.define(APPEARANCE, NpcAppearance.DEFAULT.save());
         builder.define(BATHING, false);
+        builder.define(OCCASION, Occasion.EVERYDAY.ordinal());
         builder.define(EXPRESSION, NpcExpression.NEUTRAL.ordinal());
     }
 
@@ -693,6 +699,22 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
 
     public void setBathing(boolean inTheBath) {
         entityData.set(BATHING, inTheBath);
+    }
+
+    /** Which of her outfits she wears now: the bath's, her sleepwear, swimwear in deep water, or everyday. */
+    public Occasion occasion() {
+        // The bath flag is set by the bath itself, mid-tick: read straight, the towel is never a tick late.
+        if (bathing()) {
+            return Occasion.BATHWEAR;
+        }
+        int index = entityData.get(OCCASION);
+        Occasion[] all = Occasion.values();
+        return index >= 0 && index < all.length ? all[index] : Occasion.EVERYDAY;
+    }
+
+    /** Water over her waist: deep enough to swim in. */
+    private boolean inDeepWater() {
+        return isInWater() && getFluidHeight(FluidTags.WATER) > getBbHeight() * 0.5;
     }
 
     /** Whoever placed this NPC; with operators and the host, the only players who may dress it. */
@@ -776,6 +798,7 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         if (!NpcActivity.busy(getUUID()) && bathing()) {
             setBathing(false);
         }
+        entityData.set(OCCASION, outfitOccasion.next(bathing(), isSleeping(), inDeepWater()).ordinal());
         if (data.home().isEmpty()) {
             setHome(blockPosition());
         }

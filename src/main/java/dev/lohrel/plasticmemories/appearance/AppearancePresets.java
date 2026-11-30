@@ -158,7 +158,7 @@ public final class AppearancePresets {
         json.addProperty("skin", look.skin());
         json.addProperty("eyes", look.eyes());
         json.addProperty("hair", look.hair());
-        json.addProperty("clothes", look.clothes());
+        json.addProperty("clothes", look.olderBuildsClothes());
         json.addProperty("slimArms", look.slimArms());
         json.addProperty("chest", look.chest());
         json.addProperty("chestSize", look.chestSize());
@@ -216,7 +216,7 @@ public final class AppearancePresets {
         if (!look.hair().equals(withOutfits.hair())) {
             withOutfits = withOutfits.withHair(look.hair());
         }
-        if (!look.clothes().equals(withOutfits.clothes())) {
+        if (!look.clothes().equals(withOutfits.olderBuildsClothes())) {
             withOutfits = withOutfits.withClothes(look.clothes());
         }
         if (!look.bathwear().equals(withOutfits.bathwear())) {

@@ -131,6 +131,18 @@ final class AppearancePresetsTest {
         assertEquals("robe", look.worn(Occasion.SLEEPWEAR).get(OutfitSlot.FULL), "what it could not see stays");
     }
 
+    /** A top with no full outfit: an older build is shown the top, and reading it back changes nothing. */
+    @Test
+    void aTopIsWhatAnOlderBuildSeesAndReadsBackUnchanged() throws Exception {
+        String top = dev.lohrel.plasticmemories.npc.PartPixels.idOf(new byte[dev.lohrel.plasticmemories.npc.PartPixels.BYTES]);
+        NpcAppearance look = NpcAppearance.DEFAULT.withSkin("tan")
+                .withOutfit(Occasion.EVERYDAY, Outfit.EMPTY.with(OutfitSlot.TOP, top));
+        presets().save("Mia", look);
+
+        assertTrue(Files.readString(folder.resolve("presets.json")).contains("\"clothes\":\"" + top + "\""));
+        assertEquals(look, presets().list().get(0).look());
+    }
+
     @Test
     void drawnPartsAreKeptByName() throws Exception {
         String drawn = PartPixels.idOf(new byte[PartPixels.BYTES]);

@@ -4,7 +4,6 @@ import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
 import dev.lohrel.plasticmemories.npc.Blinking;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
-import dev.lohrel.plasticmemories.npc.Occasion;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import java.util.Collections;
 import java.util.Set;
@@ -60,7 +59,7 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
         }
         NpcAppearance look = npc.appearance();
         if (look.dressed()) {
-            return NpcSkins.textureFor(look.layers(npc.bathing() ? Occasion.BATHWEAR : Occasion.EVERYDAY), look.slimArms(), face(npc))
+            return NpcSkins.textureFor(look.layers(npc.occasion()), look.slimArms(), face(npc))
                     .orElseGet(() -> skin(npc).texture());
         }
         return skin(npc).texture();
