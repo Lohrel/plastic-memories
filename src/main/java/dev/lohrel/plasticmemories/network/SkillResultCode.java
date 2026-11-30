@@ -48,5 +48,7 @@ public enum SkillResultCode {
      * Her home is more than 60 blocks off, so she did not go back for it, and there was none around her
      * (ADR 025, amended 2026-11-30).
      */
-    HOME_TOO_FAR
+    HOME_TOO_FAR,
+    /** What the player held out to her is raw or spoiled, and she is not starving: she would rather not (ADR 036 §1.4). */
+    RAW_REFUSED
 }

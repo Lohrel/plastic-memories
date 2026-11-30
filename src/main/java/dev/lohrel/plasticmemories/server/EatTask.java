@@ -1,5 +1,9 @@
 package dev.lohrel.plasticmemories.server;
 
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.core.component.DataComponents;
+import java.util.function.Predicate;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
 import dev.lohrel.plasticmemories.npc.HeldFor;
@@ -13,8 +17,12 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Server-side EAT skill: she eats something herself. What the player holds out comes first ("here,
- * eat this"), then what she carries; she does not go looking for food. Nothing is used up until she
- * has eaten it, and then only if it is still where it came from: the player may have put it away.
+ * eat this"), then what she carries. Nothing is used up until she has eaten it, and then only if it is
+ * still where it came from: the player may have put it away.
+ *
+ * <p>She eats ready food; raw or spoiled food only when starving (ADR 036 §1). Held out raw, she refuses
+ * it. With nothing ready on her she fetches something from the house and eats it beside the player, and
+ * with only raw food to be had she cooks it for herself ({@link #start}).
  */
 final class EatTask implements NpcTask {
     private static final int MAX_DURATION_TICKS = 20 * 30;
@@ -32,13 +40,16 @@ final class EatTask implements NpcTask {
     private final NpcMeal meal;
     /** The player held food out when asking, so she goes to them for it. */
     private final boolean offered;
+    /** What she will eat now: ready food, or, starving, raw and spoiled food too. */
+    private final Predicate<ItemStack> eatable;
     /** Whether what she is eating is from the player's hand, rather than her own. */
     private boolean fromHand;
     /** Whether it was handed to her for this meal: hers, so nothing she holds for them is used up. */
     private boolean handed;
     private boolean finished;
 
-    private EatTask(ServerPlayer player, NpcHandle npc, long requestId, boolean offered) {
+    private EatTask(ServerPlayer player, NpcHandle npc, long requestId, boolean offered, Predicate<ItemStack> eatable) {
+        this.eatable = eatable;
         this.player = player;
         this.npc = npc;
         this.originLevel = player.serverLevel();
@@ -49,13 +60,58 @@ final class EatTask implements NpcTask {
         this.offered = offered;
     }
 
+    /**
+     * What she does when asked to eat (ADR 036 §1.3, §1.4): what the player holds out, if she will eat it,
+     * else refused; else what she has on her; else ready food fetched from the house (the kitchen first)
+     * and eaten beside the player; else, with raw food on her or in the house, she cooks it for herself.
+     * Cannot cook: why. Starving, raw food on her she eats as it is.
+     */
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
-        boolean offered = FoodTransfer.MEAL.test(player.getMainHandItem());
-        // Her own food, or food she holds for this player; never food she holds for someone else.
-        if (!offered && mayEat(player, npc).total(FoodTransfer.MEAL) <= 0) {
-            return TaskStartResult.failed(SkillResultCode.NO_FOOD);
+        ServerLevel level = player.serverLevel();
+        Predicate<ItemStack> eatable = eatable(level, npc.foodLevel() <= 0);
+        ItemStack held = player.getMainHandItem();
+        if (food(held)) {
+            return eatable.test(held)
+                    ? TaskStartResult.started(new EatTask(player, npc, requestId, true, eatable))
+                    : TaskStartResult.failed(SkillResultCode.RAW_REFUSED);
         }
-        return TaskStartResult.started(new EatTask(player, npc, requestId, offered));
+        // Her own food, or food she holds for this player; never food she holds for someone else.
+        if (mayEat(player, npc).total(eatable) > 0) {
+            return TaskStartResult.started(new EatTask(player, npc, requestId, false, eatable));
+        }
+        TaskStartResult fetched = GiveFoodTask.forHerself(player, npc, requestId);
+        if (fetched.started()) {
+            return fetched;
+        }
+        TaskStartResult cooking = CookTask.forHerself(player, npc, requestId);
+        // Why she cannot cook is the answer only when there is raw food to cook: on her, or (no fuel is
+        // checked after raw food) in the house. Otherwise why there was nothing to fetch.
+        boolean rawOnHer = mayEat(player, npc).total(stack -> CookingRecipes.isRawFood(level, stack)) > 0;
+        if (cooking.started() || cooking.failure() == SkillResultCode.NO_FUEL
+                || rawOnHer && cooking.failure() != SkillResultCode.NOTHING_TO_COOK) {
+            return cooking;
+        }
+        // No chest to look in is, for her own meal, simply nothing to eat.
+        return fetched.failure() == SkillResultCode.NO_CONTAINER ? TaskStartResult.failed(SkillResultCode.NO_FOOD) : fetched;
+    }
+
+    /** Ready food (ADR 033 §2.5); starving, as a player would, also raw food and what only makes her hungrier. */
+    static Predicate<ItemStack> eatable(ServerLevel level, boolean starving) {
+        Predicate<ItemStack> ready = Snacks.ready(level);
+        return starving ? ready.or(FoodTransfer.MEAL).or(EatTask::onlyMakesHungrier) : ready;
+    }
+
+    /** Something to eat at all: what she might take from a hand, to eat or to refuse. */
+    private static boolean food(ItemStack stack) {
+        return FoodTransfer.MEAL.test(stack) || onlyMakesHungrier(stack);
+    }
+
+    /** Rotten flesh, raw chicken: food whose only effect is hunger. Never poison. */
+    private static boolean onlyMakesHungrier(ItemStack stack) {
+        FoodProperties properties = stack.get(DataComponents.FOOD);
+        return properties != null && !properties.effects().isEmpty() && !stack.hasCraftingRemainingItem()
+                && properties.usingConvertsTo().isEmpty()
+                && properties.effects().stream().allMatch(effect -> effect.effect().is(MobEffects.HUNGER));
     }
 
     @Override
@@ -94,7 +150,7 @@ final class EatTask implements NpcTask {
         ItemStack food;
         fromHand = false;
         handed = false;
-        if (offered && FoodTransfer.MEAL.test(held)) {
+        if (offered && eatable.test(held)) {
             food = held.copyWithCount(1);
             if (FoodTransfer.insertInto(npc.inventory(), food) == 1) {
                 handed = true;
@@ -106,7 +162,7 @@ final class EatTask implements NpcTask {
                 food = held;
             }
         } else {
-            food = FoodTransfer.firstAllowed(npc.inventory(), FoodTransfer.MEAL, mayEat(player, npc));
+            food = FoodTransfer.firstAllowed(npc.inventory(), eatable, mayEat(player, npc));
         }
         if (food.isEmpty()) {
             finish(SkillResultCode.NO_FOOD);

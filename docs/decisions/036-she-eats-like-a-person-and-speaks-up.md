@@ -70,6 +70,22 @@ eating raw food (§1.6); others are added only when the owner asks.
 
 Each step is its own branch off main, installed for the owner to play before the next.
 
+## As built (step 3, 2026-11-30)
+
+Asked to eat (EAT, outside meal times; at a meal it is the meal, ADR 033 §2.7), in this order:
+
+1. Food the player holds out: eaten if ready, or raw and she is starving; otherwise refused
+   (`RAW_REFUSED`), and her reply says she would rather it were cooked.
+2. Ready food on her: eaten.
+3. Nothing ready on her: ready food fetched from the house (the kitchen first, ADR 025 as amended) and
+   eaten beside the player. The owner chose this earlier ("she may fetch from the kitchen if her pack is
+   empty").
+4. Only raw food, on her or in the house: she cooks one portion for herself and eats it at the furnace.
+   She cannot cook: she says why (no furnace, no fuel), and does not eat.
+5. Starving, raw food on her is eaten as it is.
+
+Her reply is told when she cooks or fetches for herself, so she does not only say she eats.
+
 ## Open questions
 
 - Multiplayer: who besides her owner hears her speak up, and how (§2.1).

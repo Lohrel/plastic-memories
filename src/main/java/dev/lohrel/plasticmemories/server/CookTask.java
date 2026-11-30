@@ -73,6 +73,10 @@ final class CookTask implements NpcTask {
     private final SkillId skill;
     /** A meal (ADR 033 §2.7): one portion is hers, eaten beside the player. */
     private final boolean sharing;
+    /** Asked to eat with only raw food (ADR 036 §1.3): one portion, hers, eaten at the furnace. */
+    private final boolean forHerself;
+    /** How many she cooks: two, or one for herself. */
+    private final int meals;
     private final NpcSeat seat;
     private final NpcMeal meal;
     /** Ready to eat as it is (ADR 033 §2.5): what she eats when only one portion came out. */
@@ -90,9 +94,11 @@ final class CookTask implements NpcTask {
 
     private CookTask(ServerPlayer player, NpcHandle npc, ServerLevel originLevel, long requestId,
                      List<BlockPos> containerTargets, List<BlockPos> furnaceTargets,
-                     ContainerSearchProgress gathering, SkillId skill, boolean sharing) {
+                     ContainerSearchProgress gathering, SkillId skill, boolean sharing, boolean forHerself) {
         this.skill = skill;
         this.sharing = sharing;
+        this.forHerself = forHerself;
+        this.meals = forHerself ? 1 : MAX_MEALS;
         this.seat = new NpcSeat(npc.entity());
         this.meal = new NpcMeal(npc, originLevel);
         this.ready = Snacks.ready(originLevel);
@@ -119,6 +125,16 @@ final class CookTask implements NpcTask {
      * @param sharing a meal (ADR 033 §2.7): of what she cooks, one portion is hers, eaten beside the player
      */
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill, boolean sharing) {
+        return start(player, npc, requestId, skill, sharing, false);
+    }
+
+    /** Asked to eat with only raw food (ADR 036 §1.3): she cooks one for herself and eats it at the furnace. */
+    static TaskStartResult forHerself(ServerPlayer player, NpcHandle npc, long requestId) {
+        return start(player, npc, requestId, SkillId.EAT, false, true);
+    }
+
+    private static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill,
+                                         boolean sharing, boolean forHerself) {
         ServerLevel level = player.serverLevel();
         // She cooks in her kitchen, else at a furnace around her, from what she carries or what is kept
         // there (ADR 025, 027), at a furnace the asking player could use themselves.
@@ -186,7 +202,8 @@ final class CookTask implements NpcTask {
                 ? null
                 : new ContainerSearchProgress(containers.size(), TARGET_INTERACTION_TICKS);
         return TaskStartResult.started(
-                new CookTask(player, npc, level, requestId, containers, furnaces, gathering, skill, sharing));
+                new CookTask(player, npc, level, requestId, containers, furnaces, gathering, skill, sharing,
+                        forHerself));
     }
 
     @Override
@@ -282,10 +299,10 @@ final class CookTask implements NpcTask {
         int slots = npc.inventory().getContainerSize();
         // What she takes she holds for this player, until it goes in the furnace or the meal is theirs.
         if (!carriesRawFood()) {
-            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS, rawFood, this::took);
+            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, meals, rawFood, this::took);
         }
         if (!carriesFuel()) {
-            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, MAX_MEALS, this::isFuel, this::took);
+            FoodTransfer.move(container.orElseThrow(), npc.inventory(), slots, meals, this::isFuel, this::took);
         }
         gathering.inspected(carriesRawFood() && carriesFuel());
     }
@@ -355,6 +372,11 @@ final class CookTask implements NpcTask {
             return;
         }
         if (collectMeal(furnace)) {
+            if (forHerself) {
+                // Hers, eaten where it was cooked.
+                sitDownToEat(gameTime);
+                return;
+            }
             phase = Phase.DELIVERING;
             navigator.resetProgress(gameTime);
             return;
@@ -370,7 +392,7 @@ final class CookTask implements NpcTask {
     private void loadFurnace(AbstractFurnaceBlockEntity furnace) {
         int slots = furnace.getContainerSize();
         FoodTransfer.Result ingredients = FoodTransfer.moveAllowed(
-                npc.inventory(), new FurnaceSlot(furnace, FURNACE_INGREDIENT_SLOT), slots, MAX_MEALS, rawFood,
+                npc.inventory(), new FurnaceSlot(furnace, FURNACE_INGREDIENT_SLOT), slots, meals, rawFood,
                 mayUse(), this::used);
         if (ingredients.quantity() <= 0 && furnace.getItem(FURNACE_INGREDIENT_SLOT).isEmpty()) {
             finish(SkillResultCode.NOTHING_TO_COOK);
@@ -379,7 +401,7 @@ final class CookTask implements NpcTask {
         boolean needsFuel = !burning(furnace.getBlockPos()) && furnace.getItem(FURNACE_FUEL_SLOT).isEmpty();
         if (needsFuel) {
             FoodTransfer.Result fuel = FoodTransfer.moveAllowed(
-                    npc.inventory(), new FurnaceSlot(furnace, FURNACE_FUEL_SLOT), slots, MAX_MEALS, this::isFuel,
+                    npc.inventory(), new FurnaceSlot(furnace, FURNACE_FUEL_SLOT), slots, meals, this::isFuel,
                     mayUse(), this::used);
             if (fuel.quantity() <= 0) {
                 finish(SkillResultCode.NO_FUEL);
@@ -403,7 +425,7 @@ final class CookTask implements NpcTask {
         Item meal = cooked.getItem();
         FoodTransfer.Result taken = FoodTransfer.move(
                 new FurnaceSlot(furnace, FURNACE_RESULT_SLOT), npc.inventory(),
-                npc.inventory().getContainerSize(), MAX_MEALS, FoodTransfer.FOOD, this::took);
+                npc.inventory().getContainerSize(), meals, FoodTransfer.FOOD, this::took);
         if (taken.quantity() <= 0) {
             return false;
         }
@@ -463,7 +485,11 @@ final class CookTask implements NpcTask {
 
     /** Beside the player, even if she is not hungry: a meal is shared (ADR 033 §2.1). */
     private void tickEating(long gameTime) {
-        navigator.waitAt(player, gameTime);
+        if (forHerself) {
+            navigator.stop();
+        } else {
+            navigator.waitAt(player, gameTime);
+        }
         if (!meal.chew(gameTime)) {
             return;
         }

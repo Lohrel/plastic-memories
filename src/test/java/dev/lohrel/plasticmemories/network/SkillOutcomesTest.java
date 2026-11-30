@@ -30,6 +30,13 @@ final class SkillOutcomesTest {
     }
 
     @Test
+    void cookingForHerselfIsSaid() {
+        String cooking = SkillOutcomes.answer(SkillId.EAT, SkillResultCode.STARTED, 0, Optional.empty(),
+                SkillOutcomes.Where.HOME, Shortfall.NONE, MealFact.of(MealFact.Note.HERSELF_COOKING)).reason();
+        assertTrue(cooking.contains("raw") && cooking.contains("cook it for yourself"), cooking);
+    }
+
+    @Test
     void theMealIsNotRepeatedWhenItEnds() {
         assertEquals("", SkillOutcomes.answer(SkillId.GIVE_FOOD, SkillResultCode.SUCCESS, 0, Optional.empty(),
                 SkillOutcomes.Where.HOME, Shortfall.NONE, MealFact.of(MealFact.Note.LUNCH_COOKED)).reason());
