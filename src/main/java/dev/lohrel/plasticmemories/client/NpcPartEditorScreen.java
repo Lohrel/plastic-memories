@@ -19,7 +19,6 @@ import dev.lohrel.plasticmemories.npc.FaceArea;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.Occasion;
-import dev.lohrel.plasticmemories.npc.Outfit;
 import dev.lohrel.plasticmemories.npc.OutfitSlot;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
@@ -56,9 +55,6 @@ public final class NpcPartEditorScreen extends Screen {
     private static final int[] PALETTE = {
             0xFF000000, 0xFF7F7F7F, 0xFFC0C0C0, 0xFFFFFFFF, 0xFFECC8AA, 0xFFCDA078, 0xFFA06E4B, 0xFF64412D,
             0xFF5F3C23, 0xFFE1BE6E, 0xFF96371E, 0xFFB4465A, 0xFF466E96, 0xFF3C8C46, 0xFF6E508C, 0xFFE6C832};
-    /** Every kind of layer in the order a look stacks them (NpcAppearance.layers), bottom first. */
-    private static final List<String> STACK = List.of("skin", "eyes", "bottom", "shoes", "top", "clothes", "hair",
-            "hat", "accessory");
 
     private enum Tool {
         PENCIL("Pencil", GLFW.GLFW_KEY_B), ERASER("Eraser", GLFW.GLFW_KEY_E), FILL("Fill", GLFW.GLFW_KEY_G),
@@ -363,41 +359,11 @@ public final class NpcPartEditorScreen extends Screen {
     }
 
     /**
-     * The layers she wears for the occasion, in stacking order, with the drawing's own place taken by a
-     * stand-in the canvas replaces, or left out. The stand-in goes where the layer is stacked even when
-     * the look has nothing there yet.
+     * The layers she wears for the occasion, in stacking order, with the drawing in the place being drawn
+     * (as a stand-in the canvas replaces) or left out (DrawingLayers).
      */
     private List<String> layers(boolean withThisOne) {
-        List<String> layers = new ArrayList<>();
-        for (String each : without().layers(occasion)) {
-            String kind = each.substring(0, each.indexOf('/'));
-            // A full outfit is worn instead of top and bottom, so drawing one shows them gone.
-            boolean replaced = layer.equals("clothes") && (kind.equals("top") || kind.equals("bottom"));
-            if (!replaced && !each.endsWith("/")) {
-                layers.add(each);
-            }
-        }
-        if (withThisOne) {
-            int at = 0;
-            while (at < layers.size() && STACK.indexOf(kindOf(layers.get(at))) < STACK.indexOf(layer)) {
-                at++;
-            }
-            layers.add(at, layer + "/drawing");
-        }
-        return layers;
-    }
-
-    /** The look with nothing in the place being drawn: only that slot, so other accessories stay. */
-    private NpcAppearance without() {
-        if (slot == null) {
-            return layer.equals("skin") ? look.withSkin("") : look.withEyes("");
-        }
-        Outfit outfit = look.outfits().get(occasion);
-        return outfit == null ? look : look.withOutfit(occasion, outfit.with(slot, ""));
-    }
-
-    private static String kindOf(String layerPath) {
-        return layerPath.substring(0, layerPath.indexOf('/'));
+        return DrawingLayers.of(look, occasion, slot, layer, withThisOne);
     }
 
     /** The look's other layers with this face, under the drawing and over it, stacked. */
@@ -411,7 +377,7 @@ public final class NpcPartEditorScreen extends Screen {
     /** The look's layers under this one (true) or over it (false). */
     private List<String> layersBeside(boolean under) {
         List<String> all = layers(true);
-        int at = all.indexOf(layer + "/drawing");
+        int at = all.indexOf(layer + "/" + DrawingLayers.DRAWING);
         return under ? all.subList(0, at) : all.subList(at + 1, all.size());
     }
 
@@ -577,7 +543,7 @@ public final class NpcPartEditorScreen extends Screen {
         }
         canvasImage.upload();
         byte[][] others = beside.computeIfAbsent(previewFace, this::stackOthers);
-        try (NativeImage dressed = NpcSkins.compose(List.of("below/", layer + "/drawing", "above/"),
+        try (NativeImage dressed = NpcSkins.compose(List.of("below/", layer + "/" + DrawingLayers.DRAWING, "above/"),
                 Map.of("below", others[0], layer, rgba, "above", others[1]), look.slimArms(), previewFace)) {
             previewImage.getPixels().copyFrom(dressed);
         }
