@@ -41,6 +41,7 @@ import dev.lohrel.plasticmemories.network.DirectRequests;
 import dev.lohrel.plasticmemories.network.NpcAppearanceRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcExpressionRequestPayload;
+import dev.lohrel.plasticmemories.network.NpcMomentPayload;
 import dev.lohrel.plasticmemories.network.SkillAftermath;
 import dev.lohrel.plasticmemories.network.SkillOutcomes;
 import dev.lohrel.plasticmemories.network.NpcPartUploadPayload;
@@ -127,6 +128,8 @@ public final class ConversationOrchestrator {
     /** How long a disputed line waits for the reply LLM's choice (ADR 028); measured: 2.4 s for 9 in 10. */
     private static final java.time.Duration CHOICE_TIMEOUT = java.time.Duration.ofSeconds(5);
     private long lastDangerReaction;
+    /** When she may speak up about a moment, and what she has yet to say (ADR 036 §2). */
+    private final SpeakingUp speakingUp = new SpeakingUp();
 
     public ConversationOrchestrator() {
         this.provider = new OpenAiCompatibleProvider(Duration.ofSeconds(30));
@@ -156,6 +159,7 @@ public final class ConversationOrchestrator {
 
     public void clearOnDisconnect() {
         conversation.leave();
+        speakingUp.clear();
         stateInbox.clear();
         profileInbox.clear();
         PendingNpcRequests.SKILL_RESULTS.clear();
@@ -651,6 +655,98 @@ public final class ConversationOrchestrator {
                                 .append(ModelReplyParser.dialogue(reply)));
                     }
                 }));
+    }
+
+    /**
+     * Something happened to an NPC that she speaks up about (ADR 036 §2); the server tells only her owner.
+     * One short line now, in her own words, kept in her memory like any reply; or, out of earshot, with a
+     * reply pending or within a minute of the last, told her the next time the owner talks to her.
+     */
+    public void speakUp(NpcMomentPayload moment) {
+        Minecraft game = Minecraft.getInstance();
+        if (game.level == null || game.player == null) {
+            return;
+        }
+        UUID npcId = moment.npcId();
+        long now = System.currentTimeMillis();
+        String fact = momentFact(moment);
+        Entity npc = findEntity(game, npcId);
+        var settings = providerSettingsStore().load();
+        Optional<String> world = currentWorldIdentity(game);
+        if (npc == null || settings.isEmpty() || world.isEmpty() || requestPending || !speakingUp.mayNow(npcId, now)
+                || !Earshot.hears(OptionalDouble.of(game.player.distanceToSqr(npc)))) {
+            speakingUp.keep(npcId, fact, now);
+            return;
+        }
+        speakingUp.spoke(npcId, now);
+        String name = npc.getName().getString();
+        ConversationMemoryKey key = new ConversationMemoryKey(world.get(), game.player.getUUID(), npcId);
+        ConversationMemoryStore store = memoryStore();
+        ConversationMemory memory = store.load(key);
+        TurnTime when = new TurnTime(Math.max(0, game.level.getDayTime()), Math.max(0, game.level.getGameTime()), now);
+        ImportedPromptContext lore;
+        try {
+            lore = loadImportedLorebookContext(key, memory, fact);
+        } catch (RuntimeException unreadable) {
+            lore = ImportedPromptContext.empty();
+        }
+        ImportedPromptContext importedLore = lore;
+        long profileRequestId = nextRequestId.getAndIncrement();
+        var profile = profileInbox.expect(npcId, profileRequestId).completeOnTimeout(
+                new NpcProfileResponse(NpcProfileResultCode.RATE_LIMITED, NpcProfile.empty(), false), 3, TimeUnit.SECONDS);
+        PacketDistributor.sendToServer(new NpcProfileRequestPayload(npcId, profileRequestId));
+        requestPending = true;
+        profile.thenCompose(response -> provider.reply(promptBuilder.build(
+                        settings.orElseThrow(),
+                        name,
+                        memory,
+                        fact,
+                        "Nobody spoke: this just happened to you. Say one short line about it, in your own words.",
+                        response.result() == NpcProfileResultCode.SUCCESS ? response.profile() : NpcProfile.empty(),
+                        importedLore,
+                        currentPersona(),
+                        false)))
+                .orTimeout(30, TimeUnit.SECONDS)
+                .whenComplete((reply, error) -> game.execute(() -> {
+                    requestPending = false;
+                    if (error != null || reply == null) {
+                        // Not said now: told next time instead.
+                        LOGGER.debug("Plastic Memories: she did not speak up: {}",
+                                error == null ? "empty reply" : OpenAiCompatibleProvider.describeFailure(error));
+                        speakingUp.keep(npcId, fact, now);
+                        return;
+                    }
+                    ModelReplyParser.Reply parsed = ModelReplyParser.parse(reply);
+                    String dialogue = parsed.dialogue();
+                    if (dialogue.isBlank()) {
+                        speakingUp.keep(npcId, fact, now);
+                        return;
+                    }
+                    showLocal(Component.literal("[" + name + " -> You] ").append(dialogue));
+                    try {
+                        store.save(key, store.load(key).appendWorld(fact, dialogue, Optional.of(when)));
+                    } catch (IOException exception) {
+                        LOGGER.warn("Plastic Memories: what she said could not be kept in her memory", exception);
+                    }
+                    if (recording != null && recording.active()) {
+                        try {
+                            recording.record(name, fact, dialogue, "MOMENT", false, Optional.empty(),
+                                    parsed.gesture().map(ReplyGesture::tag), parsed.tags(), Optional.empty());
+                        } catch (IOException exception) {
+                            LOGGER.warn("Plastic Memories: a moment could not be recorded", exception);
+                        }
+                    }
+                }));
+    }
+
+    /** What happened, as her reply is told it: "you" is her (ADR 031). */
+    private static String momentFact(NpcMomentPayload moment) {
+        String item = ClientItemNames.name(moment.item().toString()).orElse(moment.item().getPath().replace('_', ' '))
+                .toLowerCase(java.util.Locale.ROOT);
+        return switch (moment.kind()) {
+            case ATE_RAW_STARVING -> "You were starving, with nothing else to eat, so you ate " + item + " as it was.";
+            case UNKNOWN -> "";
+        };
     }
 
     /** What to call the thing hunting them, in the player's own language. */
@@ -1289,13 +1385,16 @@ public final class ConversationOrchestrator {
     }
 
     /** How the last task ended, if it did since she last spoke, as the opening of the direction; else empty. */
-    private static String sinceLastTurn(UUID npcId, SkillOutcomes.Where where) {
-        return SkillAftermath.take(npcId)
+    private String sinceLastTurn(UUID npcId, SkillOutcomes.Where where) {
+        String task = SkillAftermath.take(npcId)
                 .map(later -> DecisionDirection.since(later.skill(),
                         SkillOutcomes.answer(later.skill(), later.result(), later.amount(), later.fetching(), where)))
                 .filter(sentence -> !sentence.isEmpty())
                 .map(sentence -> sentence + " ")
                 .orElse("");
+        // What happened that she has not spoken about yet (ADR 036 §2).
+        String unsaid = String.join(" ", speakingUp.take(npcId, System.currentTimeMillis()));
+        return task + (unsaid.isEmpty() ? "" : "Earlier, and not yet mentioned to the player: " + unsaid + " ");
     }
 
     /**

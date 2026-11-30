@@ -32,6 +32,23 @@ final class ConversationMemoryStoreTest {
         assertEquals(java.util.Optional.of(new TurnTime(290_500L, 9_000L, 1_764_200_000_000L)), loaded.turns().get(1).time());
     }
 
+    /** What she spoke up about when nobody spoke (ADR 036 §2) stays that, not a line of the player's. */
+    @Test
+    void whatSheSpokeUpAboutIsKeptAsWhatHappened() throws Exception {
+        ConversationMemoryStore store = new ConversationMemoryStore(directory);
+        ConversationMemoryKey key = new ConversationMemoryKey("singleplayer:test-world", UUID.randomUUID(), UUID.randomUUID());
+        ConversationMemory expected = ConversationMemory.empty()
+                .append("Hello", "Welcome back.")
+                .appendWorld("You were starving and ate raw beef.", "Ugh. Never again.", java.util.Optional.empty());
+
+        store.save(key, expected);
+        ConversationMemory loaded = store.load(key);
+
+        assertEquals(expected, loaded);
+        assertEquals(false, loaded.turns().get(0).world());
+        assertEquals(true, loaded.turns().get(1).world());
+    }
+
     /** A time this build cannot read (hand-edited, a future format) costs the turn its time, not the turn. */
     @Test
     void anUnreadableTimeLeavesTheTurnWithoutOne() throws Exception {

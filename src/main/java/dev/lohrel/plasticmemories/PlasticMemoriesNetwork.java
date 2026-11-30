@@ -8,6 +8,8 @@ import dev.lohrel.plasticmemories.network.NpcAppearanceSnapshotPayload;
 import dev.lohrel.plasticmemories.network.NpcAppearanceUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcDangerClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcDangerPayload;
+import dev.lohrel.plasticmemories.network.NpcMomentClientPayloadHandler;
+import dev.lohrel.plasticmemories.network.NpcMomentPayload;
 import dev.lohrel.plasticmemories.network.NpcExpressionRequestPayload;
 import dev.lohrel.plasticmemories.network.NpcPartClientPayloadHandler;
 import dev.lohrel.plasticmemories.network.NpcPartDataPayload;
@@ -53,7 +55,8 @@ public final class PlasticMemoriesNetwork {
     // 25: herOwn on a skill request (ADR 031): what her own reply started never takes over a task.
     // 26: an outfit per occasion in a look (ADR 032): body, then each occasion's slots.
     // 27: a skill request says whether the player told her to hurry (ADR 033 §1).
-    private static final String PROTOCOL_VERSION = "27";
+    // 28: a moment she speaks up about, told to her owner (NpcMomentPayload, ADR 036 §2).
+    private static final String PROTOCOL_VERSION = "28";
 
     private PlasticMemoriesNetwork() {
     }
@@ -76,6 +79,10 @@ public final class PlasticMemoriesNetwork {
                 NpcDangerPayload.TYPE,
                 NpcDangerPayload.STREAM_CODEC,
                 NpcDangerClientPayloadHandler::handle);
+        registrar.playToClient(
+                NpcMomentPayload.TYPE,
+                NpcMomentPayload.STREAM_CODEC,
+                NpcMomentClientPayloadHandler::handle);
         registrar.playToServer(
                 NpcStateRequestPayload.TYPE,
                 NpcStateRequestPayload.STREAM_CODEC,

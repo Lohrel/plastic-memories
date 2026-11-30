@@ -14,6 +14,7 @@ import dev.lohrel.plasticmemories.npc.NpcFood;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
 import dev.lohrel.plasticmemories.server.CookingRecipes;
 import dev.lohrel.plasticmemories.server.NpcDoors;
+import dev.lohrel.plasticmemories.server.NpcMoments;
 import dev.lohrel.plasticmemories.server.NpcInventoryAccess;
 import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
 import java.util.EnumSet;
@@ -1033,8 +1034,19 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
                 if (!held.isEmpty()) {
                     getNavigation().stop();
                     startUsingItem(InteractionHand.MAIN_HAND);
+                    if (rawOrSpoiled(held)) {
+                        // Only hunger makes her eat it, and she speaks up about it (ADR 036 §1.6).
+                        NpcMoments.ateRawStarving(PlasticNpc.this, held);
+                    }
                 }
             });
+        }
+
+        /** Raw food, or food that only makes her hungrier: what she eats only when starving. */
+        private boolean rawOrSpoiled(ItemStack stack) {
+            FoodProperties properties = stack.getFoodProperties(PlasticNpc.this);
+            return level() instanceof ServerLevel server && CookingRecipes.isRawFood(server, stack)
+                    || properties != null && !properties.effects().isEmpty();
         }
 
         /** While she uses it: a stack emptied under her (a command) ends the meal, rather than freezing her. */

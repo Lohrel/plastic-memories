@@ -166,7 +166,10 @@ public final class PromptBuilder {
         messages.add(new ProviderRequest.Message("system", macros.apply(system.toString())));
         for (var turn : memory.turns()) {
             String stamp = turn.time().map(time -> "[" + Moment.stamp(time.dayTime()) + "] ").orElse("");
-            messages.add(new ProviderRequest.Message("user", stamp + turn.playerMessage()));
+            // What happened when nobody spoke (ADR 036 §2) is told as the world, not quoted as the player.
+            messages.add(turn.world()
+                    ? new ProviderRequest.Message("system", stamp + "(Nobody spoke. " + turn.playerMessage() + ")")
+                    : new ProviderRequest.Message("user", stamp + turn.playerMessage()));
             messages.add(new ProviderRequest.Message("assistant", formatRememberedReply(turn.npcReply())));
         }
         // The last turn is the player's, unless nothing was said and the world is what prompted the

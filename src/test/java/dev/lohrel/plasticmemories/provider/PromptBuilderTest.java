@@ -51,6 +51,20 @@ final class PromptBuilderTest {
         assertEquals("system", request.messages().get(0).role());
     }
 
+    /** ADR 036 §2: what she spoke up about is told as the world, never quoted as the player. */
+    @Test
+    void whatSheSpokeUpAboutIsNotThePlayersLine() {
+        ConversationMemory memory = ConversationMemory.empty()
+                .appendWorld("You were starving and ate raw beef.", "Ugh. Never again.", java.util.Optional.empty());
+        ProviderRequest request = builder.build(settings, "John", memory, "Are you all right?", "",
+                NpcProfile.empty(), ImportedPromptContext.empty());
+
+        ProviderRequest.Message happened = request.messages().get(1);
+        assertEquals("system", happened.role());
+        assertTrue(happened.content().contains("Nobody spoke. You were starving and ate raw beef."), happened.content());
+        assertEquals("assistant", request.messages().get(2).role());
+    }
+
     /** ADR 031: she writes only what she says; the game shows what she does. A gesture is one tag from a list. */
     @Test
     void asksOnlyForHerSpokenWordsAndAGestureTag() {

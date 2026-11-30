@@ -39,6 +39,10 @@ public final class ConversationMemoryStore {
             JsonObject storedTurn = new JsonObject();
             storedTurn.addProperty("player", turn.playerMessage());
             storedTurn.addProperty("npc", turn.npcReply());
+            // Optional (ADR 036): an older build reads it as something the player said.
+            if (turn.world()) {
+                storedTurn.addProperty("world", true);
+            }
             // Optional fields (ADR 029): an older build reads the turn and leaves them out.
             turn.time().ifPresent(time -> {
                 storedTurn.addProperty("dayTime", time.dayTime());
@@ -67,8 +71,12 @@ public final class ConversationMemoryStore {
         ConversationMemory memory = ConversationMemory.empty();
         for (var element : json.getAsJsonArray("turns")) {
             JsonObject storedTurn = element.getAsJsonObject();
-            memory = memory.append(storedTurn.get("player").getAsString(), storedTurn.get("npc").getAsString(),
-                    time(storedTurn));
+            boolean world = storedTurn.has("world") && storedTurn.get("world").getAsBoolean();
+            memory = world
+                    ? memory.appendWorld(storedTurn.get("player").getAsString(), storedTurn.get("npc").getAsString(),
+                            time(storedTurn))
+                    : memory.append(storedTurn.get("player").getAsString(), storedTurn.get("npc").getAsString(),
+                            time(storedTurn));
         }
         return memory;
     }

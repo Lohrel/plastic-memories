@@ -191,6 +191,10 @@ public final class PlasticMemoriesClient {
         for (var alarm : dev.lohrel.plasticmemories.network.NpcDangerInbox.drain()) {
             ORCHESTRATOR.reactToDanger(alarm.npcId(), alarm.attacker());
         }
+        // A moment she speaks up about, told by the server to her owner (ADR 036 §2).
+        for (var moment : dev.lohrel.plasticmemories.network.NpcMomentInbox.drain()) {
+            ORCHESTRATOR.speakUp(moment);
+        }
     }
 
     @SubscribeEvent
@@ -202,6 +206,7 @@ public final class PlasticMemoriesClient {
     @SubscribeEvent
     static void clearConversationOnDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         dev.lohrel.plasticmemories.network.NpcDangerInbox.clear();
+        dev.lohrel.plasticmemories.network.NpcMomentInbox.clear();
         DrawnParts.forgetAsked();
         dev.lohrel.plasticmemories.network.SkillAftermath.clear();
         ORCHESTRATOR.clearOnDisconnect();
