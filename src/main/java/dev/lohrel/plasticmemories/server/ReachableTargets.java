@@ -91,6 +91,11 @@ final class ReachableTargets {
      * column, the top of a tree, which she could never reach; the set form does not.
      */
     static Path pathTo(Mob mob, BlockPos target, int reach) {
+        // The game hands back the path she is already on when asked for the target it last planned for
+        // (PathNavigation.createPath), so a second look at the same target mid-stroll got her stroll, ending
+        // far off, and a false NO_PATH (game tests, 2026-11-30). Her walk is stopped first: what is planned
+        // is always a fresh path, and a task is about to replace the walk anyway.
+        mob.getNavigation().stop();
         // Planning also sets the navigation's current target; harmless, as whatever walks next replaces it.
         return mob.getNavigation().createPath(Set.of(target), reach);
     }

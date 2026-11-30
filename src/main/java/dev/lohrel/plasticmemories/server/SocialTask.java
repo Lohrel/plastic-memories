@@ -49,6 +49,8 @@ final class SocialTask implements NpcTask {
     private final long deadline;
     private final NpcNavigator navigator;
     private final NpcSeat seat;
+    /** For a seated gesture: finding somewhere to sit near the player, and sitting there (ADR 035). */
+    private final Sitting sitting;
     private long steppingSince = -1;
     private long performUntil;
     private boolean performing;
@@ -81,7 +83,8 @@ final class SocialTask implements NpcTask {
             case FACE_PLAYER -> new Gesture(2.0 * 2.0, 200, null, 0, false, false, false, false);
             case WAVE -> new Gesture(6.0 * 6.0, 30, ParticleTypes.HAPPY_VILLAGER, 5, false, false, true, false);
             case DANCE -> new Gesture(5.0 * 5.0, 70, ParticleTypes.NOTE, 4, false, false, true, false);
-            case SIT -> new Gesture(6.0 * 6.0, 20 * 30, null, 0, false, true, false, false);
+            // A minute seated (ADR 035 §3), on a seat near the player if there is one.
+            case SIT -> new Gesture(6.0 * 6.0, 20 * 60, null, 0, false, true, false, false);
             case SHOW_MOOD -> new Gesture(8.0 * 8.0, 20, null, 0, false, false, false, false);
             // Sat beside the player, a minute of looking up together.
             case WATCH_SKY -> new Gesture(2.5 * 2.5, 20 * 60, null, 0, false, true, false, true);
@@ -96,9 +99,12 @@ final class SocialTask implements NpcTask {
         this.skill = skill;
         this.gesture = gesture;
         this.requestId = requestId;
-        this.deadline = originLevel.getGameTime() + APPROACH_TIMEOUT_TICKS;
+        // A seated gesture may walk to a seat first, and fall back to the ground near the player (Sitting).
+        this.deadline = originLevel.getGameTime() + APPROACH_TIMEOUT_TICKS + (gesture.settles() ? 20 * 20 : 0);
         this.navigator = new NpcNavigator(npc.entity(), MOVEMENT_SPEED);
         this.seat = new NpcSeat(npc.entity());
+        this.sitting = gesture.settles() ? new Sitting(npc.entity(), navigator, seat, originLevel,
+                skill == SkillId.WATCH_SKY, gesture.reachSquared()) : null;
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, SkillId skill, long requestId) {
@@ -124,7 +130,8 @@ final class SocialTask implements NpcTask {
             return true;
         }
         if (!performing) {
-            if (!approach(gameTime)) {
+            boolean ready = sitting != null ? sitting.sitDown(player, gameTime) : approach(gameTime);
+            if (!ready) {
                 return finished;
             }
             begin(gameTime);
@@ -165,9 +172,7 @@ final class SocialTask implements NpcTask {
         performUntil = gameTime + gesture.ticks();
         navigator.stop();
         animationFor(skill).ifPresent(npc::gesture);
-        if (gesture.settles()) {
-            seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
-        }
+        // Seated gestures are already sat down, on a seat or the ground (Sitting).
         if (gesture.nudges()) {
             shove();
         }
@@ -181,6 +186,8 @@ final class SocialTask implements NpcTask {
             navigator.stepTowards(player.position(), gameTime);
         } else if (gesture.skyward()) {
             lookAtTheSky(gameTime);
+        } else if (sitting != null) {
+            sitting.hold(player);
         } else {
             navigator.waitAt(player, gameTime);
         }
@@ -224,6 +231,11 @@ final class SocialTask implements NpcTask {
                 && !npc.entity().isRemoved()
                 && TaskLevelPolicy.remainsInOrigin(originLevel, player.serverLevel(), npc.entity().level())
                 && TaskDistancePolicy.withinTaskRange(npc.entity().distanceToSqr(player));
+    }
+
+    /** Where she sat, for the game tests. */
+    Sitting sitting() {
+        return sitting;
     }
 
     @Override

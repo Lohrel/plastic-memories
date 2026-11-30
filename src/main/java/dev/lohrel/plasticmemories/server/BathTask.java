@@ -80,6 +80,8 @@ final class BathTask implements NpcTask {
     private long steppingSince = -1;
     private long bathUntil = -1;
     private boolean finished;
+    /** How it ended, for the game tests. */
+    private SkillResultCode result;
 
     private BathTask(ServerPlayer player, NpcHandle npc, BlockPos water, long requestId) {
         this(player, npc, water, requestId, false);
@@ -101,8 +103,13 @@ final class BathTask implements NpcTask {
         this.seat = new NpcSeat(npc.entity());
     }
 
-    /** Beside the water is enough: over a fountain's rim she climbs in from two blocks away. */
-    private static final ReachableTargets.Arrival STEPPING_IN = ReachableTargets.Arrival.within(2);
+    /**
+     * Beside the water is enough: over a fountain's rim she climbs in from two blocks away. Counted block
+     * by block, a path ending on a rim slab diagonally beside the water is three (one across, one along,
+     * one up), and was a false NO_PATH (game tests, 2026-11-30); whether a rim can be climbed is checked
+     * when she gets there (canReachOver).
+     */
+    private static final ReachableTargets.Arrival STEPPING_IN = ReachableTargets.Arrival.within(3);
     private static final ReachableTargets.Arrival AT_THE_SHOWER = ReachableTargets.Arrival.within(1);
 
     /** A shower, for the game tests. */
@@ -421,7 +428,12 @@ final class BathTask implements NpcTask {
         }
     }
 
+    SkillResultCode result() {
+        return result;
+    }
+
     private void finish(SkillResultCode result) {
+        this.result = result;
         if (shower && phase == Phase.BATHING) {
             npc.endGesture();
         }

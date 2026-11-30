@@ -76,6 +76,7 @@ public final class BathGameTests {
     @GameTest(template = "empty", timeoutTicks = 20 * 40)
     public static void aSeatInTheBathIsSatOn(GameTestHelper helper) {
         Scene scene = scene(helper);
+        NpcTask[] bath = new NpcTask[1];
         BlockPos slab = WATER.east(2);
         helper.setBlock(slab, Blocks.STONE_SLAB.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
@@ -86,8 +87,12 @@ public final class BathGameTests {
             helper.assertTrue(start.started() && NearbyBathLocator.isSeat(helper.getLevel(), ((BathTask) start.task()).water()),
                     "not a seat: " + (start.started() ? ((BathTask) start.task()).water() : start.failure()));
             ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 2L, "");
+            bath[0] = ServerSkillTasks.current(scene.npc().getUUID());
         });
         helper.onEachTick(() -> {
+            if (!scene.npc().bathing()) {
+                endedEarly(helper, scene, bath, "she sat in it");
+            }
             if (scene.npc().bathing()) {
                 double above = scene.npc().getY() - helper.absolutePos(WATER).getY();
                 helper.assertTrue(Math.abs(above - 0.5) < 0.15, "she sits " + above + " above the pool's floor, not on the slab");
@@ -190,9 +195,16 @@ public final class BathGameTests {
     @GameTest(template = "empty", timeoutTicks = 20 * 40)
     public static void calledAwaySheChangesBackFirst(GameTestHelper helper) {
         Scene scene = scene(helper);
-        helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 1L, ""));
+        NpcTask[] bath = new NpcTask[1];
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 1L, "");
+            bath[0] = ServerSkillTasks.current(scene.npc().getUUID());
+        });
         boolean[] calledAway = new boolean[1];
         helper.onEachTick(() -> {
+            if (!calledAway[0] && !scene.npc().inBathwear()) {
+                endedEarly(helper, scene, bath, "she changed");
+            }
             if (calledAway[0] || !scene.npc().inBathwear() || scene.npc().changing()) {
                 return;
             }
@@ -214,9 +226,16 @@ public final class BathGameTests {
     @GameTest(template = "empty", timeoutTicks = 20 * 40)
     public static void stoppedSheChangesBackWhenIdle(GameTestHelper helper) {
         Scene scene = scene(helper);
-        helper.runAfterDelay(LANDING_TICKS, () -> ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 1L, ""));
+        NpcTask[] bath = new NpcTask[1];
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 1L, "");
+            bath[0] = ServerSkillTasks.current(scene.npc().getUUID());
+        });
         boolean[] stopped = new boolean[1];
         helper.onEachTick(() -> {
+            if (!stopped[0] && !scene.npc().inBathwear()) {
+                endedEarly(helper, scene, bath, "she changed");
+            }
             if (!stopped[0] && scene.npc().inBathwear() && !scene.npc().changing()) {
                 stopped[0] = true;
                 ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.STOP, 2L, "");
@@ -237,8 +256,14 @@ public final class BathGameTests {
         boolean[] started = new boolean[1];
         boolean[] changedIn = new boolean[1];
         boolean[] bathed = new boolean[1];
+        NpcTask[] running = new NpcTask[1];
         helper.runAfterDelay(LANDING_TICKS, () -> {
+            // What the request will start, asked first, so a bath that never starts says why.
+            TaskStartResult probe = BathTask.start(scene.player(), scene.handle(), 0L);
+            helper.assertTrue(probe.started(), "the bath would not start: " + probe.failure() + " with her at "
+                    + helper.relativeVec(scene.npc().position()) + ", on the ground " + scene.npc().onGround());
             ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 1L, "");
+            running[0] = ServerSkillTasks.current(scene.npc().getUUID());
             started[0] = true;
         });
         helper.onEachTick(() -> {
@@ -255,6 +280,12 @@ public final class BathGameTests {
                 bathed[0] = true;
                 helper.assertTrue(npc.inBathwear(), "in the water without her bathwear");
             }
+            if (!bathed[0] && ServerSkillTasks.current(npc.getUUID()) == null) {
+                // Ended before she was ever in the water: say how, rather than wait out the clock.
+                helper.fail("the bath ended before she got in: "
+                        + (running[0] instanceof BathTask bath ? bath.result() : running[0]) + " at "
+                        + helper.relativeVec(npc.position()));
+            }
             if (bathed[0] && ServerSkillTasks.current(npc.getUUID()) == null) {
                 helper.assertTrue(!npc.inBathwear(), "the bath is over and she is still in her bathwear");
                 helper.assertTrue(npc.position().distanceToSqr(spot) <= 4.0 * 4.0,
@@ -265,6 +296,16 @@ public final class BathGameTests {
     }
 
     private record Scene(PlasticNpc npc, PlasticNpcHandle handle, ServerPlayer player) {
+    }
+
+    /** The bath ended before what the test waits for: say how, rather than wait out the clock. */
+    private static void endedEarly(GameTestHelper helper, Scene scene, NpcTask[] bath, String waitingFor) {
+        if (bath[0] != null && ServerSkillTasks.current(scene.npc().getUUID()) == null) {
+            helper.fail("the bath ended before " + waitingFor + ": "
+                    + (bath[0] instanceof BathTask task ? task.result() + " going for " + helper.relativePos(task.water())
+                    + " " + helper.getLevel().getBlockState(task.water()) : bath[0]) + " at "
+                    + helper.relativeVec(scene.npc().position()));
+        }
     }
 
     /** The home, with a bathroom around the scene's bath too. */
