@@ -94,9 +94,12 @@ public final class FetchGameTests {
                 (player, npc) -> helper.assertTrue(count(player, Items.IRON_CHESTPLATE) == 1, "no chestplate"), 1);
     }
 
-    /** Food is looked for in the kitchen only, even asked for as an item: apples in storage are not there. */
+    /**
+     * Food is looked for in the kitchen first, then the rest of the house (ADR 025, amended 2026-11-30),
+     * even asked for as an item: apples in storage are found.
+     */
     @GameTest(template = "empty")
-    public static void foodInStorageIsNotThere(GameTestHelper helper) {
+    public static void foodInStorageIsFoundAfterTheKitchen(GameTestHelper helper) {
         floor(helper);
         BlockPos storage = chest(helper, NPC.west(3), new ItemStack(Items.APPLE, 10));
         BlockPos kitchen = chest(helper, NPC.east(4));
@@ -108,17 +111,20 @@ public final class FetchGameTests {
         helper.runAfterDelay(LANDING_TICKS, () -> {
             TaskStartResult start = GiveFoodTask.fetch(owner, new PlasticNpcHandle(npc), 1L, SkillId.FETCH_ITEM,
                     "minecraft:apple 4");
-            helper.assertTrue(start.failure() == SkillResultCode.NO_ITEM,
-                    "expected NO_ITEM, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.assertTrue(start.started() && start.amount() == 4,
+                    "the apples in storage were not found: " + start.failure());
             helper.succeed();
         });
     }
 
-    /** Play, 2026-11-27: a home with no kitchen marked; she says that, not that there is no chest. */
+    /**
+     * Play, 2026-11-27: a home with no kitchen marked and no chest anywhere in it; she says the kitchen is
+     * not marked, not that there is no chest. (With a chest elsewhere in the house she looks there.)
+     */
     @GameTest(template = "empty")
     public static void aKitchenNotMarkedIsSaid(GameTestHelper helper) {
         floor(helper);
-        BlockPos storage = chest(helper, NPC.west(3), new ItemStack(Items.APPLE, 10));
+        BlockPos storage = NPC.west(3);
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
         ServerPlayer owner = player(helper, "fetch-test");
         GameTestWorld.home(helper, npc, owner, HomeArea.STORAGE, storage.west(), storage.east());
@@ -131,11 +137,11 @@ public final class FetchGameTests {
         });
     }
 
-    /** A kitchen marked where no chest stands is still "no chest": the area exists, it is empty. */
+    /** A kitchen marked where no chest stands, and none in the house: "no chest". */
     @GameTest(template = "empty")
     public static void aMarkedKitchenWithNoChestIsNoChest(GameTestHelper helper) {
         floor(helper);
-        BlockPos storage = chest(helper, NPC.west(3), new ItemStack(Items.APPLE, 10));
+        BlockPos storage = NPC.west(3);
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
         ServerPlayer owner = player(helper, "fetch-test");
         Home home = GameTestWorld.home(helper, npc, owner, HomeArea.STORAGE, storage.west(), storage.east());

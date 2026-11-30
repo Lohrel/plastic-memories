@@ -126,26 +126,6 @@ public final class EatGameTests {
         });
     }
 
-    /** Food is looked for in the kitchen only (ADR 025): bread in her storage is not taken. */
-    @GameTest(template = "empty")
-    public static void breadOutsideTheKitchenIsNotTaken(GameTestHelper helper) {
-        floor(helper);
-        BlockPos kitchenChest = NPC.east(3);
-        BlockPos storageChest = NPC.west(3);
-        helper.setBlock(kitchenChest, Blocks.CHEST);
-        helper.setBlock(storageChest, Blocks.CHEST);
-        ((ChestBlockEntity) helper.getBlockEntity(storageChest)).setItem(0, new ItemStack(Items.BREAD, 3));
-        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
-        ServerPlayer player = playerBeside(helper);
-        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, kitchenChest.west(), kitchenChest.east());
-        helper.runAfterDelay(LANDING_TICKS, () -> {
-            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.DELIVER);
-            helper.assertTrue(start.failure() == SkillResultCode.NO_FOOD,
-                    "expected NO_FOOD, got " + (start.started() ? "STARTED" : start.failure()));
-            helper.succeed();
-        });
-    }
-
     /** Whether a chest may be opened is the server's (ADR 027 §2): a stranger who could open it may have her fetch. */
     @GameTest(template = "empty")
     public static void aStrangerMayHaveHerFetchWhatTheyCouldOpen(GameTestHelper helper) {
@@ -273,11 +253,13 @@ public final class EatGameTests {
         });
     }
 
-    /** A home with no kitchen marked: she says so, not that there is no furnace (one stands beside her). */
+    /**
+     * A home with no kitchen marked and no furnace in it: she says the kitchen is not marked, not that there
+     * is no furnace. (A furnace elsewhere in the house she would use.)
+     */
     @GameTest(template = "empty")
     public static void aKitchenNotMarkedIsSaidWhenCooking(GameTestHelper helper) {
         floor(helper);
-        helper.setBlock(NPC.east(3), Blocks.FURNACE);
         BlockPos chest = NPC.west(3);
         helper.setBlock(chest, Blocks.CHEST);
         PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
@@ -425,6 +407,92 @@ public final class EatGameTests {
             check.accept(start, start.started() ? ((GiveFoodTask) start.task()).order() : null);
             helper.succeed();
         });
+    }
+
+    /** Nothing in the kitchen, bread in a chest elsewhere in the house: she finds it (ADR 025, amended). */
+    @GameTest(template = "empty")
+    public static void foodElsewhereInTheHouseIsFound(GameTestHelper helper) {
+        floor(helper);
+        BlockPos kitchen = NPC.west(6);
+        BlockPos hall = NPC.east(3);
+        helper.setBlock(kitchen, Blocks.CHEST);
+        helper.setBlock(hall, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(hall)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, kitchen.west(), kitchen.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 1L,
+                    dev.lohrel.plasticmemories.skill.SkillId.GIVE_FOOD, "");
+            helper.assertTrue(start.started() && start.amount() == 1, "the hall's bread was not found: "
+                    + start.failure() + " " + start.amount());
+            helper.succeed();
+        });
+    }
+
+    /** The kitchen is looked in first, though a chest in the hall is nearer. */
+    @GameTest(template = "empty")
+    public static void theKitchenIsLookedInFirst(GameTestHelper helper) {
+        floor(helper);
+        BlockPos kitchen = NPC.west(8);
+        BlockPos hall = NPC.east(2);
+        helper.setBlock(kitchen, Blocks.CHEST);
+        helper.setBlock(hall, Blocks.CHEST);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, kitchen.west(), kitchen.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            java.util.List<BlockPos> order = HomeContainers.containersFor(helper.getLevel(), npc, HomeArea.KITCHEN);
+            helper.assertTrue(order.equals(java.util.List.of(helper.absolutePos(kitchen), helper.absolutePos(hall))),
+                    "looked in " + order);
+            helper.succeed();
+        });
+    }
+
+    /** More than 60 blocks from home, with nothing near her: she says home is too far (ADR 025, amended). */
+    @GameTest(template = "empty")
+    public static void homeTooFarIsSaid(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        farHome(helper, npc, player);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 1L,
+                    dev.lohrel.plasticmemories.skill.SkillId.GIVE_FOOD, "");
+            helper.assertTrue(start.failure() == SkillResultCode.HOME_TOO_FAR,
+                    "expected HOME_TOO_FAR, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** Far from home, a chest near her will do. */
+    @GameTest(template = "empty")
+    public static void farFromHomeSheUsesWhatIsNear(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BREAD, 3));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        farHome(helper, npc, player);
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 1L,
+                    dev.lohrel.plasticmemories.skill.SkillId.GIVE_FOOD, "");
+            helper.assertTrue(start.started() && start.amount() == 1, "the bread near her was not found: "
+                    + start.failure());
+            helper.succeed();
+        });
+    }
+
+    /** Her home, kitchen and all, 200 blocks east of the test. */
+    private static void farHome(GameTestHelper helper, PlasticNpc npc, ServerPlayer owner) {
+        BlockPos at = helper.absolutePos(NPC).east(200);
+        dev.lohrel.plasticmemories.home.Home home = dev.lohrel.plasticmemories.home.Home.create(UUID.randomUUID(),
+                        owner.getUUID(), helper.getLevel().dimension().location().toString(),
+                        dev.lohrel.plasticmemories.home.HomeBox.of(at, at.offset(20, 10, 20)))
+                .withArea(HomeArea.KITCHEN, dev.lohrel.plasticmemories.home.HomeBox.of(at, at.offset(5, 4, 5)));
+        HomesSavedData.get(helper.getLevel()).put(home);
+        npc.moveInto(home);
     }
 
     private static ServerPlayer playerBeside(GameTestHelper helper) {

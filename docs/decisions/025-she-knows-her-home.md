@@ -1,6 +1,7 @@
 # ADR 025: She knows what her home holds, and fetches the item and count asked for
 
-- Status: Accepted (2026-09-25); built after ADR 021 step 4
+- Status: Accepted (2026-09-25); built after ADR 021 step 4. Amended 2026-11-30 (see "Amended
+  2026-11-30" below): food in the kitchen first, then the whole house; a 60-block reach from home
 - Date: 2026-09-25
 - Builds on: [ADR 014](014-outcome-first-cascade.md), [ADR 021](021-npc-life-rules.md) (the home and
   its areas), [ADR 024](024-gestures-from-her-reply.md) (one model, several questions)
@@ -110,6 +111,22 @@ may open it, the count is capped, and everything is checked again just before ea
   Protocol 17. Known limits: a food named that is not in the kitchen is not recognised, so she
   brings other food (v15's "none of these" answers it); an item she cannot name in the game's
   language or by its id's words ("steak" for cooked beef) is not found.
+
+## Amended 2026-11-30: the whole house, and how far she goes back
+
+Play, 2026-11-30: "I'm hungry" at lunch got "there's nothing here to eat". The cause was the eat skill
+(she eats from her own pack), not the search; but the owner chose, asked, to widen where food is looked
+for and to bound how far she goes home:
+
+1. **Food, cooking and fuel: the kitchen first, then the rest of the house.** Every chest, barrel and
+   furnace inside the home's outline counts, whatever its size, looked in after the kitchen's own,
+   nearest first (`HomeContainers.containersFor`, `furnaces`). Other things are still looked for only in
+   the area they are kept in. What she is told the home holds (HomeKnowledge) stays by area.
+2. **Within 60 blocks of the home's outline she goes home** for a task, whatever she was asked; inside
+   the house she is at no distance. **Farther, she uses what is within 16 blocks of her** (as with no home
+   here), and with nothing there says her home is too far (`HOME_TOO_FAR`). Her home's contents are not
+   told her then: she is away.
+3. "Kitchen not marked" and "no chest" are said only when the house has nothing to look in at all.
 
 ## Consequences
 

@@ -148,7 +148,7 @@ final class CookTask implements NpcTask {
         boolean carriesIngredients = carriesRaw && carriesFuel;
         List<BlockPos> candidates = carriesIngredients
                 ? List.of()
-                : HomeContainers.containers(level, npc.entity(), HomeArea.KITCHEN);
+                : HomeContainers.containersFor(level, npc.entity(), HomeArea.KITCHEN);
         // Looked at for now, so the first answer can say what is missing (ADR 014) rather than the task
         // finding out at the furnace, seconds after she said she was cooking. Only the containers she can
         // open are walked to; once raw food and fuel are both known of, the rest are kept unasked.

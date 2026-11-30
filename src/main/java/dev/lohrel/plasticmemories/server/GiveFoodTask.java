@@ -165,7 +165,7 @@ final class GiveFoodTask implements NpcTask {
         // Where such things are kept (ADR 025, 027): that area of her home, else the containers around her.
         List<BlockPos> found = carried >= order.count() && !choosing
                 ? List.of()
-                : HomeContainers.containers(originLevel, npc.entity(), order.area());
+                : HomeContainers.containersFor(originLevel, npc.entity(), order.area());
         // Looked at now, so the first answer can say there are none, fewer than asked, or that they are
         // protected or in the way (ADR 014, 022), rather than her setting off and finding out at the chest.
         int containers = 0;

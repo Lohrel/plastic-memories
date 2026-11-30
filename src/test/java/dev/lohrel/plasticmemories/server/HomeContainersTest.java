@@ -21,7 +21,8 @@ final class HomeContainersTest {
                     HomeBox.of(new BlockPos(0, 60, 0), new BlockPos(20, 70, 20)))
             .withArea(HomeArea.KITCHEN, HomeBox.of(new BlockPos(0, 60, 0), new BlockPos(4, 63, 4)))
             .withArea(HomeArea.STORAGE, HomeBox.of(new BlockPos(10, 60, 10), new BlockPos(14, 63, 14)));
-    private final BlockPos her = new BlockPos(100, 64, 100);
+    /** In the house, between its rooms. */
+    private final BlockPos her = new BlockPos(7, 64, 7);
 
     @Test
     void withAHomeSheLooksInTheAreaWhereThatKindIsKept() {
@@ -31,6 +32,29 @@ final class HomeContainersTest {
         assertTrue(HomeContainers.within(kitchen, new BlockPos(2, 61, 2)));
         assertFalse(HomeContainers.within(kitchen, new BlockPos(12, 61, 12)), "food is looked for in the kitchen only");
         assertFalse(HomeContainers.within(kitchen, new BlockPos(7, 61, 7)), "in the home but in no area");
+    }
+
+    /** Food: the kitchen, then anywhere in the house (ADR 025, amended 2026-11-30). Other things: their area. */
+    @Test
+    void foodIsLookedForInTheKitchenThenTheHouse() {
+        List<HomeBox> food = HomeContainers.reach(Optional.of(home), OVERWORLD, her, HomeArea.KITCHEN);
+        assertEquals(home.boxes(HomeArea.KITCHEN).get(0), food.get(0), "the kitchen first");
+        assertTrue(HomeContainers.within(food, new BlockPos(12, 61, 12)), "a chest in the storage room");
+        assertTrue(HomeContainers.within(food, new BlockPos(7, 61, 7)), "a chest in no room");
+        assertFalse(HomeContainers.within(food, new BlockPos(30, 61, 30)), "outside the house");
+        List<HomeBox> tools = HomeContainers.reach(Optional.of(home), OVERWORLD, her, HomeArea.STORAGE);
+        assertFalse(HomeContainers.within(tools, new BlockPos(2, 61, 2)), "the rest are looked for in their area only");
+    }
+
+    /** Within 60 blocks of the house she goes home for things; farther, she looks around her. */
+    @Test
+    void farFromHomeSheLooksAroundHer() {
+        assertTrue(HomeContainers.near(home, new BlockPos(80, 64, 10)), "60 blocks east of the outline");
+        assertFalse(HomeContainers.near(home, new BlockPos(81, 64, 10)), "61 blocks east");
+        BlockPos far = new BlockPos(100, 64, 100);
+        List<HomeBox> places = HomeContainers.places(Optional.of(home), OVERWORLD, far, HomeArea.KITCHEN);
+        assertTrue(HomeContainers.within(places, far.offset(HomeContainers.AROUND, 0, 0)));
+        assertFalse(HomeContainers.within(places, new BlockPos(2, 61, 2)), "the far kitchen");
     }
 
     /** No home, or her home in another world: she looks in the containers around her, as a player would. */

@@ -69,9 +69,11 @@ Every other hour is snack time.
 **At meal times, eating together comes first** (amended 2026-11-30):
 
 7. During lunch and dinner, a food request becomes **eating together** (SHARE_MEAL, seated as in
-   [ADR 035](035-somewhere-to-sit.md)), whichever of GIVE_FOOD, FETCH_ITEM of a food, or COOK the
-   decision engine picked:
-   - nothing named, or "cook": she cooks two portions (§2.1, with §2.2 as the fallback);
+   [ADR 035](035-somewhere-to-sit.md)), whichever of GIVE_FOOD, FETCH_ITEM of a food, COOK, EAT or
+   SHARE_MEAL the decision engine picked (EAT and SHARE_MEAL added 2026-11-30: play, "I'm hungry" was
+   read as her eating):
+   - nothing named, "cook", "eat" or "eat together": she cooks two portions (§2.1, with §2.2 as the
+     fallback);
    - **food named**: she fetches what you named, for you, and eats whatever ready food she has beside
      you (her portion is never raw, ADR 036 §1.5).
 

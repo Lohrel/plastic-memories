@@ -43,5 +43,10 @@ public enum SkillResultCode {
     /** She has a home, but its bedroom is not marked: where armour and clothes are kept. */
     BEDROOM_NOT_MARKED,
     /** She came back with it but could not get near the player, waited, and still has it. */
-    ASKER_OUT_OF_REACH
+    ASKER_OUT_OF_REACH,
+    /**
+     * Her home is more than 60 blocks off, so she did not go back for it, and there was none around her
+     * (ADR 025, amended 2026-11-30).
+     */
+    HOME_TOO_FAR
 }
