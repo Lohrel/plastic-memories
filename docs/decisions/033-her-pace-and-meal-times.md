@@ -32,7 +32,7 @@ realistic."
      yet; they get it when they are);
    - **you said to hurry**: the line that started the task has a hurry word (§1.3).
 3. Hurry words are a fixed English list read from the player's line on the client: *hurry, hurry up,
-   quick, quickly, fast, asap, right now, run, rush, now!* . The task request carries a
+   quick, quickly, fast, asap, right now, run, rush, now!*. The task request carries a
    `hurry` flag (protocol bump). No decision-model change.
 4. The hunger rule stays: too hungry (food 6 or less) she cannot sprint, hurry or not, and sprinting
    still costs her food as it costs a player.
