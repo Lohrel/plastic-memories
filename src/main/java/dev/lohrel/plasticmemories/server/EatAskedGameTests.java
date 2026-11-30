@@ -48,6 +48,36 @@ public final class EatAskedGameTests {
         });
     }
 
+    /** A golden apple held out is meant for her (play, 2026-11-30): she takes it, though she keeps her own. */
+    @GameTest(template = "empty")
+    public static void aGoldenAppleHeldOutIsTaken(GameTestHelper helper) {
+        GameTestWorld.floor(helper);
+        PlasticNpc npc = hungry(helper, 10);
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_APPLE, 2));
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = EatTask.start(player, new PlasticNpcHandle(npc), 1L);
+            helper.assertTrue(start.started() && start.task() instanceof EatTask, "not taken from the hand: "
+                    + (start.started() ? start.task().getClass().getSimpleName() : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** What would make her ill she never takes, starving or not. */
+    @GameTest(template = "empty")
+    public static void poisonHeldOutIsRefusedEvenStarving(GameTestHelper helper) {
+        GameTestWorld.floor(helper);
+        PlasticNpc npc = hungry(helper, 0);
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SPIDER_EYE, 2));
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = EatTask.start(player, new PlasticNpcHandle(npc), 1L);
+            helper.assertTrue(start.failure() == SkillResultCode.RAW_REFUSED,
+                    "expected RAW_REFUSED, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
     /** Starving, raw beef from the player's hand will do. */
     @GameTest(template = "empty")
     public static void starvingSheTakesRawFoodHeldOut(GameTestHelper helper) {

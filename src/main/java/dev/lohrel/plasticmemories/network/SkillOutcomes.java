@@ -183,8 +183,9 @@ public final class SkillOutcomes {
                     + "have it";
             case HOME_TOO_FAR -> "your home is more than 60 blocks away, too far to go back for it, and there is"
                     + " none in the chests near you";
-            case RAW_REFUSED -> "what the player holds out to you is raw or spoiled, and you are not hungry enough to"
-                    + " eat it like that: you would rather it were cooked";
+            case RAW_REFUSED -> "you would rather not eat what the player holds out to you: it is raw or spoiled"
+                    + " (you are not hungry enough to eat it like that, and would rather it were cooked) or it would"
+                    + " make you ill";
             case NPC_BUSY -> "you are already in the middle of something";
             case RATE_LIMITED -> "you are being asked for too much at once";
             case OUT_OF_RANGE -> "the player is too far away from you";

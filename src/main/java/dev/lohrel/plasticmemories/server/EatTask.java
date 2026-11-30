@@ -1,6 +1,7 @@
 package dev.lohrel.plasticmemories.server;
 
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.core.component.DataComponents;
 import java.util.function.Predicate;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
@@ -42,14 +44,18 @@ final class EatTask implements NpcTask {
     private final boolean offered;
     /** What she will eat now: ready food, or, starving, raw and spoiled food too. */
     private final Predicate<ItemStack> eatable;
+    /** What she will take from the player's hand: theirs to give, a golden apple too (ADR 036 §1.4). */
+    private final Predicate<ItemStack> takesFromHand;
     /** Whether what she is eating is from the player's hand, rather than her own. */
     private boolean fromHand;
     /** Whether it was handed to her for this meal: hers, so nothing she holds for them is used up. */
     private boolean handed;
     private boolean finished;
 
-    private EatTask(ServerPlayer player, NpcHandle npc, long requestId, boolean offered, Predicate<ItemStack> eatable) {
+    private EatTask(ServerPlayer player, NpcHandle npc, long requestId, boolean offered, Predicate<ItemStack> eatable,
+                    Predicate<ItemStack> fromHand) {
         this.eatable = eatable;
+        this.takesFromHand = fromHand;
         this.player = player;
         this.npc = npc;
         this.originLevel = player.serverLevel();
@@ -68,16 +74,18 @@ final class EatTask implements NpcTask {
      */
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
         ServerLevel level = player.serverLevel();
-        Predicate<ItemStack> eatable = eatable(level, npc.foodLevel() <= 0);
+        boolean starving = npc.foodLevel() <= 0;
+        Predicate<ItemStack> eatable = eatable(level, starving);
+        Predicate<ItemStack> fromHand = fromHand(level, starving);
         ItemStack held = player.getMainHandItem();
-        if (food(held)) {
-            return eatable.test(held)
-                    ? TaskStartResult.started(new EatTask(player, npc, requestId, true, eatable))
+        if (held.has(DataComponents.FOOD)) {
+            return fromHand.test(held)
+                    ? TaskStartResult.started(new EatTask(player, npc, requestId, true, eatable, fromHand))
                     : TaskStartResult.failed(SkillResultCode.RAW_REFUSED);
         }
         // Her own food, or food she holds for this player; never food she holds for someone else.
         if (mayEat(player, npc).total(eatable) > 0) {
-            return TaskStartResult.started(new EatTask(player, npc, requestId, false, eatable));
+            return TaskStartResult.started(new EatTask(player, npc, requestId, false, eatable, fromHand));
         }
         TaskStartResult fetched = GiveFoodTask.forHerself(player, npc, requestId);
         if (fetched.started()) {
@@ -101,9 +109,24 @@ final class EatTask implements NpcTask {
         return starving ? ready.or(FoodTransfer.MEAL).or(EatTask::onlyMakesHungrier) : ready;
     }
 
-    /** Something to eat at all: what she might take from a hand, to eat or to refuse. */
-    private static boolean food(ItemStack stack) {
-        return FoodTransfer.MEAL.test(stack) || onlyMakesHungrier(stack);
+    /**
+     * Held out to her, food the player means her to eat: a golden apple or a stew too, never anything that
+     * would make her ill (poison, chorus fruit), and raw or spoiled food only when starving.
+     */
+    static Predicate<ItemStack> fromHand(ServerLevel level, boolean starving) {
+        return stack -> {
+            FoodProperties properties = stack.get(DataComponents.FOOD);
+            if (properties == null || stack.is(Items.CHORUS_FRUIT) || stack.is(Items.SUSPICIOUS_STEW)) {
+                return false;
+            }
+            boolean harmful = properties.effects().stream().anyMatch(effect -> !effect.effect().is(MobEffects.HUNGER)
+                    && effect.effect().getEffect().value().getCategory() == MobEffectCategory.HARMFUL);
+            if (harmful) {
+                return false;
+            }
+            boolean rawOrSpoiled = CookingRecipes.isRawFood(level, stack) || onlyMakesHungrier(stack);
+            return starving || !rawOrSpoiled;
+        };
     }
 
     /** Rotten flesh, raw chicken: food whose only effect is hunger. Never poison. */
@@ -150,7 +173,7 @@ final class EatTask implements NpcTask {
         ItemStack food;
         fromHand = false;
         handed = false;
-        if (offered && eatable.test(held)) {
+        if (offered && takesFromHand.test(held)) {
             food = held.copyWithCount(1);
             if (FoodTransfer.insertInto(npc.inventory(), food) == 1) {
                 handed = true;
