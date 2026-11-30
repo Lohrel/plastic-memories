@@ -208,7 +208,8 @@ public final class EatGameTests {
             helper.assertTrue(refused.failure() == SkillResultCode.NO_FOOD,
                     "another player: expected NO_FOOD, got " + (refused.started() ? "STARTED" : refused.failure()));
             TaskStartResult start = GiveFoodTask.start(asker, new PlasticNpcHandle(npc), 2L, GiveFoodTask.Purpose.DELIVER);
-            helper.assertTrue(start.started() && start.amount() == 3, "for them: " + start.failure() + " " + start.amount());
+            // A snack (ADR 033 §2.4): bread is filling, so one.
+            helper.assertTrue(start.started() && start.amount() == 1, "for them: " + start.failure() + " " + start.amount());
             helper.succeed();
         });
     }
@@ -332,6 +333,100 @@ public final class EatGameTests {
     }
 
     /** A fake player of its own (tests run side by side), two blocks from her. */
+    /** "Bring me food" with raw beef and bread in the kitchen: bread, one, as it is filling (ADR 033 §2). */
+    @GameTest(template = "empty")
+    public static void aSnackIsNeverRaw(GameTestHelper helper) {
+        snack(helper, "", new ItemStack[] {new ItemStack(Items.BEEF, 5), new ItemStack(Items.BREAD, 3)},
+                (start, order) -> {
+                    helper.assertTrue(start.started() && start.amount() == 1, "expected one: " + start.failure()
+                            + " " + start.amount());
+                    helper.assertTrue(order.wanted().test(new ItemStack(Items.BREAD)), "not the bread");
+                    helper.assertTrue(!order.wanted().test(new ItemStack(Items.BEEF)), "raw beef would do");
+                });
+    }
+
+    /** Light things come two at a time, and a light one is chosen over a filling one. */
+    @GameTest(template = "empty")
+    public static void aLightSnackComesInTwos(GameTestHelper helper) {
+        snack(helper, "", new ItemStack[] {new ItemStack(Items.BREAD, 3), new ItemStack(Items.APPLE, 5)},
+                (start, order) -> {
+                    helper.assertTrue(start.started() && start.amount() == 2, "expected two: " + start.failure()
+                            + " " + start.amount());
+                    helper.assertTrue(order.wanted().test(new ItemStack(Items.APPLE)), "not the apples");
+                    helper.assertTrue(!order.wanted().test(new ItemStack(Items.BREAD)), "bread mixed in");
+                });
+    }
+
+    /** Nothing but raw food, rotten flesh and a spider eye: nothing to snack on. */
+    @GameTest(template = "empty")
+    public static void onlyRawFoodIsNoSnack(GameTestHelper helper) {
+        snack(helper, "", new ItemStack[] {new ItemStack(Items.BEEF, 2), new ItemStack(Items.COD, 2),
+                        new ItemStack(Items.POTATO, 2), new ItemStack(Items.ROTTEN_FLESH), new ItemStack(Items.SPIDER_EYE)},
+                (start, order) -> helper.assertTrue(start.failure() == SkillResultCode.NO_FOOD,
+                        "expected NO_FOOD, got " + (start.started() ? "STARTED " + start.amount() : start.failure())));
+    }
+
+    /** Named, raw beef is brought as asked: the player's words win (ADR 033 §2.6). */
+    @GameTest(template = "empty")
+    public static void rawFoodNamedIsBrought(GameTestHelper helper) {
+        snack(helper, "minecraft:beef 2", new ItemStack[] {new ItemStack(Items.BEEF, 5), new ItemStack(Items.BREAD, 3)},
+                (start, order) -> {
+                    helper.assertTrue(start.started() && start.amount() == 2, "expected two beef: " + start.failure()
+                            + " " + start.amount());
+                    helper.assertTrue(order.wanted().test(new ItemStack(Items.BEEF)), "not the beef");
+                });
+    }
+
+    /** A number with nothing named: that many, all ready to eat. */
+    @GameTest(template = "empty")
+    public static void aNumberOfThingsToEatAreReady(GameTestHelper helper) {
+        snack(helper, "3", new ItemStack[] {new ItemStack(Items.BEEF, 5), new ItemStack(Items.BREAD, 3)},
+                (start, order) -> {
+                    helper.assertTrue(start.started() && start.amount() == 3, "expected three: " + start.failure()
+                            + " " + start.amount());
+                    helper.assertTrue(!order.wanted().test(new ItemStack(Items.BEEF)), "raw beef would do");
+                });
+    }
+
+    /** Eating together, she brings nothing raw to the table either. */
+    @GameTest(template = "empty")
+    public static void aSharedMealIsNeverRaw(GameTestHelper helper) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.BEEF, 5));
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, chest.west(), chest.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.start(player, new PlasticNpcHandle(npc), 1L, GiveFoodTask.Purpose.SHARE);
+            helper.assertTrue(start.failure() == SkillResultCode.NO_FOOD,
+                    "expected NO_FOOD, got " + (start.started() ? "STARTED" : start.failure()));
+            helper.succeed();
+        });
+    }
+
+    /** A kitchen chest with these in it, and "bring me food" with this detail. */
+    private static void snack(GameTestHelper helper, String detail, ItemStack[] inChest,
+                              BiConsumer<TaskStartResult, BringOrder> check) {
+        floor(helper);
+        BlockPos chest = NPC.east(3);
+        helper.setBlock(chest, Blocks.CHEST);
+        ChestBlockEntity box = (ChestBlockEntity) helper.getBlockEntity(chest);
+        for (int slot = 0; slot < inChest.length; slot++) {
+            box.setItem(slot, inChest[slot]);
+        }
+        PlasticNpc npc = helper.spawn(NpcEntities.NPC.get(), NPC);
+        ServerPlayer player = playerBeside(helper);
+        GameTestWorld.home(helper, npc, player, HomeArea.KITCHEN, chest.west(), chest.east());
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = GiveFoodTask.fetch(player, new PlasticNpcHandle(npc), 1L,
+                    dev.lohrel.plasticmemories.skill.SkillId.GIVE_FOOD, detail);
+            check.accept(start, start.started() ? ((GiveFoodTask) start.task()).order() : null);
+            helper.succeed();
+        });
+    }
+
     private static ServerPlayer playerBeside(GameTestHelper helper) {
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(),
                 new GameProfile(UUID.randomUUID(), "eat-test"));

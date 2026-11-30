@@ -120,7 +120,8 @@ public final class SkillServerPayloadHandler {
         return switch (skill) {
             case SHOW_ME -> Place.parse(detail).isPresent();
             case FETCH_ITEM -> BringOrder.item(detail).isPresent();
-            case GIVE_FOOD -> BringOrder.food(detail).isPresent();
+            // Only whether it parses: what is ready to eat is the world's question, asked when she starts.
+            case GIVE_FOOD -> BringOrder.food(detail, FoodTransfer.MEAL).isPresent();
             default -> false;
         };
     }
