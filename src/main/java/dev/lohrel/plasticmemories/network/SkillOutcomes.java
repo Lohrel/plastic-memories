@@ -56,6 +56,45 @@ public final class SkillOutcomes {
         return answer(skill, result, amount, fetching, where, Shortfall.NONE);
     }
 
+    /**
+     * @param shortfall why she brings fewer than asked, when the server said: she says it, not seem to hold back
+     * @param meal      what the clock made of a food request (ADR 033 §3), told as she sets off
+     */
+    public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching,
+                                      Where where, Shortfall shortfall, MealFact meal) {
+        ServerAnswer answer = answer(skill, result, amount, fetching, where, shortfall);
+        if (result != SkillResultCode.STARTED || meal.note() == MealFact.Note.NONE) {
+            return answer;
+        }
+        String said = mealFact(meal, where);
+        return ServerAnswer.started(answer.reason().isEmpty() ? said : answer.reason() + "; " + said);
+    }
+
+    /** The clock's part, in the words the reply is told; she says it in her own (ADR 031). */
+    static String mealFact(MealFact meal, Where where) {
+        String why = meal.notCooked().map(code -> " (" + reason(SkillId.COOK, code, where) + ")").orElse("");
+        return switch (meal.note()) {
+            case LUNCH_COOKED -> "it is lunch time, so you cook a proper meal for the two of you: the player gets"
+                    + " theirs and you eat yours beside them";
+            case DINNER_COOKED -> "it is dinner time, so you cook a proper meal for the two of you: the player gets"
+                    + " theirs and you eat yours beside them";
+            case LUNCH_BROUGHT -> "it is lunch time: you bring the player what they asked for and eat something of"
+                    + " your own beside them";
+            case DINNER_BROUGHT -> "it is dinner time: you bring the player what they asked for and eat something of"
+                    + " your own beside them";
+            case LUNCH_NOT_COOKED -> "it is lunch time, but you cannot cook" + why + ", so you bring ready food"
+                    + " instead and eat beside the player";
+            case DINNER_NOT_COOKED -> "it is dinner time, but you cannot cook" + why + ", so you bring ready food"
+                    + " instead and eat beside the player";
+            case SNACK_BEFORE_LUNCH -> "it is not a meal time (lunch is from 10:00), so you bring a light snack,"
+                    + " not a meal";
+            case SNACK_BEFORE_DINNER -> "it is not a meal time (dinner is from 17:00), so you bring a light snack,"
+                    + " not a meal";
+            case COOKED_BETWEEN_MEALS -> "it is not a meal time, but the player asked you to cook, so you do";
+            case NONE -> "";
+        };
+    }
+
     /** @param shortfall why she brings fewer than asked, when the server said: she says it, not seem to hold back */
     public static ServerAnswer answer(SkillId skill, SkillResultCode result, int amount, Optional<Fetching> fetching,
                                       Where where, Shortfall shortfall) {
@@ -66,7 +105,9 @@ public final class SkillOutcomes {
                 case STARTED -> {
                     // Fewer: why, when the server knows it (all there is, all she can carry), else only what
                     // she brings; the player's number only if they said one.
-                    if (amount <= 0 || amount >= fetch.asked()) {
+                    // Food with nothing named or counted is a snack of one or two (ADR 033 §2.4): no shortfall.
+                    boolean snack = fetch.itemName().isEmpty() && !fetch.countSaid();
+                    if (amount <= 0 || amount >= fetch.asked() || snack) {
                         return ServerAnswer.started();
                     }
                     String notAsked = fetch.countSaid() ? ", not the " + fetch.asked() + " the player asked for" : "";

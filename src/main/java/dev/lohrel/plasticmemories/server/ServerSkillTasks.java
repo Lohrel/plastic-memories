@@ -1,8 +1,10 @@
 package dev.lohrel.plasticmemories.server;
 
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.network.MealFact;
 import dev.lohrel.plasticmemories.network.SkillResultCode;
 import dev.lohrel.plasticmemories.network.SkillResultPayload;
+import dev.lohrel.plasticmemories.home.HomeArea;
 import dev.lohrel.plasticmemories.npc.NpcActivity;
 import dev.lohrel.plasticmemories.npc.NpcHandle;
 import dev.lohrel.plasticmemories.skill.Place;
@@ -108,6 +110,22 @@ public final class ServerSkillTasks {
         }
     }
 
+    /**
+     * A meal with nothing named (ADR 033 §2.1, §2.2): she cooks two portions, one for each of them; if she
+     * cannot cook, ready food for the player and for her, still eaten together. With neither, a request to
+     * cook says why it could not, and one for food that there is none.
+     */
+    static TaskStartResult cookTogether(ServerPlayer player, NpcHandle npc, SkillId skill, long requestId) {
+        TaskStartResult cooking = CookTask.start(player, npc, requestId, skill, true);
+        if (cooking.started()) {
+            return cooking;
+        }
+        // Why she could not cook goes with the ready food, for her to say (ADR 033 §3).
+        TaskStartResult snacks = GiveFoodTask.snackTogether(player, npc, requestId, skill)
+                .withMeal(new MealFact(MealFact.Note.NONE, Optional.of(cooking.failure())));
+        return snacks.started() || skill != SkillId.COOK ? snacks : cooking;
+    }
+
     /** Turns the NPC's head without taking it away from anything: to the player, or where they point. */
     private static void glance(ServerPlayer player, NpcHandle npc, SkillId skill) {
         long gameTime = player.serverLevel().getGameTime();
@@ -157,11 +175,28 @@ public final class ServerSkillTasks {
         if (hurry) {
             HURRIED.add(start.task());
         }
-        PacketDistributor.sendToPlayer(player,
-                new SkillResultPayload(npc.id(), requestId, skill, SkillResultCode.STARTED, start.amount(), start.shortfall()));
+        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, skill,
+                SkillResultCode.STARTED, start.amount(), start.shortfall(), start.meal()));
     }
 
     private static TaskStartResult create(
+            ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail) {
+        // At lunch and dinner a food request is eaten together (ADR 033 §2.7); what the clock made of it is
+        // told to her reply (§3).
+        long dayTime = player.serverLevel().getDayTime();
+        boolean fetchedIsFood = skill == SkillId.FETCH_ITEM
+                && BringOrder.item(detail).map(order -> order.area() == HomeArea.KITCHEN).orElse(false);
+        MealTimes.Plan plan = MealTimes.plan(skill, detail, MealTimes.at(dayTime), fetchedIsFood);
+        TaskStartResult start = switch (plan) {
+            case COOK_TOGETHER -> cookTogether(player, npc, skill, requestId);
+            case BRING_AND_SHARE -> GiveFoodTask.bringAndShare(player, npc, requestId, skill, detail);
+            case AS_ASKED -> createAsAsked(player, npc, skill, requestId, detail);
+        };
+        return start.withMeal(MealTimes.fact(plan, skill, detail, dayTime, start.task() instanceof CookTask,
+                start.meal().notCooked()));
+    }
+
+    private static TaskStartResult createAsAsked(
             ServerPlayer player, NpcHandle npc, SkillId skill, long requestId, String detail) {
         return switch (skill) {
             case COOK -> CookTask.start(player, npc, requestId);

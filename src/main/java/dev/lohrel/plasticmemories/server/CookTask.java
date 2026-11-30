@@ -69,17 +69,33 @@ final class CookTask implements NpcTask {
     private Phase phase;
     private SkillResultCode result;
     private boolean finished;
+    /** What the player asked for: COOK, or food at a meal (ADR 033 §2.7), for the answer. */
+    private final SkillId skill;
+    /** A meal (ADR 033 §2.7): one portion is hers, eaten beside the player. */
+    private final boolean sharing;
+    private final NpcSeat seat;
+    private final NpcMeal meal;
+    /** Ready to eat as it is (ADR 033 §2.5): what she eats when only one portion came out. */
+    private final Predicate<ItemStack> ready;
+    /** How many she handed over before sitting down to eat. */
+    private int delivered;
 
     private enum Phase {
         GATHERING,
         WALKING_TO_FURNACE,
         SMELTING,
-        DELIVERING
+        DELIVERING,
+        EATING
     }
 
     private CookTask(ServerPlayer player, NpcHandle npc, ServerLevel originLevel, long requestId,
                      List<BlockPos> containerTargets, List<BlockPos> furnaceTargets,
-                     ContainerSearchProgress gathering) {
+                     ContainerSearchProgress gathering, SkillId skill, boolean sharing) {
+        this.skill = skill;
+        this.sharing = sharing;
+        this.seat = new NpcSeat(npc.entity());
+        this.meal = new NpcMeal(npc, originLevel);
+        this.ready = Snacks.ready(originLevel);
         this.player = player;
         this.npc = npc;
         this.originLevel = originLevel;
@@ -95,6 +111,14 @@ final class CookTask implements NpcTask {
     }
 
     static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId) {
+        return start(player, npc, requestId, SkillId.COOK, false);
+    }
+
+    /**
+     * @param skill   what the player asked for, answered as that
+     * @param sharing a meal (ADR 033 §2.7): of what she cooks, one portion is hers, eaten beside the player
+     */
+    static TaskStartResult start(ServerPlayer player, NpcHandle npc, long requestId, SkillId skill, boolean sharing) {
         ServerLevel level = player.serverLevel();
         // She cooks in her kitchen, else at a furnace around her, from what she carries or what is kept
         // there (ADR 025, 027), at a furnace the asking player could use themselves.
@@ -162,7 +186,7 @@ final class CookTask implements NpcTask {
                 ? null
                 : new ContainerSearchProgress(containers.size(), TARGET_INTERACTION_TICKS);
         return TaskStartResult.started(
-                new CookTask(player, npc, level, requestId, containers, furnaces, gathering));
+                new CookTask(player, npc, level, requestId, containers, furnaces, gathering, skill, sharing));
     }
 
     @Override
@@ -185,7 +209,10 @@ final class CookTask implements NpcTask {
         long gameTime = originLevel.getGameTime();
         if (gameTime > deadline) {
             // Out of time while waiting with the meal is still "couldn't reach you", and she still has it.
-            finish(phase == Phase.DELIVERING ? SkillResultCode.ASKER_OUT_OF_REACH : SkillResultCode.NO_PATH);
+            // Out of time at the table: the player had theirs.
+            finish(phase == Phase.EATING ? SkillResultCode.SUCCESS
+                    : phase == Phase.DELIVERING ? SkillResultCode.ASKER_OUT_OF_REACH : SkillResultCode.NO_PATH,
+                    delivered);
             return true;
         }
         switch (phase) {
@@ -193,6 +220,7 @@ final class CookTask implements NpcTask {
             case WALKING_TO_FURNACE -> tickWalkingToFurnace(gameTime);
             case SMELTING -> tickSmelting(gameTime);
             case DELIVERING -> tickDelivery(gameTime);
+            case EATING -> tickEating(gameTime);
         }
         return finished;
     }
@@ -407,11 +435,60 @@ final class CookTask implements NpcTask {
         // Only the meal she cooked for them (held for them since she took it out), tossed at their feet.
         // Everything else in her pockets is hers or someone else's, and handing over a player's own gift is
         // not delivery.
-        NpcToss.Tossed handed = NpcToss.allowed(npc, player, cookedCount, stack -> stack.is(cookedMeal),
+        // At a meal one portion is hers, unless only one came out: then it is theirs (ADR 033 §2.1).
+        int forThem = sharing && cookedCount >= 2 ? cookedCount - 1 : cookedCount;
+        NpcToss.Tossed handed = NpcToss.allowed(npc, player, forThem, stack -> stack.is(cookedMeal),
                 npc.heldFor().allowance(player.getUUID(), npc.inventory(), false), this::used);
         LOGGER.debug("Plastic Memories: tossed {} x{} to {}", cookedMeal, handed.count(), player.getGameProfile().getName());
+        if (handed.count() > 0 && sharing) {
+            delivered = handed.count();
+            sitDownToEat(originLevel.getGameTime());
+            return;
+        }
         finish(handed.count() > 0 ? SkillResultCode.SUCCESS
-                : handed.full() ? SkillResultCode.INVENTORY_FULL : SkillResultCode.NO_FOOD);
+                : handed.full() ? SkillResultCode.INVENTORY_FULL : SkillResultCode.NO_FOOD, handed.count());
+    }
+
+    /** Her portion: what she cooked, else ready food of her own; with neither she only keeps them company. */
+    private void sitDownToEat(long gameTime) {
+        ItemStack food = FoodTransfer.firstAllowed(npc.inventory(), portion(), mayUse());
+        if (food.isEmpty()) {
+            finish(SkillResultCode.SUCCESS, delivered);
+            return;
+        }
+        seat.sit(originLevel, npc.entity().getX(), npc.entity().getY(), npc.entity().getZ());
+        meal.begin(food, gameTime, GiveFoodTask.MEAL_TICKS);
+        phase = Phase.EATING;
+    }
+
+    /** Beside the player, even if she is not hungry: a meal is shared (ADR 033 §2.1). */
+    private void tickEating(long gameTime) {
+        navigator.waitAt(player, gameTime);
+        if (!meal.chew(gameTime)) {
+            return;
+        }
+        ItemStack eaten = FoodTransfer.takeOneAllowed(npc.inventory(), portion(), mayUse());
+        if (eaten.isEmpty()) {
+            // Taken off her mid-meal: nothing was eaten, but the player had theirs.
+            finish(SkillResultCode.SUCCESS, delivered);
+            return;
+        }
+        used(eaten);
+        if (!npc.eatNow(eaten)) {
+            meal.burp();
+        }
+        finish(SkillResultCode.SUCCESS, delivered);
+    }
+
+    private Predicate<ItemStack> portion() {
+        return cookedMeal != null && mayUse().total(stack -> stack.is(cookedMeal)) > 0
+                ? stack -> stack.is(cookedMeal) : ready;
+    }
+
+    /** Eating together is company: asked for something else, she puts the food down. */
+    @Override
+    public boolean yields() {
+        return phase == Phase.EATING;
     }
 
     private boolean carriesRawFood() {
@@ -502,6 +579,8 @@ final class CookTask implements NpcTask {
     @Override
     public void abortQuietly() {
         if (!finished) {
+            meal.end();
+            seat.stand();
             closeContainer();
             navigator.stop();
             finished = true;
@@ -514,10 +593,22 @@ final class CookTask implements NpcTask {
     }
 
     private void finish(SkillResultCode result) {
+        finish(result, 0);
+    }
+
+    /** @param brought how many she handed over */
+    private void finish(SkillResultCode result, int brought) {
         this.result = result;
+        meal.end();
+        seat.stand();
         closeContainer();
         navigator.stop();
         finished = true;
-        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, SkillId.COOK, result));
+        PacketDistributor.sendToPlayer(player, new SkillResultPayload(npc.id(), requestId, skill, result, brought));
+    }
+
+    /** How many she handed over, for the game tests. */
+    int delivered() {
+        return delivered;
     }
 }

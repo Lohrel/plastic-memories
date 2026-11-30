@@ -75,6 +75,17 @@ public final class SessionRecording {
     public synchronized void record(String npc, String player, String reply, String decision, boolean disputed,
                                     Optional<String> llm, Optional<String> gesture, List<String> tags,
                                     Optional<String> started) throws IOException {
+        record(npc, player, reply, decision, disputed, llm, gesture, tags, started, Optional.empty(), "");
+    }
+
+    /**
+     * @param server what the server answered the skill asked for (STARTED, FAILED, ...), when one was
+     * @param facts  what her reply was told of it (why it failed, a meal, ADR 033 §3), when anything
+     */
+    public synchronized void record(String npc, String player, String reply, String decision, boolean disputed,
+                                    Optional<String> llm, Optional<String> gesture, List<String> tags,
+                                    Optional<String> started, Optional<String> server, String facts)
+            throws IOException {
         if (file.isEmpty()) {
             return;
         }
@@ -95,6 +106,10 @@ public final class SessionRecording {
             line.add("tags", written);
         }
         started.ifPresent(skill -> line.addProperty("started", skill));
+        server.ifPresent(kind -> line.addProperty("server", kind));
+        if (!facts.isEmpty()) {
+            line.addProperty("facts", facts);
+        }
         PrivateJsonFile.appendLine(file.get(), line.toString());
     }
 }
