@@ -69,6 +69,13 @@ public final class NpcFood {
         saturation = Mth.clamp(saturationGained + saturation, 0.0f, foodLevel);
     }
 
+    /** For testing by hand (/plasticnpc hunger): this much food, no saturation, no exhaustion. */
+    public void set(int food) {
+        foodLevel = Mth.clamp(food, 0, MAX_FOOD);
+        saturation = 0.0f;
+        exhaustion = 0.0f;
+    }
+
     public void addExhaustion(float amount) {
         exhaustion = Math.min(exhaustion + amount, MAX_EXHAUSTION);
     }

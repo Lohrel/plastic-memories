@@ -146,4 +146,17 @@ final class NpcFoodTest {
         assertEquals(NpcFood.MAX_FOOD, fresh.foodLevel());
         assertEquals(5.0f, fresh.saturation(), 1e-6);
     }
+
+    /** /plasticnpc hunger: the food asked for, kept within the bar, nothing stored up to cushion it. */
+    @Test
+    void settingTheFoodForTestingLeavesNoSaturation() {
+        NpcFood food = new NpcFood();
+        food.addExhaustion(3.0f);
+        food.set(0);
+        assertEquals(0, food.foodLevel());
+        assertEquals(0.0f, food.saturation());
+        assertEquals(0.0f, food.exhaustion());
+        food.set(99);
+        assertEquals(NpcFood.MAX_FOOD, food.foodLevel());
+    }
 }
