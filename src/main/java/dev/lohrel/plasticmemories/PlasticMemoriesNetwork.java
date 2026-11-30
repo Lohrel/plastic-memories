@@ -51,7 +51,8 @@ public final class PlasticMemoriesNetwork {
     // 22: home outlines for a player holding the Home Deed, drawn by the client.
     // 23: why a fetch brings fewer than asked (Shortfall) in the skill result.
     // 25: herOwn on a skill request (ADR 031): what her own reply started never takes over a task.
-    private static final String PROTOCOL_VERSION = "25";
+    // 26: an outfit per occasion in a look (ADR 032): body, then each occasion's slots.
+    private static final String PROTOCOL_VERSION = "26";
 
     private PlasticMemoriesNetwork() {
     }

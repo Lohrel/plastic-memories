@@ -120,8 +120,7 @@ public final class NpcAppearanceScreen extends Screen {
         control(CycleButton.<Boolean>builder(slim -> Component.literal(slim ? "Slim" : "Wide"))
                 .withValues(List.of(false, true)).withInitialValue(look.slimArms())
                 .create(column + w / 2 + 2, y, w / 2 - 2, 20, Component.literal("Arms"),
-                        (button, slim) -> change(copy(look, look.skin(), look.eyes(), look.hair(), look.clothes(),
-                                slim, look.chest(), look.chestSize()))));
+                        (button, slim) -> change(look.withSlimArms(slim))));
         y += ROW;
         control(new Slider(column, y, w, "Height", look.height(), NpcAppearance.MIN_HEIGHT, NpcAppearance.MAX_HEIGHT,
                 value -> change(with(look, Field.HEIGHT, value))));
@@ -349,7 +348,8 @@ public final class NpcAppearanceScreen extends Screen {
     /** Escape comes here too: changes are only thrown away when asked twice. */
     @Override
     public void onClose() {
-        if (unsaved() && !confirmClose) {
+        // A save on its way is not lost by leaving: it carries on and the NPC changes when it lands.
+        if (unsaved() && !saving && !confirmClose) {
             confirmClose = true;
             status = Component.literal("Not saved. Press Save to dress her, or Close again to throw the changes away.");
             return;
@@ -372,24 +372,21 @@ public final class NpcAppearanceScreen extends Screen {
 
     private static NpcAppearance with(NpcAppearance l, Field field, double value) {
         float v = (float) value;
-        return new NpcAppearance(field == Field.HEIGHT ? v : l.height(), field == Field.BUILD ? v : l.build(),
-                l.skin(), l.eyes(), l.hair(), l.clothes(), l.slimArms(), l.chest(),
-                field == Field.CHEST_SIZE ? v : l.chestSize(), l.sex(), l.bathwear());
+        return switch (field) {
+            case HEIGHT -> l.withSize(v, l.build());
+            case BUILD -> l.withSize(l.height(), v);
+            default -> l.withChestSize(v);
+        };
     }
 
     private static NpcAppearance withPart(NpcAppearance l, Field field, String part) {
-        if (field == Field.BATHWEAR) {
-            return l.withBathwear(part);
-        }
-        return copy(l, field == Field.SKIN ? part : l.skin(), field == Field.EYES ? part : l.eyes(),
-                field == Field.HAIR ? part : l.hair(), field == Field.CLOTHES ? part : l.clothes(),
-                l.slimArms(), l.chest(), l.chestSize());
-    }
-
-    private static NpcAppearance copy(NpcAppearance l, String skin, String eyes, String hair, String clothes,
-                                      boolean slim, boolean chest, float chestSize) {
-        return new NpcAppearance(l.height(), l.build(), skin, eyes, hair, clothes, slim, chest, chestSize, l.sex(),
-                l.bathwear());
+        return switch (field) {
+            case SKIN -> l.withSkin(part);
+            case EYES -> l.withEyes(part);
+            case HAIR -> l.withHair(part);
+            case BATHWEAR -> l.withBathwear(part);
+            default -> l.withClothes(part);
+        };
     }
 
     private static String pretty(String part) {

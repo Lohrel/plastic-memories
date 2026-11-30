@@ -15,6 +15,7 @@ import dev.lohrel.plasticmemories.npc.ChestArea;
 import dev.lohrel.plasticmemories.npc.FaceArea;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.Occasion;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -51,7 +52,9 @@ public final class NpcPartEditorScreen extends Screen {
     private static final int[] PALETTE = {
             0xFF000000, 0xFF7F7F7F, 0xFFC0C0C0, 0xFFFFFFFF, 0xFFECC8AA, 0xFFCDA078, 0xFFA06E4B, 0xFF64412D,
             0xFF5F3C23, 0xFFE1BE6E, 0xFF96371E, 0xFFB4465A, 0xFF466E96, 0xFF3C8C46, 0xFF6E508C, 0xFFE6C832};
-    private static final List<String> ORDER = List.of("skin", "eyes", "hair", "clothes");
+    /** Every kind of layer in the order a look stacks them (NpcAppearance.layers), bottom first. */
+    private static final List<String> STACK = List.of("skin", "eyes", "bottom", "shoes", "top", "clothes", "hair",
+            "hat", "accessory");
 
     private enum Tool {
         PENCIL("Pencil", GLFW.GLFW_KEY_B), ERASER("Eraser", GLFW.GLFW_KEY_E), FILL("Fill", GLFW.GLFW_KEY_G),
@@ -312,27 +315,33 @@ public final class NpcPartEditorScreen extends Screen {
         return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
     }
 
-    /** The look's layers in stacking order, this one included (as a stand-in the canvas replaces) or not. */
+    /**
+     * The look's everyday layers in stacking order, with this one's place taken by a stand-in the canvas
+     * replaces, or left out. The stand-in goes where the layer is stacked even when the look has nothing
+     * there yet.
+     */
     private List<String> layers(boolean withThisOne) {
         List<String> layers = new ArrayList<>();
-        for (String each : ORDER) {
-            if (each.equals(layer)) {
-                if (withThisOne) {
-                    layers.add(each + "/drawing");
-                }
-                continue;
-            }
-            String part = switch (each) {
-                case "skin" -> look.skin();
-                case "eyes" -> look.eyes();
-                case "hair" -> look.hair();
-                default -> look.clothes();
-            };
-            if (!part.isEmpty()) {
-                layers.add(each + "/" + part);
+        for (String each : look.layers(Occasion.EVERYDAY)) {
+            String kind = each.substring(0, each.indexOf('/'));
+            // A full outfit is worn instead of top and bottom, so drawing one shows them gone.
+            boolean replaced = layer.equals("clothes") && (kind.equals("top") || kind.equals("bottom"));
+            if (!kind.equals(layer) && !replaced && !each.endsWith("/")) {
+                layers.add(each);
             }
         }
+        if (withThisOne) {
+            int at = 0;
+            while (at < layers.size() && STACK.indexOf(kindOf(layers.get(at))) < STACK.indexOf(layer)) {
+                at++;
+            }
+            layers.add(at, layer + "/drawing");
+        }
         return layers;
+    }
+
+    private static String kindOf(String layerPath) {
+        return layerPath.substring(0, layerPath.indexOf('/'));
     }
 
     /** The look's other layers with this face, under the drawing and over it, stacked. */

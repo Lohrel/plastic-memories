@@ -3,23 +3,26 @@ package dev.lohrel.plasticmemories.client.entity;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.lohrel.plasticmemories.PlasticMemories;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
-import dev.lohrel.plasticmemories.client.parts.LocalParts;
 import dev.lohrel.plasticmemories.client.parts.PartImages;
 import dev.lohrel.plasticmemories.npc.ChestArea;
 import dev.lohrel.plasticmemories.npc.FaceArea;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
+import dev.lohrel.plasticmemories.npc.OutfitSlot;
 import dev.lohrel.plasticmemories.npc.PartPixels;
 import dev.lohrel.plasticmemories.npc.Picture;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
@@ -33,6 +36,9 @@ import org.slf4j.LoggerFactory;
  */
 public final class NpcSkins {
     private static final Logger LOGGER = LoggerFactory.getLogger(NpcSkins.class);
+    /** The kinds of real part a layer path can name: the body's, and every outfit slot's. */
+    private static final Set<String> PART_KINDS = Stream.concat(Stream.of("skin", "eyes"),
+            Arrays.stream(OutfitSlot.values()).map(slot -> slot.folder)).collect(Collectors.toUnmodifiableSet());
     /**
      * Well past a busy village, counting each look's faces (neutral and a blink at least, up to five):
      * each is a 64x64 texture, 16 KB, so 8 MB at most.
@@ -155,7 +161,7 @@ public final class NpcSkins {
         for (String layer : layers) {
             String kind = layer.substring(0, Math.max(0, layer.indexOf('/')));
             // Expressions swap only real layers' faces: a screen's pre-stacked layers already show theirs.
-            NpcExpression face = LocalParts.LAYERS.contains(kind) ? expression : NpcExpression.NEUTRAL;
+            NpcExpression face = PART_KINDS.contains(kind) ? expression : NpcExpression.NEUTRAL;
             try (NativeImage part = given.containsKey(kind) ? PartImages.toImage(given.get(kind)) : read(layer)) {
                 stack(stacked, part, face, kind.equals("eyes"));
             } catch (IOException | RuntimeException notYet) {
