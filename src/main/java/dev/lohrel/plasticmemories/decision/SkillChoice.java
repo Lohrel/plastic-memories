@@ -123,7 +123,9 @@ public final class SkillChoice {
             for (ConversationTurn turn : last) {
                 // When it was said (ADR 029): the same words a while ago are a new request, not insistence.
                 String when = turn.time().map(time -> " [" + Moment.stamp(time.dayTime()) + "]").orElse("");
-                asked.append("Player").append(when).append(": ").append(cut(turn.playerMessage())).append('\n')
+                // Nobody spoke (ADR 036 §2): what happened, not a line of the player's.
+                asked.append(turn.world() ? "Happened" : "Player").append(when).append(": ")
+                        .append(cut(turn.playerMessage())).append('\n')
                         .append("Her: ").append(cut(turn.npcReply())).append('\n');
             }
             asked.append("\nThe player's new line")

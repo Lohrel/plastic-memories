@@ -25,8 +25,17 @@ public record ConversationMemory(List<ConversationTurn> turns) {
     }
 
     public ConversationMemory append(String playerMessage, String npcReply, Optional<TurnTime> time) {
+        return append(new ConversationTurn(playerMessage, npcReply, time));
+    }
+
+    /** What she said when nobody had spoken, about what happened (ADR 036 §2). */
+    public ConversationMemory appendWorld(String happened, String npcReply, Optional<TurnTime> time) {
+        return append(new ConversationTurn(happened, npcReply, time, true));
+    }
+
+    private ConversationMemory append(ConversationTurn turn) {
         ArrayList<ConversationTurn> updated = new ArrayList<>(turns);
-        updated.add(new ConversationTurn(playerMessage, npcReply, time));
+        updated.add(turn);
         while (updated.size() > MAX_TURNS || characterCount(updated) > MAX_TOTAL_CHARACTERS) {
             updated.removeFirst();
         }

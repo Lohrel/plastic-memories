@@ -11,7 +11,7 @@ import net.minecraft.world.item.crafting.SingleRecipeInput;
  * What a furnace makes of an item, and what keeps it burning. The game's own recipes answer both,
  * so a modded ingredient or fuel works here without the mod knowing anything about it.
  */
-final class CookingRecipes {
+public final class CookingRecipes {
     /** Eight items' worth of smelting. Coal is 1600; a coal block is 16000 and a lava bucket 20000. */
     private static final int MOST_FUEL_WORTH_BURNING = 1600;
 
@@ -30,7 +30,7 @@ final class CookingRecipes {
     }
 
     /** Raw food: something a furnace turns into something edible. Ore is not dinner. */
-    static boolean isRawFood(ServerLevel level, ItemStack stack) {
+    public static boolean isRawFood(ServerLevel level, ItemStack stack) {
         return smeltedResult(level, stack).has(DataComponents.FOOD);
     }
 

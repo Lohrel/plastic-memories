@@ -125,6 +125,67 @@ public final class HungerGameTests {
         });
     }
 
+    /** Hungry but not starving, raw beef waits: she would rather cook it (ADR 036 §1). */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void hungrySheLeavesRawFood(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        entity.food().eat(-15, 0.0f);
+        entity.inventory().setItem(0, new ItemStack(Items.BEEF, 2));
+        entity.inventory().setItem(1, new ItemStack(Items.COD, 2));
+        helper.runAfterDelay(20 * 5, () -> {
+            helper.assertTrue(entity.food().foodLevel() == 5, "she ate: food " + entity.food().foodLevel());
+            helper.assertTrue(entity.inventory().getItem(0).getCount() == 2 && entity.inventory().getItem(1).getCount() == 2,
+                    "she ate raw food");
+            helper.succeed();
+        });
+    }
+
+    /** Bread and raw beef, hungry: the bread. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void hungrySheEatsBreadOverRawBeef(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        entity.food().eat(-10, 0.0f);
+        entity.inventory().setItem(0, new ItemStack(Items.BEEF, 2));
+        entity.inventory().setItem(1, new ItemStack(Items.BREAD, 2));
+        helper.runAfterDelay(20 * 5, () -> {
+            helper.assertTrue(entity.inventory().getItem(0).getCount() == 2, "she ate raw beef");
+            helper.assertTrue(entity.inventory().getItem(1).getCount() < 2, "she did not eat the bread");
+            helper.succeed();
+        });
+    }
+
+    /** Starving (food 0), raw beef will do (ADR 036 §1), and it is a moment she speaks up about (§2). */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void starvingSheEatsRawFood(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        entity.food().eat(-NpcFood.MAX_FOOD, 0.0f);
+        entity.inventory().setItem(0, new ItemStack(Items.BEEF, 2));
+        helper.runAfterDelay(20 * 4, () -> {
+            helper.assertTrue(entity.inventory().getItem(0).getCount() < 2, "starving, she did not eat raw beef");
+            helper.assertTrue(NpcMoments.last(entity.getUUID()).filter(moment -> moment.kind()
+                    == dev.lohrel.plasticmemories.network.NpcMomentPayload.Kind.ATE_RAW_STARVING
+                    && moment.item().getPath().equals("beef")).isPresent(), "no moment: " + NpcMoments.last(entity.getUUID()));
+            helper.succeed();
+        });
+    }
+
+    /** Bread, when hungry, is no moment to speak up about. */
+    @GameTest(template = "empty", timeoutTicks = 20 * 10)
+    public static void breadIsNoMoment(GameTestHelper helper) {
+        floor(helper);
+        PlasticNpc entity = helper.spawn(NpcEntities.NPC.get(), NPC);
+        entity.food().eat(-NpcFood.MAX_FOOD, 0.0f);
+        entity.inventory().setItem(0, new ItemStack(Items.BREAD, 2));
+        helper.runAfterDelay(20 * 4, () -> {
+            helper.assertTrue(entity.inventory().getItem(0).getCount() < 2, "she did not eat");
+            helper.assertTrue(NpcMoments.last(entity.getUUID()).isEmpty(), "bread was a moment");
+            helper.succeed();
+        });
+    }
+
     /** A stew leaves her its bowl, as it leaves a player theirs. */
     @GameTest(template = "empty", timeoutTicks = 20 * 10)
     public static void aStewLeavesHerTheBowl(GameTestHelper helper) {
