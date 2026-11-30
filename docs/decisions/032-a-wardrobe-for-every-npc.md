@@ -52,7 +52,8 @@ sits on the hair and glasses in front of a fringe. Only the armour layer (ADR 02
 
 A slot can be **empty**, and in every outfit but Everyday a slot can be **"as everyday"**. An outfit
 nobody set falls back: Sleepwear to Everyday, Bathwear to the towel (today's behaviour), Swimwear to the
-underclothes. The underclothes rule of ADR 017 stands: the base skin always has them painted in, so an
+underclothes. A bath outfit with nothing on the body (no full outfit, top or bottom) wears the towel: a
+bath is never without something on. The underclothes rule of ADR 017 stands: the base skin always has them painted in, so an
 empty outfit never shows more than a swimsuit would.
 
 ### 3. Occasions switch by themselves
@@ -184,3 +185,5 @@ main screen dresses the NPC.
 - The appearance screen, part library and presets screen are replaced; the drawing editor and import
   screen stay, extended.
 - The quick fixes stay useful until step 4 lands.
+- A world's part store can reach 4,096 parts, about 64 MB, kept in memory and written as one file when it
+  changes. If that proves slow on busy servers, the store is split by uploader; the limits stay.

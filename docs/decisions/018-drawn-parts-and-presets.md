@@ -1,6 +1,7 @@
 # ADR 018: Players draw their own parts, and keep looks as presets
 
-- Status: Accepted
+- Status: Accepted; amended by [ADR 032](032-a-wardrobe-for-every-npc.md) (limits 256 per player and
+  4,096 per world; presets become saved outfits and saved looks; parts become a wardrobe)
 - Date: 2026-09-24
 - Builds on: [ADR 017](017-npc-appearance.md) (layered appearance, who may dress an NPC)
 
