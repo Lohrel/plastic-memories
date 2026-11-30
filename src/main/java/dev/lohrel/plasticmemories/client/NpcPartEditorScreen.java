@@ -8,6 +8,8 @@ import dev.lohrel.plasticmemories.appearance.HexColour;
 import dev.lohrel.plasticmemories.appearance.PixelCanvas;
 import dev.lohrel.plasticmemories.appearance.RecentColours;
 import dev.lohrel.plasticmemories.client.entity.NpcSkins;
+import dev.lohrel.plasticmemories.appearance.ItemKind;
+import dev.lohrel.plasticmemories.client.parts.ClientWardrobe;
 import dev.lohrel.plasticmemories.client.parts.LocalParts;
 import dev.lohrel.plasticmemories.client.parts.PartImages;
 import dev.lohrel.plasticmemories.entity.PlasticNpc;
@@ -830,6 +832,8 @@ public final class NpcPartEditorScreen extends Screen {
         try {
             String id = LocalParts.save(layer, name, canvas.toRgba());
             if (rename && renames(name)) {
+                // The same wardrobe item under its new name, before the old file goes.
+                ItemKind.byFolder(layer).ifPresent(kind -> ClientWardrobe.get().renamed(kind, startName, name));
                 removeOld();
             }
             changed = false;

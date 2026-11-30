@@ -1,7 +1,7 @@
 package dev.lohrel.plasticmemories.client;
 
-import dev.lohrel.plasticmemories.appearance.AppearancePreset;
-import dev.lohrel.plasticmemories.appearance.AppearancePresets;
+import dev.lohrel.plasticmemories.appearance.Wardrobe;
+import dev.lohrel.plasticmemories.client.parts.ClientWardrobe;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
@@ -16,22 +16,22 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * The player's saved looks (ADR 018): save the look being edited under a name, pick one to put back
- * in the appearance editor, rename or delete one. Applying fills the editor only; the NPC changes on
- * the editor's Save.
+ * The player's saved looks (ADR 032 §7, in the wardrobe): save the look being edited under a name, pick
+ * one to put back in the appearance editor, rename or delete one. A saved look wears its items' newest
+ * pictures. Applying fills the editor only; the NPC changes on the editor's Save.
  */
 public final class NpcPresetsScreen extends Screen {
     private static final int ROWS = 8;
 
     private final Screen parent;
-    private final AppearancePresets presets;
+    private final Wardrobe wardrobe;
     private final NpcAppearance current;
     /** Whether the look being edited may be changed: if not, a preset can be kept but not put on. */
     private final boolean canEdit;
     private final Consumer<NpcAppearance> apply;
-    private List<AppearancePreset> saved = List.of();
+    private List<Wardrobe.SavedLook> saved = List.of();
     private int page;
-    private AppearancePreset selected;
+    private Wardrobe.SavedLook selected;
     private EditBox nameBox;
     /** What the name box holds across rebuilds: the chosen preset's name, then whatever was typed. */
     private String nameDraft = "";
@@ -40,11 +40,11 @@ public final class NpcPresetsScreen extends Screen {
     private String confirmReplace = "";
     private Component status = Component.empty();
 
-    public NpcPresetsScreen(Screen parent, AppearancePresets presets, NpcAppearance current, boolean canEdit,
+    public NpcPresetsScreen(Screen parent, Wardrobe wardrobe, NpcAppearance current, boolean canEdit,
                             Consumer<NpcAppearance> apply) {
         super(Component.literal("Saved looks"));
         this.parent = parent;
-        this.presets = presets;
+        this.wardrobe = wardrobe;
         this.current = current;
         this.canEdit = canEdit;
         this.apply = apply;
@@ -52,7 +52,9 @@ public final class NpcPresetsScreen extends Screen {
 
     @Override
     protected void init() {
-        saved = presets.list();
+        // Parts drawn since the appearance screen opened become items first, so saved looks follow them.
+        ClientWardrobe.sync();
+        saved = wardrobe.looks();
         if (selected != null) {
             // Found again by name: renaming or deleting changed the list.
             String name = selected.name();
@@ -63,10 +65,10 @@ public final class NpcPresetsScreen extends Screen {
         int x = (width - w) / 2;
         int y = 30;
         for (int i = page * ROWS; i < Math.min(saved.size(), (page + 1) * ROWS); i++) {
-            AppearancePreset preset = saved.get(i);
+            Wardrobe.SavedLook preset = saved.get(i);
             boolean chosen = selected != null && selected.name().equals(preset.name());
             String label = (chosen ? "» " : "") + preset.name()
-                    + (missingPart(preset.look()) ? "  (a drawn part is not here)" : "") + (chosen ? " «" : "");
+                    + (missingPart(wardrobe.look(preset)) ? "  (a drawn part is not here)" : "") + (chosen ? " «" : "");
             addRenderableWidget(Button.builder(Component.literal(label), pressed -> {
                 if (chosen) {
                     // Already chosen: keep whatever was typed for it.
@@ -96,7 +98,7 @@ public final class NpcPresetsScreen extends Screen {
         addRenderableWidget(next);
         int third = (w - 48 - 4) / 3;
         Button use = Button.builder(Component.literal("Use"), pressed -> {
-            apply.accept(selected.look());
+            apply.accept(wardrobe.look(selected));
             minecraft.setScreen(parent);
         }).bounds(x + 24, bottom, third, 20).build();
         use.active = selected != null && canEdit;
@@ -117,7 +119,7 @@ public final class NpcPresetsScreen extends Screen {
         addRenderableWidget(delete);
 
         nameBox = addRenderableWidget(new EditBox(font, x, bottom + 24, w - 104, 20, Component.literal("Name")));
-        nameBox.setMaxLength(AppearancePresets.MAX_NAME);
+        nameBox.setMaxLength(Wardrobe.MAX_NAME);
         nameBox.setHint(Component.literal("Name for this look").withStyle(style -> style.withColor(0x808080)));
         nameBox.setValue(nameDraft);
         nameBox.setResponder(typed -> {
@@ -140,17 +142,17 @@ public final class NpcPresetsScreen extends Screen {
 
     private void save() {
         String name = nameBox.getValue().strip();
-        if (presets.exists(name) && !name.equalsIgnoreCase(confirmReplace)) {
+        if (wardrobe.lookExists(name) && !name.equalsIgnoreCase(confirmReplace)) {
             confirmReplace = name;
             status = Component.literal("\"" + name + "\" is saved already. Save again to replace it with the look "
                     + "you are editing.");
             return;
         }
         try {
-            presets.save(name, current);
+            wardrobe.saveLook(name, current);
             status = Component.literal("Saved \"" + name + "\".");
             confirmReplace = "";
-            selected = presets.list().stream().filter(preset -> preset.name().equalsIgnoreCase(name)).findFirst()
+            selected = wardrobe.looks().stream().filter(preset -> preset.name().equalsIgnoreCase(name)).findFirst()
                     .orElse(null);
             nameDraft = selected != null ? selected.name() : "";
             rebuildWidgets();
@@ -166,9 +168,9 @@ public final class NpcPresetsScreen extends Screen {
             return;
         }
         try {
-            presets.rename(selected.name(), to);
+            wardrobe.renameLook(selected.name(), to);
             status = Component.literal("Renamed \"" + selected.name() + "\" to \"" + to + "\".");
-            selected = new AppearancePreset(to, selected.look());
+            selected = new Wardrobe.SavedLook(to, selected.look(), selected.items());
             nameDraft = to;
             confirmDelete = "";
             confirmReplace = "";
@@ -185,7 +187,7 @@ public final class NpcPresetsScreen extends Screen {
             return;
         }
         try {
-            presets.delete(selected.name());
+            wardrobe.deleteLook(selected.name());
             status = Component.literal("Deleted \"" + selected.name() + "\".");
             selected = null;
             nameDraft = "";

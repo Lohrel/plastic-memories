@@ -152,7 +152,7 @@ public final class AppearancePresets {
         PrivateJsonFile.write(file, json.toString());
     }
 
-    private static void write(JsonObject json, NpcAppearance look) {
+    static void write(JsonObject json, NpcAppearance look) {
         json.addProperty("height", look.height());
         json.addProperty("build", look.build());
         json.addProperty("skin", look.skin());
@@ -175,7 +175,7 @@ public final class AppearancePresets {
     }
 
     /** Missing fields take the default's value; NpcAppearance checks the rest. */
-    private static NpcAppearance read(JsonObject json) {
+    static NpcAppearance read(JsonObject json) {
         NpcAppearance d = NpcAppearance.DEFAULT;
         NpcAppearance.Sex sex = NpcAppearance.Sex.UNSPECIFIED;
         if (json.has("sex")) {

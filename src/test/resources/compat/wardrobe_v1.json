@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "adoptedPresets": true,
+  "items": [
+    {"id": "1b0e0c1e-0000-4000-8000-000000000001", "kind": "top", "name": "Blue hoodie",
+     "pixels": "c:0c81ba1fe92dd2846fafad0d4ee055ff", "replaced": ["c:00000000000000000000000000000001"]}
+  ],
+  "outfits": [
+    {"name": "Casual", "outfit": {"TOP": "c:00000000000000000000000000000001", "HAIR": "bun_red"},
+     "items": {"TOP": "1b0e0c1e-0000-4000-8000-000000000001"}}
+  ],
+  "looks": [
+    {"name": "Mia", "look": {"height": 0.9, "build": 1.0, "skin": "tan", "eyes": "blue", "hair": "bun_red",
+      "clothes": "", "slimArms": true, "chest": true, "chestSize": 1.0, "sex": "FEMALE", "bathwear": "",
+      "outfits": {"EVERYDAY": {"HAIR": "bun_red", "TOP": "c:00000000000000000000000000000001"}}},
+     "items": {"EVERYDAY.TOP": "1b0e0c1e-0000-4000-8000-000000000001"}}
+  ]
+}

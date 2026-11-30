@@ -2,6 +2,7 @@ package dev.lohrel.plasticmemories.client.parts;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.lohrel.plasticmemories.PlasticMemories;
+import dev.lohrel.plasticmemories.appearance.ItemKind;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,8 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The player's own parts (ADR 018): PNG files in config/plastic_memories/appearance/<layer>/, drawn in
- * the game or dropped in by hand. A file that is not a 64x64 image is left alone and not offered.
+ * The player's own parts (ADR 018, ADR 032): PNG files in config/plastic_memories/appearance/<folder>/,
+ * one folder per kind of item, drawn in the game or dropped in by hand. A file that is not a 64x64 image
+ * is left alone and not offered.
  */
 public final class LocalParts {
     private static final Logger LOGGER = LoggerFactory.getLogger(LocalParts.class);
@@ -47,29 +49,65 @@ public final class LocalParts {
 
     /** Every usable part in the layer's folder, by name; each is also made known to DrawnParts. */
     public static List<LocalPart> list(String layer) {
+        return scan(layer).parts();
+    }
+
+    /** A folder's parts, and whether that is all of them (not cut at the limit, no listing error). */
+    public record Listing(List<LocalPart> parts, boolean complete) {
+    }
+
+    /**
+     * The folder's parts, the first {@code MAX_PER_LAYER} by name, so the same ones every time. A file
+     * read before and unchanged since is not decoded again.
+     */
+    public static Listing scan(String layer) {
         requireLayer(layer);
         Path folder = folder(layer);
         List<LocalPart> parts = new ArrayList<>();
         if (!Files.isDirectory(folder)) {
-            return parts;
+            return new Listing(parts, true);
         }
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.png")) {
-            for (Path file : files) {
-                if (parts.size() >= MAX_PER_LAYER) {
-                    break;
-                }
-                byte[] pixels = read(file);
-                if (pixels != null) {
-                    String name = file.getFileName().toString();
-                    name = name.substring(0, name.length() - ".png".length());
-                    parts.add(new LocalPart(name, DrawnParts.remember(pixels), pixels));
-                }
-            }
+        List<Path> files = new ArrayList<>();
+        try (DirectoryStream<Path> listing = Files.newDirectoryStream(folder, "*.png")) {
+            listing.forEach(files::add);
         } catch (IOException failure) {
             LOGGER.warn("Plastic Memories: could not list {}: {}", folder, failure.getMessage());
+            return new Listing(parts, false);
         }
-        parts.sort(Comparator.comparing(part -> part.name().toLowerCase(Locale.ROOT)));
-        return parts;
+        files.sort(Comparator.comparing(file -> file.getFileName().toString().toLowerCase(Locale.ROOT)));
+        for (Path file : files.subList(0, Math.min(files.size(), MAX_PER_LAYER))) {
+            byte[] pixels = cachedRead(file);
+            if (pixels != null) {
+                String name = file.getFileName().toString();
+                name = name.substring(0, name.length() - ".png".length());
+                parts.add(new LocalPart(name, DrawnParts.remember(pixels), pixels));
+            }
+        }
+        return new Listing(parts, files.size() <= MAX_PER_LAYER);
+    }
+
+    /** A file as last decoded, while its size and time are unchanged. */
+    private record Decoded(long size, long modified, byte[] pixels) {
+    }
+
+    private static final java.util.Map<Path, Decoded> DECODED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static byte[] cachedRead(Path file) {
+        try {
+            long size = Files.size(file);
+            long modified = Files.getLastModifiedTime(file).toMillis();
+            Decoded known = DECODED.get(file);
+            if (known != null && known.size() == size && known.modified() == modified) {
+                return known.pixels();
+            }
+            byte[] pixels = read(file);
+            if (pixels != null) {
+                DECODED.put(file, new Decoded(size, modified, pixels));
+            }
+            return pixels;
+        } catch (IOException gone) {
+            return null;
+        }
     }
 
     /** Saves a drawing under a name (replacing one of the same name); returns the part's name in a look. */
@@ -94,10 +132,11 @@ public final class LocalParts {
         PartFiles.delete(folder(layer), name);
     }
 
-    /** Gives a part a new name; refused if another part has that name. */
+    /** Gives a part a new name, keeping it the same wardrobe item; refused if another part has that name. */
     public static void rename(String layer, String from, String to) throws IOException {
         requireLayer(layer);
         PartFiles.rename(folder(layer), from, to);
+        ItemKind.byFolder(layer).ifPresent(kind -> ClientWardrobe.get().renamed(kind, from, to.strip()));
     }
 
     /** A name exactly as save() writes it: valid, and nothing to strip. */
@@ -139,7 +178,7 @@ public final class LocalParts {
     }
 
     private static void requireLayer(String layer) {
-        if (!LAYERS.contains(layer)) {
+        if (ItemKind.byFolder(layer).isEmpty()) {
             throw new IllegalArgumentException("Unknown layer: " + layer);
         }
     }

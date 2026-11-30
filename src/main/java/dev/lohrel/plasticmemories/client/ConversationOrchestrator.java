@@ -51,7 +51,8 @@ import dev.lohrel.plasticmemories.network.NpcProfileUpdatePayload;
 import dev.lohrel.plasticmemories.network.NpcStateRequestPayload;
 import dev.lohrel.plasticmemories.network.PendingNpcRequests;
 import dev.lohrel.plasticmemories.network.SkillRequestPayload;
-import dev.lohrel.plasticmemories.appearance.AppearancePresets;
+import dev.lohrel.plasticmemories.appearance.Wardrobe;
+import dev.lohrel.plasticmemories.client.parts.ClientWardrobe;
 import dev.lohrel.plasticmemories.client.parts.DrawnParts;
 import dev.lohrel.plasticmemories.npc.AppearanceParts;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
@@ -953,10 +954,16 @@ public final class ConversationOrchestrator {
                 return;
             }
             minecraft.setScreen(new NpcAppearanceScreen(minecraft.screen, npc, answer.appearance(), answer.canEdit(),
-                    new AppearancePresets(configDirectory().resolve("appearance").resolve("presets.json")),
+                    wardrobeInStep(),
                     (look, name) -> saveAppearance(selected.npcId(), look, name)));
         }));
         return 1;
+    }
+
+    /** The wardrobe, in step with the part files (and with today's presets adopted the first time). */
+    private static Wardrobe wardrobeInStep() {
+        ClientWardrobe.sync();
+        return ClientWardrobe.get();
     }
 
     /**

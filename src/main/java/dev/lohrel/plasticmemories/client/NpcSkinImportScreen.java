@@ -3,7 +3,8 @@ package dev.lohrel.plasticmemories.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.lohrel.plasticmemories.PlasticMemories;
-import dev.lohrel.plasticmemories.appearance.AppearancePresets;
+import dev.lohrel.plasticmemories.appearance.Wardrobe;
+import dev.lohrel.plasticmemories.client.parts.ClientWardrobe;
 import dev.lohrel.plasticmemories.appearance.Brush;
 import dev.lohrel.plasticmemories.appearance.LayerSorting;
 import dev.lohrel.plasticmemories.appearance.SkinImport;
@@ -68,7 +69,7 @@ public final class NpcSkinImportScreen extends Screen {
     private final PlasticNpc npc;
     private final NpcPreview preview;
     private final NpcAppearance look;
-    private final AppearancePresets presets;
+    private final Wardrobe wardrobe;
     private final Consumer<NpcAppearance> apply;
 
     private LayerSorting sorting;
@@ -108,13 +109,13 @@ public final class NpcSkinImportScreen extends Screen {
     private DynamicTexture previewImage;
 
     public NpcSkinImportScreen(Screen parent, PlasticNpc npc, NpcPreview preview, NpcAppearance look,
-                               AppearancePresets presets, Consumer<NpcAppearance> apply) {
+                               Wardrobe wardrobe, Consumer<NpcAppearance> apply) {
         super(Component.literal("Import a skin: " + npc.getName().getString()));
         this.parent = parent;
         this.npc = npc;
         this.preview = preview;
         this.look = look;
-        this.presets = presets;
+        this.wardrobe = wardrobe;
         this.apply = apply;
     }
 
@@ -646,9 +647,9 @@ public final class NpcSkinImportScreen extends Screen {
             status = Component.literal("Name it first: up to 24 letters, digits, spaces, - or _.");
             return;
         }
-        boolean presetExists = presets.list().stream().anyMatch(preset -> preset.name().equalsIgnoreCase(name));
-        // Checked before anything is written: no parts left behind without their preset.
-        if (!presetExists && presets.list().size() >= AppearancePresets.MAX_PRESETS) {
+        boolean presetExists = wardrobe.lookExists(name);
+        // Checked before anything is written: no parts left behind without their saved look.
+        if (!wardrobe.canSaveLook(name)) {
             status = Component.literal("Too many saved looks: delete one in Presets first.");
             return;
         }
@@ -675,7 +676,9 @@ public final class NpcSkinImportScreen extends Screen {
             }
             NpcAppearance imported = look.withSkin(ids.get(Layer.SKIN)).withEyes(ids.get(Layer.EYES))
                     .withHair(ids.get(Layer.HAIR)).withClothes(ids.get(Layer.CLOTHES)).withSlimArms(slim);
-            presets.save(name, imported);
+            // The new parts become items first, so the saved look names them and follows their redraws.
+            ClientWardrobe.sync();
+            wardrobe.saveLook(name, imported);
             apply.accept(imported);
             minecraft.setScreen(parent);
         } catch (IOException | IllegalArgumentException failure) {
