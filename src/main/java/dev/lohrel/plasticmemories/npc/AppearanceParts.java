@@ -13,8 +13,10 @@ public final class AppearanceParts {
     public static final List<String> EYES = List.of("brown", "blue", "green", "grey");
     public static final List<String> HAIR = List.of("short_brown", "long_black", "bun_red", "bob_blonde");
     public static final List<String> CLOTHES = List.of("tunic", "dress", "overalls", "robe");
-    /** Worn instead of the clothes while bathing; never chosen in the editor. */
+    /** Worn instead of the clothes while bathing, unless her Bathwear says otherwise. */
     public static final String TOWEL = "towel";
+    /** What a Full outfit slot can hold of this build's own (ADR 032): the clothes, and the towel. */
+    public static final List<String> FULL_OUTFITS = List.of("tunic", "dress", "overalls", "robe", TOWEL);
 
     private AppearanceParts() {
     }
@@ -27,9 +29,10 @@ public final class AppearanceParts {
         return part != null && (layer.contains(part) || PartPixels.isDrawnId(part)) ? part : "";
     }
 
-    /** Every drawn part a look uses. */
+    /** Every drawn part a look uses: its body's, and every outfit's. */
     public static List<String> drawn(NpcAppearance look) {
-        return Stream.of(look.skin(), look.eyes(), look.hair(), look.clothes(), look.bathwear())
+        return Stream.concat(Stream.of(look.skin(), look.eyes()),
+                        look.outfits().values().stream().flatMap(outfit -> outfit.parts().values().stream()))
                 .filter(PartPixels::isDrawnId).distinct().toList();
     }
 }

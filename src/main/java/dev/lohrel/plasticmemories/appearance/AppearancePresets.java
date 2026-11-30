@@ -4,10 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.Occasion;
+import dev.lohrel.plasticmemories.npc.Outfit;
+import dev.lohrel.plasticmemories.npc.OutfitSlot;
 import dev.lohrel.plasticmemories.storage.PrivateJsonFile;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -154,12 +158,20 @@ public final class AppearancePresets {
         json.addProperty("skin", look.skin());
         json.addProperty("eyes", look.eyes());
         json.addProperty("hair", look.hair());
-        json.addProperty("clothes", look.clothes());
+        json.addProperty("clothes", look.olderBuildsClothes());
         json.addProperty("slimArms", look.slimArms());
         json.addProperty("chest", look.chest());
         json.addProperty("chestSize", look.chestSize());
         json.addProperty("sex", look.sex().name());
         json.addProperty("bathwear", look.bathwear());
+        // Every outfit (ADR 032); the fields above stay for an older build, which reads only them.
+        JsonObject outfits = new JsonObject();
+        look.outfits().forEach((occasion, outfit) -> {
+            JsonObject slots = new JsonObject();
+            outfit.parts().forEach((slot, part) -> slots.addProperty(slot.name(), part));
+            outfits.add(occasion.name(), slots);
+        });
+        json.add("outfits", outfits);
     }
 
     /** Missing fields take the default's value; NpcAppearance checks the rest. */
@@ -173,7 +185,7 @@ public final class AppearancePresets {
                 }
             }
         }
-        return new NpcAppearance(
+        NpcAppearance look = new NpcAppearance(
                 json.has("height") ? json.get("height").getAsFloat() : d.height(),
                 json.has("build") ? json.get("build").getAsFloat() : d.build(),
                 text(json, "skin"), text(json, "eyes"), text(json, "hair"), text(json, "clothes"),
@@ -181,6 +193,36 @@ public final class AppearancePresets {
                 json.has("chest") && json.get("chest").getAsBoolean(),
                 json.has("chestSize") ? json.get("chestSize").getAsFloat() : d.chestSize(),
                 sex, text(json, "bathwear"));
+        if (!json.has("outfits")) {
+            return look;
+        }
+        // Saved with outfits (ADR 032): they say it all; the one-clothes-layer fields are only for older builds.
+        EnumMap<Occasion, Outfit> outfits = new EnumMap<>(Occasion.class);
+        JsonObject all = json.getAsJsonObject("outfits");
+        for (Occasion occasion : Occasion.values()) {
+            if (all.has(occasion.name()) && all.get(occasion.name()).isJsonObject()) {
+                JsonObject slots = all.getAsJsonObject(occasion.name());
+                EnumMap<OutfitSlot, String> parts = new EnumMap<>(OutfitSlot.class);
+                for (OutfitSlot slot : OutfitSlot.values()) {
+                    parts.put(slot, text(slots, slot.name()));
+                }
+                outfits.put(occasion, new Outfit(parts));
+            }
+        }
+        NpcAppearance withOutfits = new NpcAppearance(look.height(), look.build(), look.skin(), look.eyes(),
+                look.slimArms(), look.chest(), look.chestSize(), look.sex(), outfits);
+        // An older build saving over this preset rewrote only the fields above and left the outfits as they
+        // were: where those fields now say something else, that change was made later, and wins.
+        if (!look.hair().equals(withOutfits.hair())) {
+            withOutfits = withOutfits.withHair(look.hair());
+        }
+        if (!look.clothes().equals(withOutfits.olderBuildsClothes())) {
+            withOutfits = withOutfits.withClothes(look.clothes());
+        }
+        if (!look.bathwear().equals(withOutfits.bathwear())) {
+            withOutfits = withOutfits.withBathwear(look.bathwear());
+        }
+        return withOutfits;
     }
 
     private static String text(JsonObject json, String field) {

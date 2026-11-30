@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
+import dev.lohrel.plasticmemories.npc.Occasion;
+import dev.lohrel.plasticmemories.npc.Outfit;
+import dev.lohrel.plasticmemories.npc.OutfitSlot;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -75,25 +78,42 @@ final class NpcSaveDataTest {
     @Test
     void aLookThisBuildCannotReadIsSavedBackAsItWas() throws Exception {
         CompoundTag saved = TagParser.parseTag(
-                "{version: 1, Appearance: {version: 2, Skin: \"freckled\", Hair: \"short_brown\", Glasses: \"round\"}}");
+                "{version: 1, Appearance: {version: 3, Skin: \"freckled\", Hair: \"short_brown\", Glasses: \"round\"}}");
 
         CompoundTag again = NpcSaveData.load(saved).save().getCompound("Appearance");
 
         assertEquals("freckled", again.getString("Skin"));
         assertEquals("round", again.getString("Glasses"));
-        assertEquals(2, again.getInt("version"));
+        assertEquals(3, again.getInt("version"));
     }
 
     /** A newer build may have changed what a field means; this build must not write its reading over it. */
     @Test
     void aLookFromANewerFormatCannotBeChangedHere() throws Exception {
         CompoundTag saved = TagParser.parseTag(
-                "{version: 1, Appearance: {version: 2, Height: 1.7f, Skin: \"tan\"}}");
+                "{version: 1, Appearance: {version: 3, Height: 1.7f, Skin: \"tan\"}}");
         NpcSaveData data = NpcSaveData.load(saved);
 
         assertTrue(data.appearanceReadOnly());
         assertFalse(data.setAppearance(NpcAppearance.DEFAULT.withSkin("dark")));
         assertEquals(1.7f, data.save().getCompound("Appearance").getFloat("Height"));
+    }
+
+    /** The world's copy is merged over the old one: a slot emptied, or an outfit taken away, must stay so. */
+    @Test
+    void anEmptiedSlotOrOutfitStaysEmptyAfterASave() {
+        NpcSaveData data = NpcSaveData.load(new CompoundTag());
+        NpcAppearance dressed = NpcAppearance.DEFAULT.withSkin("tan").withHair("bun_red").withClothes("tunic")
+                .withOutfit(Occasion.SLEEPWEAR, Outfit.EMPTY.with(OutfitSlot.FULL, "robe"));
+        data.setAppearance(dressed);
+        NpcSaveData reloaded = NpcSaveData.load(data.save());
+
+        reloaded.setAppearance(dressed.withClothes("").withOutfit(Occasion.SLEEPWEAR, null));
+        NpcAppearance after = NpcSaveData.load(reloaded.save()).appearance();
+
+        assertEquals("", after.clothes());
+        assertEquals("bun_red", after.hair());
+        assertFalse(after.outfits().containsKey(Occasion.SLEEPWEAR));
     }
 
     @Test

@@ -30,8 +30,8 @@ import net.minecraft.nbt.Tag;
  */
 public final class NpcPartStore {
     public static final int FORMAT_VERSION = 1;
-    public static final int PER_PLAYER = 64;
-    public static final int PER_WORLD = 1024;
+    public static final int PER_PLAYER = 256;
+    public static final int PER_WORLD = 4096;
     /**
      * A part uploaded this recently is never freed for another: a look's parts are uploaded one after
      * the other and only claimed when the look arrives, a few ticks later. Ten seconds is plenty.

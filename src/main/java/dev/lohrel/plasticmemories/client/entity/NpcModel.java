@@ -59,7 +59,7 @@ public final class NpcModel extends DefaultedEntityGeoModel<PlasticNpc> {
         }
         NpcAppearance look = npc.appearance();
         if (look.dressed()) {
-            return NpcSkins.textureFor(look.layers(npc.bathing()), look.slimArms(), face(npc))
+            return NpcSkins.textureFor(look.layers(npc.occasion()), look.slimArms(), face(npc))
                     .orElseGet(() -> skin(npc).texture());
         }
         return skin(npc).texture();
