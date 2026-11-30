@@ -170,10 +170,15 @@ public final class SkillOutcomes {
         return switch (result) {
             case NO_FOOD -> skill == SkillId.EAT
                     ? "you have nothing to eat, and the player is not holding out any food"
+                    : where == Where.HOME
+                    // The kitchen first, then the rest of the house (ADR 025, amended 2026-11-30).
+                    ? "you looked in the kitchen and through the rest of the house and found no food, and you carry none"
                     : "you looked " + looked(where, HomeArea.KITCHEN) + " and found no food there, and you carry none";
             case NO_PATH -> "you cannot find a way to get there";
             case ASKER_OUT_OF_REACH -> "you could not get close enough to the player to hand it over, and you still "
                     + "have it";
+            case HOME_TOO_FAR -> "your home is more than 60 blocks away, too far to go back for it, and there is"
+                    + " none in the chests near you";
             case NPC_BUSY -> "you are already in the middle of something";
             case RATE_LIMITED -> "you are being asked for too much at once";
             case OUT_OF_RANGE -> "the player is too far away from you";

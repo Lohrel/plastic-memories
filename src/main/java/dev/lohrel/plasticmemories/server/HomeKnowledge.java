@@ -33,7 +33,8 @@ final class HomeKnowledge {
         if (home.isEmpty()) {
             return new HomeContents(HomeContents.Access.NO_HOME, carried, Map.of());
         }
-        if (!home.get().dimension().equals(HomeContainers.dimension(level))) {
+        if (!home.get().dimension().equals(HomeContainers.dimension(level))
+                || !HomeContainers.near(home.get(), npc.entity().blockPosition())) {
             // Her home is not before her: she looks around her, and is never told those chests as home. Asked
             // first, as it reveals nothing, so a stranger too hears she looked around her, not in her kitchen.
             return new HomeContents(HomeContents.Access.AWAY, carried, Map.of());

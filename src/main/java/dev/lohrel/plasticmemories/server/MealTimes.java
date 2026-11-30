@@ -98,7 +98,8 @@ final class MealTimes {
             return Plan.AS_ASKED;
         }
         return switch (skill) {
-            case COOK -> Plan.COOK_TOGETHER;
+            // "I'm hungry" may be read as her eating: at a meal it is the meal all the same (§2.7).
+            case COOK, EAT, SHARE_MEAL -> Plan.COOK_TOGETHER;
             case GIVE_FOOD -> detail.isEmpty() || ItemOrder.parse(detail).map(ItemOrder::anyOfKind).orElse(false)
                     ? Plan.COOK_TOGETHER : Plan.BRING_AND_SHARE;
             case FETCH_ITEM -> fetchedIsFood ? Plan.BRING_AND_SHARE : Plan.AS_ASKED;

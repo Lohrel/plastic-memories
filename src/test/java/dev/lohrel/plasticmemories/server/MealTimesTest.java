@@ -41,6 +41,9 @@ final class MealTimesTest {
         assertEquals(Plan.COOK_TOGETHER, MealTimes.plan(SkillId.GIVE_FOOD, "", lunch, false));
         assertEquals(Plan.COOK_TOGETHER, MealTimes.plan(SkillId.GIVE_FOOD, "3", lunch, false));
         assertEquals(Plan.COOK_TOGETHER, MealTimes.plan(SkillId.COOK, "", lunch, false));
+        // "I'm hungry" read as her eating, or "eat together": at a meal, the meal.
+        assertEquals(Plan.COOK_TOGETHER, MealTimes.plan(SkillId.EAT, "", lunch, false));
+        assertEquals(Plan.COOK_TOGETHER, MealTimes.plan(SkillId.SHARE_MEAL, "", lunch, false));
         assertEquals(Plan.BRING_AND_SHARE, MealTimes.plan(SkillId.GIVE_FOOD, "minecraft:apple 2", lunch, false));
         assertEquals(Plan.BRING_AND_SHARE, MealTimes.plan(SkillId.FETCH_ITEM, "minecraft:bread 1", lunch, true));
         assertEquals(Plan.AS_ASKED, MealTimes.plan(SkillId.FETCH_ITEM, "minecraft:oak_log 4", lunch, false));
@@ -51,6 +54,7 @@ final class MealTimesTest {
     void outsideAMealAsAsked() {
         assertEquals(Plan.AS_ASKED, MealTimes.plan(SkillId.GIVE_FOOD, "", Optional.empty(), false));
         assertEquals(Plan.AS_ASKED, MealTimes.plan(SkillId.COOK, "", Optional.empty(), false));
+        assertEquals(Plan.AS_ASKED, MealTimes.plan(SkillId.EAT, "", Optional.empty(), false));
     }
 
     @Test
