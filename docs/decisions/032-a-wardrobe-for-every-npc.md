@@ -58,7 +58,8 @@ empty outfit never shows more than a swimsuit would.
 
 ### 3. Occasions switch by themselves
 
-Each client picks the outfit from what it already sees of the NPC, so everyone sees the same:
+The server works out which outfit she wears each tick and sends it with the NPC, so every player sees
+the same, the few seconds after a swim included:
 
 - **Bathwear** while she bathes (the flag that switches to bath wear today).
 - **Swimwear** while she is in water deep enough to swim, and not bathing. She keeps it on for a few
@@ -66,6 +67,9 @@ Each client picks the outfit from what it already sees of the NPC, so everyone s
 - **Sleepwear** while she sleeps (the sleeping pose). Nothing puts her to bed yet: the SLEEP skill is
   still only a name in the catalogue, and switches on this once it is built.
 - **Everyday** otherwise. The appearance screen can show any outfit on her while it is open.
+
+Until the wardrobe screen (step 4) lets Swimwear be chosen, every NPC swims in the fallback: her
+underclothes, with her everyday hair.
 
 ### 4. What lives where
 
