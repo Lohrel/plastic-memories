@@ -12,6 +12,7 @@ import dev.lohrel.plasticmemories.npc.NpcExperience;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcFood;
 import dev.lohrel.plasticmemories.npc.NpcGesture;
+import dev.lohrel.plasticmemories.server.CookingRecipes;
 import dev.lohrel.plasticmemories.server.NpcDoors;
 import dev.lohrel.plasticmemories.server.NpcInventoryAccess;
 import dev.lohrel.plasticmemories.server.NpcPartsSavedData;
@@ -983,8 +984,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
 
         /**
          * Food that only feeds, hers to eat: not one with effects, chorus fruit, a suspicious stew, nor a
-         * honey bottle (its glass goes only to a player's pockets). Starving, as a player would, she also
-         * eats what only makes her hungrier (rotten flesh, raw chicken), but never poison.
+         * honey bottle (its glass goes only to a player's pockets). Raw food, anything a furnace would cook
+         * (raw beef, raw fish, a potato), waits until she is starving (ADR 036 §1); so does what only makes
+         * her hungrier (rotten flesh, raw chicken), as a player would. Poison never.
          */
         private boolean wholesome(ItemStack stack) {
             FoodProperties properties = stack.getFoodProperties(PlasticNpc.this);
@@ -992,7 +994,11 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
                     || stack.is(Items.HONEY_BOTTLE) || !heldFor().ownOne(stack, inventory)) {
                 return false;
             }
-            return properties.effects().isEmpty() || food.foodLevel() <= 0 && properties.effects().stream()
+            boolean starving = food.foodLevel() <= 0;
+            if (!starving && level() instanceof ServerLevel server && CookingRecipes.isRawFood(server, stack)) {
+                return false;
+            }
+            return properties.effects().isEmpty() || starving && properties.effects().stream()
                     .allMatch(effect -> effect.effect().is(MobEffects.HUNGER));
         }
 
