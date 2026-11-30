@@ -1,7 +1,7 @@
 # ADR 034: Getting ready for the bath
 
-- Status: Proposed (2026-11-30). The owner's answers are in §1 to §4; points marked *(proposed)* are
-  details the owner has not chosen yet.
+- Status: Accepted (2026-11-30): the owner's answers are in §1 to §4, and the owner agreed every
+  proposed detail.
 - Date: 2026-11-30
 - Builds on: [ADR 021](021-npc-life-rules.md), [ADR 025](025-she-knows-her-home.md),
   [ADR 032](032-a-wardrobe-for-every-npc.md), [ADR 033](033-her-pace-and-meal-times.md)
@@ -27,10 +27,10 @@ Today (BathTask, NearbyBathLocator):
 ### 1. She changes before and after
 
 1. **Changing** is a 3-second stop with a new animation, `animation.npc.change`. Her clothes swap
-   halfway through *(proposed)*.
+   halfway through.
 2. **At home** (§4.1): she walks to the **bedroom** and changes **beside a chest** there (where clothes
-   are kept, ADR 025); with no chest, beside a bed; with neither, in the middle of the room *(the two
-   fallbacks proposed)*. Then she walks to the bath or shower in her bathwear.
+   are kept, ADR 025); with no chest, beside a bed; with neither, in the middle of the room.
+   Then she walks to the bath or shower in her bathwear.
 3. **At home with no bedroom**: she changes at the bath or shower, just before stepping in.
 4. **After washing** she walks back to the bedroom in her bathwear and changes there. With no
    bedroom, she changes where she stands once out.
@@ -38,7 +38,7 @@ Today (BathTask, NearbyBathLocator):
 6. She wears **bathwear from one change to the other**, walking included: the server says what she
    wears (an explicit "dressed for" on the NPC, synced), no longer only while seated in the water.
 7. **If the bath is called off** after she changed (another task takes over, or she is called away), she
-   changes back where she is, with the 3 seconds, before anything else *(proposed)*.
+   changes back where she is, with the 3 seconds, before anything else.
 
 ### 2. Bath or shower
 
@@ -51,14 +51,14 @@ Today (BathTask, NearbyBathLocator):
 
 1. **Marked with the deed**: its sneak-cycle gets one entry after the bathroom, **shower**. One
    right-click on a floor block **inside the bathroom** marks where she stands; no second corner. One
-   shower per home *(proposed)*. Sneak and right-click the spot to clear it. It is outlined with the
+   shower per home. Sneak and right-click the spot to clear it. It is outlined with the
    areas while the deed is held.
 2. **30 seconds**, standing, with a new looping animation `animation.npc.shower`. Water particles fall
    from above her head, with a rain-like sound. She wears her bathwear and closes her eyes, as in the bath.
 
 ### 4. Details
 
-1. **At home** means she is inside her home's bounds when she sets off *(proposed)*.
+1. **At home** means she is inside her home's bounds when she sets off.
 2. She walks at a person's pace throughout (ADR 033 §1), unless she was told to hurry.
 3. The skill result tells the reply model what she did: `bath`, `shower`, or `no bath or shower at home`
    (ADR 031: she says it in her own words).
@@ -77,11 +77,6 @@ Today (BathTask, NearbyBathLocator):
 4. The facts for the reply model (§4.3).
 
 Each step is its own branch off main, installed for the owner to play before the next.
-
-## Open questions
-
-- The *(proposed)* points: the swap halfway through the change, the bedroom fallbacks, one shower per
-  home, changing back when called off, and what "at home" means.
 
 ## Consequences
 
