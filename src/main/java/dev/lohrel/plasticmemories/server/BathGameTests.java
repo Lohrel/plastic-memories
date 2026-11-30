@@ -69,6 +69,34 @@ public final class BathGameTests {
         });
     }
 
+    /**
+     * A seat in the bath (a waterlogged slab) beats plain water, and she sits on it, half a block up. (The
+     * pool's own rim slabs may take water too, and then are seats as good as this one.)
+     */
+    @GameTest(template = "empty", timeoutTicks = 20 * 40)
+    public static void aSeatInTheBathIsSatOn(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        BlockPos slab = WATER.east(2);
+        helper.setBlock(slab, Blocks.STONE_SLAB.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
+        withBathroom(helper, GameTestWorld.home(helper, scene.npc(), scene.player(), HomeArea.KITCHEN,
+                NPC.south(8), NPC.south(7)));
+        helper.runAfterDelay(LANDING_TICKS, () -> {
+            TaskStartResult start = BathTask.start(scene.player(), scene.handle(), 1L);
+            helper.assertTrue(start.started() && NearbyBathLocator.isSeat(helper.getLevel(), ((BathTask) start.task()).water()),
+                    "not a seat: " + (start.started() ? ((BathTask) start.task()).water() : start.failure()));
+            ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.BATH, 2L, "");
+        });
+        helper.onEachTick(() -> {
+            if (scene.npc().bathing()) {
+                double above = scene.npc().getY() - helper.absolutePos(WATER).getY();
+                helper.assertTrue(Math.abs(above - 0.5) < 0.15, "she sits " + above + " above the pool's floor, not on the slab");
+                ServerSkillTasks.start(scene.player(), scene.handle(), SkillId.STOP, 3L, "");
+                helper.succeed();
+            }
+        });
+    }
+
     /** A bathroom with no water in it, a pond outside: she says the bathroom has no bath. */
     @GameTest(template = "empty")
     public static void aBathroomWithNoWaterIsSaid(GameTestHelper helper) {
@@ -182,7 +210,7 @@ public final class BathGameTests {
     private static void withBathroom(GameTestHelper helper, dev.lohrel.plasticmemories.home.Home home) {
         dev.lohrel.plasticmemories.home.HomesSavedData.get(helper.getLevel()).put(home.withArea(HomeArea.BATHROOM,
                 dev.lohrel.plasticmemories.home.HomeBox.of(helper.absolutePos(WATER.offset(-2, 0, -2)),
-                        helper.absolutePos(WATER.offset(2, 2, 2)))));
+                        helper.absolutePos(WATER.offset(3, 2, 2)))));
     }
 
     /** A one-block bath in a slab rim. */

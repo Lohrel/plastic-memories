@@ -287,7 +287,8 @@ final class BathTask implements NpcTask {
     private void getIn(long gameTime) {
         navigator.stop();
         // Seated on the floor of the pool: the water comes up to their chest.
-        if (!seat.sit(originLevel, centre.x, water.getY(), centre.z)) {
+        // On a seat in the water if there is one, else the floor of the pool.
+        if (!seat.sit(originLevel, centre.x, water.getY() + NearbyBathLocator.seatHeight(originLevel, water), centre.z)) {
             finish(SkillResultCode.NO_PATH);
             return;
         }
