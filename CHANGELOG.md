@@ -54,6 +54,8 @@ All notable changes to Plastic Memories are tracked here. Changes under `[Unrele
 
 ### Changed
 
+- Drawing keeps to the item's area (ADR 032, step 5): a top paints only the torso and arms, a bottom the legs down to the shoes, shoes the lowest four rows and the soles, a full outfit top and bottom, hair and hats the head; the rest of the layout is greyed. "Anywhere" lifts it for the rare item that needs it. After you redraw one of your items, other NPCs nearby that wear its old picture can be updated too (each is saved, a second apart; the server still decides who may dress whom), and an NPC you dressed before shows "Newer picture of ...: update" when her wardrobe opens.
+
 - The appearance screen is now her wardrobe (ADR 032, step 4): tabs for her body and each occasion, a strip of thumbnails per slot showing her wearing each part (built in and your own), and one Save that dresses her. Each occasion other than Everyday can have her own outfit or fall back; "=" wears her everyday one in that slot. The thumbnail clicked can be edited (your own: redrawn everywhere; anyone else's: copied), renamed, copied, deleted or taken into your wardrobe. Saved outfits go into any occasion of any NPC; saved looks hold a whole character. The old parts library and presets screens are gone.
 
 - Your parts are now a wardrobe (ADR 032, step 3): config/plastic_memories/appearance/wardrobe.json gives each part file a lasting id, so a renamed or redrawn part is still the same item, and remembers its earlier pictures. Saved looks live there now and wear each item's newest picture; your presets.json looks are adopted the first time (presets.json itself is left as it was). Folders for hats, tops, bottoms, shoes and accessories are read too.

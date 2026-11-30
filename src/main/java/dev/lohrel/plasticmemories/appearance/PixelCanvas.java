@@ -43,6 +43,14 @@ public final class PixelCanvas {
     private boolean mirror;
     /** {x0, y0, x1, y1}, inclusive; while set, nothing outside it is painted. Null for none. */
     private int[] selection;
+    /** Where paint may go (a slot's area, ADR 032 §9); null for anywhere on the model. */
+    private Area area;
+
+    /** A part of the layout, pixel by pixel. */
+    @FunctionalInterface
+    public interface Area {
+        boolean allows(int x, int y);
+    }
     /** Pixels already shaded in this stroke, so going over them again does not shade them twice. */
     private final Set<Integer> touched = new HashSet<>();
 
@@ -116,6 +124,11 @@ public final class PixelCanvas {
         selection = new int[] {
                 Math.clamp(Math.min(x0, x1), 0, SIZE - 1), Math.clamp(Math.min(y0, y1), 0, SIZE - 1),
                 Math.clamp(Math.max(x0, x1), 0, SIZE - 1), Math.clamp(Math.max(y0, y1), 0, SIZE - 1)};
+    }
+
+    /** Paint, fill and the selection's fill and erase stay inside it from now on; null lifts it. */
+    public void setArea(Area paintable) {
+        area = paintable;
     }
 
     public void deselect() {
@@ -352,12 +365,18 @@ public final class PixelCanvas {
     }
 
     private boolean selected(int x, int y) {
+        return (area == null || area.allows(x, y)) && inSelection(x, y);
+    }
+
+    private boolean inSelection(int x, int y) {
         return selection == null
                 || (x >= selection[0] && x <= selection[2] && y >= selection[1] && y <= selection[3]);
     }
 
     private void set(int x, int y, int colour) {
-        if (inside(x, y) && selected(x, y) && SkinLayout.faceAt(x, y).isPresent()) {
+        // Erasing is never kept out by the area: an older drawing's stray pixels can still be taken away.
+        boolean allowed = (colour >>> 24) == 0 ? inSelection(x, y) : selected(x, y);
+        if (inside(x, y) && allowed && SkinLayout.faceAt(x, y).isPresent()) {
             // Invisible colour is no colour: keeps the part's name the same as what is seen.
             pixels[y * SIZE + x] = (colour >>> 24) == 0 ? 0 : colour;
             markPainted(x, y);

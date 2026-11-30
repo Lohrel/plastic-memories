@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.DoubleConsumer;
@@ -51,7 +52,22 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class NpcWardrobeScreen extends Screen {
     /** How a save went: whether the NPC now has the look, and what to tell the player. */
-    public record SaveOutcome(boolean saved, String message) {
+    public record SaveOutcome(Result result, String message) {
+        public enum Result { SAVED, NOT_ALLOWED, TOO_FAST, FAILED }
+
+        public boolean saved() {
+            return result == Result.SAVED;
+        }
+    }
+
+    /** Puts a redrawn item's new picture ({@code to}) in place of its old one on other NPCs. */
+    @FunctionalInterface
+    public interface OthersUpdate {
+        void update(List<UUID> npcs, String from, String to, String itemName);
+    }
+
+    /** A redraw just saved, waiting to ask about the other NPCs that wear its old picture. */
+    private record Redrawn(String from, String to, String itemName, List<UUID> others) {
     }
 
     private enum Tab {
@@ -100,12 +116,15 @@ public final class NpcWardrobeScreen extends Screen {
     private static final int CELL_H = 24;
     private static final int LABEL_W = 58;
     private static final float PREVIEW_HEIGHT = 1.8f;
+    /** How near another NPC must be to be updated with her (the server's reach for dressing). */
+    private static final double REACH = 32.0;
 
     private final Screen parent;
     private final PlasticNpc npc;
     private final boolean canEdit;
     private final BiFunction<NpcAppearance, String, CompletableFuture<SaveOutcome>> save;
     private final Wardrobe wardrobe;
+    private final OthersUpdate othersUpdate;
     private final NpcPreview preview = new NpcPreview();
     private final Thumbnails thumbnails = new Thumbnails();
     private final List<Cell> cells = new ArrayList<>();
@@ -128,13 +147,23 @@ public final class NpcWardrobeScreen extends Screen {
     private boolean confirmClose;
     /** A save's answer changed what the controls show; they are built again on the next tick, if still open. */
     private boolean refreshControls;
+    @Nullable
+    private Redrawn askAbout;
+    /** Items she wears an older picture of, offered for updating at the top of the list. */
+    private List<WardrobeItem> outdated = List.of();
+    /** The look {@link #outdated} was worked out for: read again only when it or the items change. */
+    @Nullable
+    private NpcAppearance outdatedFor;
+    /** Items whose update was turned down ("Not now"): not offered again while the screen is open. */
+    private final java.util.Set<String> declined = new java.util.HashSet<>();
     private String confirmDelete = "";
     private boolean saving;
     private Button saveButton;
     private Component status;
 
     public NpcWardrobeScreen(Screen parent, PlasticNpc npc, NpcAppearance look, boolean canEdit, Wardrobe wardrobe,
-                             BiFunction<NpcAppearance, String, CompletableFuture<SaveOutcome>> save) {
+                             BiFunction<NpcAppearance, String, CompletableFuture<SaveOutcome>> save,
+                             OthersUpdate othersUpdate) {
         super(Component.literal("Wardrobe"));
         this.parent = parent;
         this.npc = npc;
@@ -143,6 +172,7 @@ public final class NpcWardrobeScreen extends Screen {
         this.canEdit = canEdit;
         this.wardrobe = wardrobe;
         this.save = save;
+        this.othersUpdate = othersUpdate;
         this.name = npc.getName().getString();
         this.savedName = name;
         this.status = Component.literal(canEdit ? "Only saved when you press Save"
@@ -180,6 +210,7 @@ public final class NpcWardrobeScreen extends Screen {
         if (itemsStale) {
             itemsStale = false;
             items = ClientWardrobe.sync();
+            outdatedFor = null;
         }
         npc.preview(look);
         npc.previewOccasion(tab.occasion == null ? Occasion.EVERYDAY : tab.occasion);
@@ -197,10 +228,26 @@ public final class NpcWardrobeScreen extends Screen {
             button.active = each != tab;
         }
         cells.clear();
+        if (outdatedFor != look) {
+            outdatedFor = look;
+            outdated = canEdit ? wardrobe.outdatedIn(look).stream().filter(item -> !declined.contains(item.id())).toList()
+                    : List.of();
+        }
+        if (!outdated.isEmpty()) {
+            String names = outdated.getFirst().name() + (outdated.size() > 1 ? " and " + (outdated.size() - 1) + " more" : "");
+            addRenderableWidget(Button.builder(Component.literal("Newer picture of " + names + ": update"),
+                            pressed -> {
+                                change(wardrobe.upToDate(look));
+                                rebuildWidgets();
+                            })
+                    .bounds(x, listTop(), w, 20)
+                    .tooltip(Tooltip.create(Component.literal("You redrew these since she was dressed in them")))
+                    .build());
+        }
         List<Runnable> rows = tab == Tab.BODY ? bodyRows(x, w) : outfitRows(x, w);
         rowCount = rows.size();
         // Room left above the item bar for the line naming the thumbnail clicked.
-        rowsShown = Math.max(1, (listBottom() - listTop() - 36) / ROW);
+        rowsShown = Math.max(1, (listBottom() - listTop() - 36 - bannerHeight()) / ROW);
         scroll = Math.clamp(scroll, 0, Math.max(0, rowCount - rowsShown));
         for (int i = scroll; i < Math.min(rowCount, scroll + rowsShown); i++) {
             rows.get(i).run();
@@ -210,7 +257,11 @@ public final class NpcWardrobeScreen extends Screen {
     }
 
     private int rowY(int index) {
-        return listTop() + (index - scroll) * ROW;
+        return listTop() + bannerHeight() + (index - scroll) * ROW;
+    }
+
+    private int bannerHeight() {
+        return outdated.isEmpty() ? 0 : 24;
     }
 
     // The Body tab.
@@ -598,10 +649,15 @@ public final class NpcWardrobeScreen extends Screen {
         Occasion drawnFor = tab.occasion;
         Occasion shownIn = drawnFor == null ? Occasion.EVERYDAY : drawnFor;
         minecraft.setScreen(new NpcPartEditorScreen(this, npc, preview, look, place.kind().folder, shownIn,
-                place.slot(), start, startName, id -> {
+                place.slot(), start, startName, (id, savedName, copy) -> {
                     focus = new Cell(0, 0, place, id, null);
-                    if (canEdit && redrawing != null) {
+                    if (canEdit && redrawing != null && !copy) {
                         change(look.replaceParts(part -> part.equals(redrawing) ? id : part));
+                        List<UUID> others = othersWearing(redrawing);
+                        if (!others.isEmpty() && !redrawing.equals(id)) {
+                            // Asked once back here: the editor still has to hand the screen back.
+                            askAbout = new Redrawn(redrawing, id, savedName, others);
+                        }
                     } else if (canEdit) {
                         chooseFor(drawnFor, place, id);
                     } else {
@@ -803,10 +859,43 @@ public final class NpcWardrobeScreen extends Screen {
                         .orElse("Drawn by someone else"));
     }
 
+    /** The other NPCs in reach of this player that wear the picture. */
+    private List<UUID> othersWearing(String part) {
+        if (minecraft.level == null || minecraft.player == null) {
+            return List.of();
+        }
+        List<UUID> others = new ArrayList<>();
+        for (var entity : minecraft.level.entitiesForRendering()) {
+            if (entity instanceof PlasticNpc other && other != npc && other.distanceToSqr(minecraft.player) <= REACH * REACH
+                    && other.appearance().partsByPlace().containsValue(part)) {
+                others.add(other.getUUID());
+            }
+        }
+        return others;
+    }
+
     /** Only while the screen is shown: a rebuild after it closed would put the preview back on her. */
     @Override
     public void tick() {
         super.tick();
+        if (askAbout != null) {
+            Redrawn redrawn = askAbout;
+            askAbout = null;
+            int count = redrawn.others().size();
+            minecraft.setScreen(new UpdateQuestionScreen(this, Component.literal(count + " other NPC"
+                    + (count == 1 ? "" : "s") + " nearby wear" + (count == 1 ? "s" : "") + " \"" + redrawn.itemName()
+                    + "\". Update them too? Updating saves each of them now."), answer -> {
+                switch (answer) {
+                    case ALL -> othersUpdate.update(redrawn.others(), redrawn.from(), redrawn.to(), redrawn.itemName());
+                    case NOT_NOW -> {
+                        wardrobe.itemWearing(redrawn.to()).ifPresent(item -> declined.add(item.id()));
+                        change(look.replaceParts(part -> part.equals(redrawn.to()) ? redrawn.from() : part));
+                    }
+                    default -> { }
+                }
+            }));
+            return;
+        }
         if (refreshControls) {
             refreshControls = false;
             rebuildWidgets();

@@ -81,6 +81,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -954,9 +955,94 @@ public final class ConversationOrchestrator {
             }
             minecraft.setScreen(new NpcWardrobeScreen(minecraft.screen, npc, answer.appearance(), answer.canEdit(),
                     ClientWardrobe.get(),
-                    (look, name) -> saveAppearance(selected.npcId(), look, name)));
+                    (look, name) -> queuedSave(selected.npcId(), look, name),
+                    this::updateOthers));
         }));
         return 1;
+    }
+
+    /** Every appearance save, one after another a second apart: the server takes one a second from each player. */
+    private CompletableFuture<Void> appearanceQueue = CompletableFuture.completedFuture(null);
+
+    /** The wardrobe's Save: queued behind any other save, so it never collides with one. */
+    private CompletableFuture<NpcWardrobeScreen.SaveOutcome> queuedSave(UUID npcId, NpcAppearance look, String name) {
+        return enqueue(() -> saveWithRetry(npcId, look, name, 3));
+    }
+
+    /** Runs the save when the queue gets to it; whatever happens in it, the queue goes on. */
+    private CompletableFuture<NpcWardrobeScreen.SaveOutcome> enqueue(
+            java.util.function.Supplier<CompletableFuture<NpcWardrobeScreen.SaveOutcome>> job) {
+        CompletableFuture<NpcWardrobeScreen.SaveOutcome> outcome = new CompletableFuture<>();
+        appearanceQueue = appearanceQueue.thenCompose(ignored -> {
+            CompletableFuture<NpcWardrobeScreen.SaveOutcome> running;
+            try {
+                running = job.get();
+            } catch (RuntimeException failure) {
+                running = CompletableFuture.failedFuture(failure);
+            }
+            return running.handle((result, failure) -> {
+                outcome.complete(failure == null ? result : new NpcWardrobeScreen.SaveOutcome(
+                        NpcWardrobeScreen.SaveOutcome.Result.FAILED, "Not saved: something went wrong, try again."));
+                return null;
+            }).thenCompose(ignored2 -> pause(1100));
+        });
+        return outcome;
+    }
+
+    /** "Too fast" (a lagging server counts seconds in its own ticks) is tried again, a little later. */
+    private CompletableFuture<NpcWardrobeScreen.SaveOutcome> saveWithRetry(UUID npcId, NpcAppearance look, String name,
+                                                                         int tries) {
+        return saveAppearance(npcId, look, name).thenCompose(outcome ->
+                outcome.result() == NpcWardrobeScreen.SaveOutcome.Result.TOO_FAST && tries > 1
+                        ? pause(1500).thenCompose(ignored -> saveWithRetry(npcId, look, name, tries - 1))
+                        : CompletableFuture.completedFuture(outcome));
+    }
+
+    /** Completes on the game thread after the delay. */
+    private static CompletableFuture<Void> pause(long millis) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        CompletableFuture.delayedExecutor(millis, TimeUnit.MILLISECONDS)
+                .execute(() -> Minecraft.getInstance().execute(() -> done.complete(null)));
+        return done;
+    }
+
+    /**
+     * Puts a redrawn item's new picture on these NPCs (ADR 032 §6), each saved in turn through the queue,
+     * and says in chat how it went. An NPC gone from sight is skipped; the server decides who may dress whom.
+     */
+    private void updateOthers(List<UUID> npcs, String from, String to, String itemName) {
+        List<CompletableFuture<NpcWardrobeScreen.SaveOutcome>> outcomes = new ArrayList<>();
+        for (UUID npcId : npcs) {
+            outcomes.add(enqueue(() -> {
+                Minecraft minecraft = Minecraft.getInstance();
+                if (minecraft.level == null || !(findEntity(minecraft, npcId) instanceof PlasticNpc npc)) {
+                    return CompletableFuture.completedFuture(null);
+                }
+                NpcAppearance look = npc.appearance().replaceParts(part -> part.equals(from) ? to : part);
+                return saveWithRetry(npcId, look, "", 3);
+            }));
+        }
+        CompletableFuture.allOf(outcomes.toArray(CompletableFuture[]::new)).thenRun(() -> Minecraft.getInstance()
+                .execute(() -> showLocal(Component.literal(updateSummary(itemName, outcomes.stream()
+                        .map(CompletableFuture::join).toList())))));
+    }
+
+    /** One chat line: how many were updated, refused as not this player's to dress, or failed (and why). */
+    private static String updateSummary(String itemName, List<NpcWardrobeScreen.SaveOutcome> outcomes) {
+        long saved = outcomes.stream().filter(outcome -> outcome != null && outcome.saved()).count();
+        long refused = outcomes.stream().filter(outcome -> outcome != null
+                && outcome.result() == NpcWardrobeScreen.SaveOutcome.Result.NOT_ALLOWED).count();
+        List<NpcWardrobeScreen.SaveOutcome> failed = outcomes.stream().filter(outcome -> outcome != null
+                && !outcome.saved() && outcome.result() != NpcWardrobeScreen.SaveOutcome.Result.NOT_ALLOWED).toList();
+        StringBuilder line = new StringBuilder("[Plastic Memories] \"" + itemName + "\" updated on " + saved + " NPC"
+                + (saved == 1 ? "" : "s"));
+        if (refused > 0) {
+            line.append("; ").append(refused).append(" not yours to dress");
+        }
+        if (!failed.isEmpty()) {
+            line.append("; ").append(failed.size()).append(" not saved (").append(failed.getFirst().message()).append(")");
+        }
+        return line.append('.').toString();
     }
 
     /**
@@ -971,7 +1057,8 @@ public final class ConversationOrchestrator {
                     ? CompletableFuture.completedFuture(failed) : uploadPart(npcId, part));
         }
         return uploads.thenCompose(failed -> failed != null
-                ? CompletableFuture.completedFuture(new NpcWardrobeScreen.SaveOutcome(false, failed))
+                ? CompletableFuture.completedFuture(new NpcWardrobeScreen.SaveOutcome(
+                        NpcWardrobeScreen.SaveOutcome.Result.FAILED, failed))
                 : sendLook(npcId, look, name));
     }
 
@@ -1002,7 +1089,13 @@ public final class ConversationOrchestrator {
                     if (saved) {
                         renameTarget(npcId, name);
                     }
-                    outcome.complete(new NpcWardrobeScreen.SaveOutcome(saved, error != null
+                    NpcWardrobeScreen.SaveOutcome.Result result = error != null ? NpcWardrobeScreen.SaveOutcome.Result.FAILED
+                            : saved ? NpcWardrobeScreen.SaveOutcome.Result.SAVED
+                            : answer.result() == NpcProfileResultCode.PERMISSION_DENIED
+                            ? NpcWardrobeScreen.SaveOutcome.Result.NOT_ALLOWED
+                            : answer.result() == NpcProfileResultCode.RATE_LIMITED
+                            ? NpcWardrobeScreen.SaveOutcome.Result.TOO_FAST : NpcWardrobeScreen.SaveOutcome.Result.FAILED;
+                    outcome.complete(new NpcWardrobeScreen.SaveOutcome(result, error != null
                             ? "Not saved: no answer from the server."
                             : saved ? "Saved" : "Not saved: " + appearanceResultMessage(answer.result())));
                 }));
