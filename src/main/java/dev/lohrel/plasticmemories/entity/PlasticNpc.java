@@ -146,6 +146,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
     /** Client only: a texture to wear instead, while the part editor shows a drawing in progress. */
     @Nullable
     private ResourceLocation previewTexture;
+    /** Client only: the occasion whose outfit the wardrobe screen shows on her while it is open. */
+    @Nullable
+    private Occasion previewOccasion;
     private final SimpleContainer inventory = new SimpleContainer(INVENTORY_SIZE);
     /** The hotbar slot in her main hand, as a player's selected slot (ADR 027 §1); saved. */
     private int selected;
@@ -678,6 +681,11 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
         preview = look;
     }
 
+    /** Client only: shows the occasion's outfit on her; null goes back to what she wears now. */
+    public void previewOccasion(@Nullable Occasion occasion) {
+        previewOccasion = occasion;
+    }
+
     /** Client only: wears this texture until given null (the part editor's live drawing). */
     public void previewTexture(@Nullable ResourceLocation texture) {
         previewTexture = texture;
@@ -703,6 +711,9 @@ public final class PlasticNpc extends PathfinderMob implements GeoEntity {
 
     /** Which of her outfits she wears now: the bath's, her sleepwear, swimwear in deep water, or everyday. */
     public Occasion occasion() {
+        if (previewOccasion != null) {
+            return previewOccasion;
+        }
         // The bath flag is set by the bath itself, mid-tick: read straight, the towel is never a tick late.
         if (bathing()) {
             return Occasion.BATHWEAR;

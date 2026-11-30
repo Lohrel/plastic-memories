@@ -18,6 +18,8 @@ import dev.lohrel.plasticmemories.npc.FaceArea;
 import dev.lohrel.plasticmemories.npc.NpcExpression;
 import dev.lohrel.plasticmemories.npc.NpcAppearance;
 import dev.lohrel.plasticmemories.npc.Occasion;
+import dev.lohrel.plasticmemories.npc.Outfit;
+import dev.lohrel.plasticmemories.npc.OutfitSlot;
 import dev.lohrel.plasticmemories.npc.SkinLayout;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -75,6 +77,10 @@ public final class NpcPartEditorScreen extends Screen {
     private final PlasticNpc npc;
     private final NpcAppearance look;
     private final String layer;
+    /** The outfit the drawing is worn in, and its slot (none for the body's skin and eyes). */
+    private final Occasion occasion;
+    @Nullable
+    private final OutfitSlot slot;
     @Nullable
     private final String startName;
     private final Consumer<String> onSaved;
@@ -138,6 +144,7 @@ public final class NpcPartEditorScreen extends Screen {
      * @param onSaved told the saved part's name in a look
      */
     public NpcPartEditorScreen(Screen parent, PlasticNpc npc, NpcPreview preview, NpcAppearance look, String layer,
+                               Occasion occasion, @Nullable OutfitSlot slot,
                                @Nullable byte[] start, @Nullable String startName, Consumer<String> onSaved) {
         super(Component.literal("Draw " + layer + ": " + npc.getName().getString()));
         this.parent = parent;
@@ -145,6 +152,8 @@ public final class NpcPartEditorScreen extends Screen {
         this.preview = preview;
         this.look = look;
         this.layer = layer;
+        this.occasion = occasion;
+        this.slot = slot;
         this.startName = startName;
         this.onSaved = onSaved;
         this.canvas = start == null ? PixelCanvas.blank() : PixelCanvas.fromRgba(start);
@@ -318,17 +327,17 @@ public final class NpcPartEditorScreen extends Screen {
     }
 
     /**
-     * The look's everyday layers in stacking order, with this one's place taken by a stand-in the canvas
-     * replaces, or left out. The stand-in goes where the layer is stacked even when the look has nothing
-     * there yet.
+     * The layers she wears for the occasion, in stacking order, with the drawing's own place taken by a
+     * stand-in the canvas replaces, or left out. The stand-in goes where the layer is stacked even when
+     * the look has nothing there yet.
      */
     private List<String> layers(boolean withThisOne) {
         List<String> layers = new ArrayList<>();
-        for (String each : look.layers(Occasion.EVERYDAY)) {
+        for (String each : without().layers(occasion)) {
             String kind = each.substring(0, each.indexOf('/'));
             // A full outfit is worn instead of top and bottom, so drawing one shows them gone.
             boolean replaced = layer.equals("clothes") && (kind.equals("top") || kind.equals("bottom"));
-            if (!kind.equals(layer) && !replaced && !each.endsWith("/")) {
+            if (!replaced && !each.endsWith("/")) {
                 layers.add(each);
             }
         }
@@ -340,6 +349,15 @@ public final class NpcPartEditorScreen extends Screen {
             layers.add(at, layer + "/drawing");
         }
         return layers;
+    }
+
+    /** The look with nothing in the place being drawn: only that slot, so other accessories stay. */
+    private NpcAppearance without() {
+        if (slot == null) {
+            return layer.equals("skin") ? look.withSkin("") : look.withEyes("");
+        }
+        Outfit outfit = look.outfits().get(occasion);
+        return outfit == null ? look : look.withOutfit(occasion, outfit.with(slot, ""));
     }
 
     private static String kindOf(String layerPath) {
